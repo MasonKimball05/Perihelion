@@ -1,0 +1,81 @@
+/* Repo Radar's dashboard styles, scoped under .repos and pointed at Loom's
+   theme variables so it follows whatever theme you pick. */
+
+.repos {
+  --surface: var(--bg);
+  --row-hover: var(--lineHighlight);
+  --ok: var(--added);
+  --warn: var(--warning);
+  --bad: var(--error);
+  --chip: color-mix(in srgb, var(--text) 8%, transparent);
+  --warn-bg: color-mix(in srgb, var(--warning) 16%, transparent);
+  --bad-bg: color-mix(in srgb, var(--error) 16%, transparent);
+  --ok-bg: color-mix(in srgb, var(--added) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.repos .topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.repos h1 { font-size: 15px; margin: 0; font-weight: 650; white-space: nowrap; }
+.repos .root { flex: 1; min-width: 0; }
+.repos .root input, .repos .search {
+  width: 100%;
+  font: inherit;
+  font-family: var(--editor-font);
+  font-size: 12px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+.repos .scanned { white-space: nowrap; font-size: 12px; }
+.repos .topbar > button { font-weight: 550; padding: 5px 12px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; }
+.repos .banner.bad { padding: 8px 16px; background: var(--bad-bg); color: var(--bad); font-size: 12px; }
+.repos .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; }
+.repos .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px; background: var(--chip); color: var(--text); }
+.repos .chip.active { background: var(--surface); border-color: var(--accent); color: var(--accent); }
+.repos .count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.repos .chip.active .count { color: var(--accent); }
+.repos .search { width: 180px; margin-left: auto; font-family: inherit; }
+.repos .dupes { margin: 0 16px 10px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); font-size: 12px; }
+.repos .table-wrap { flex: 1; overflow: auto; padding: 0 16px 16px; }
+.repos table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.repos th {
+  position: sticky; top: 0; text-align: left; font-weight: 550; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); background: var(--surface); padding: 8px 10px; border-bottom: 1px solid var(--border);
+}
+.repos td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.repos tr:last-child td { border-bottom: 0; }
+.repos tbody tr:hover { background: var(--row-hover); }
+.repos td:first-child, .repos th:first-child { width: 22px; padding-right: 0; }
+.repos .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; }
+.repos .dot.ok { background: var(--ok); }
+.repos .dot.warn { background: var(--warn); }
+.repos .dot.bad { background: var(--bad); }
+.repos .name { font-weight: 600; }
+.repos .name.link { display: block; padding: 0; border: 0; background: none; text-align: left; color: var(--text); }
+.repos .name.link:hover { color: var(--accent); text-decoration: underline; }
+.repos .small { font-size: 11.5px; }
+.repos .mono { font-family: var(--editor-font); font-size: 12px; margin-right: 6px; }
+.repos .ok-text { color: var(--ok); }
+.repos .bad-text { color: var(--bad); }
+.repos .pill { display: inline-block; padding: 0 7px; margin: 0 4px 3px 0; border: 0; border-radius: 999px; font-size: 11.5px; line-height: 19px; white-space: nowrap; background: var(--chip); color: var(--text); }
+.repos .pill.warn { background: var(--warn-bg); color: var(--warn); }
+.repos .pill.bad { background: var(--bad-bg); color: var(--bad); }
+.repos .pill.ok { background: var(--ok-bg); color: var(--ok); }
+.repos .pill.muted { color: var(--muted); }
+.repos .pill.link:hover { text-decoration: underline; }
+.repos .commit { max-width: 340px; }
+.repos .subject { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.repos .actions { white-space: nowrap; text-align: right; }
+.repos .icon { width: 26px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); margin-left: 4px; }
+.repos .icon:hover { border-color: var(--accent); color: var(--accent); }
+.repos .empty { text-align: center; color: var(--muted); padding: 32px; }
+.repos .footnote { font-size: 12px; margin-top: 10px; }
+
+.history-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg); }

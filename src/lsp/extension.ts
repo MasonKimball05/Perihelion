@@ -1,0 +1,152 @@
+// Plugs a language server into one CodeMirror editor: document sync,
+// completion, hover docs and go-to-definition. Diagnostics arrive as server
+// notifications and are applied in manager.ts.
+
+import { EditorState, type Extension } from "@codemirror/state";
+import { EditorView, hoverTooltip, keymap, ViewPlugin } from "@codemirror/view";
+import { snippet, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { lspManager } from "./manager";
+import { convertSnippet, toLsp, uriToPath, type LspPosition } from "./positions";
+import { openFile } from "../workspace";
+import { toast } from "../store";
+import { renderMarkdown } from "./markdown";
+
+interface CompletionItem {
+  label: string;
+  kind?: number;
+  detail?: string;
+  documentation?: string | { kind: string; value: string };
+  sortText?: string;
+  insertText?: string;
+  insertTextFormat?: 1 | 2;
+  textEdit?: { newText: string };
+}
+
+// LSP CompletionItemKind → the icon CodeMirror shows next to the suggestion.
+const KIND: Record<number, string> = {
+  2: "method", 3: "function", 4: "function", 5: "property", 6: "variable", 7: "class", 8: "interface",
+  9: "namespace", 10: "property", 12: "constant", 13: "enum", 14: "keyword", 15: "text", 20: "enum",
+  21: "constant", 22: "class", 25: "type",
+};
+
+function docText(d: CompletionItem["documentation"]): string | undefined {
+  if (!d) return undefined;
+  return typeof d === "string" ? d : d.value;
+}
+
+function completionSource(path: string, languageId: string) {
+  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
+    const word = ctx.matchBefore(/[\w$]*/);
+    const start = word ? word.from : ctx.pos;
+    const prev = ctx.state.sliceDoc(start - 1, start);
+    const triggerChar = prev === "." ? "." : undefined;
+    if (!ctx.explicit && !triggerChar && (!word || word.from === word.to)) return null;
+    if (!lspManager.configsFor(languageId).length) return null;
+    // Every server that completes (basedpyright does, Ruff doesn't) contributes.
+    let results: (CompletionItem[] | { items: CompletionItem[] })[];
+    try {
+      results = await lspManager.requestAll(path, "textDocument/completion", "completionProvider", {
+        position: toLsp(ctx.state.doc, ctx.pos),
+        context: triggerChar ? { triggerKind: 2, triggerCharacter: triggerChar } : { triggerKind: 1 },
+      });
+    } catch {
+      return null;
+    }
+    if (!results.length || ctx.aborted) return null;
+    const items = results.flatMap((r) => (Array.isArray(r) ? r : r.items ?? []));
+    if (!items.length) return null;
+    const sorted = [...items].sort((a, b) => (a.sortText ?? a.label).localeCompare(b.sortText ?? b.label));
+    const options: Completion[] = sorted.map((item, i) => {
+      const text = item.textEdit?.newText ?? item.insertText ?? item.label;
+      const doc = docText(item.documentation);
+      return {
+        label: item.label,
+        type: KIND[item.kind ?? 0],
+        detail: item.detail,
+        info: doc ? () => renderMarkdown(doc) : undefined,
+        apply: item.insertTextFormat === 2 ? snippet(convertSnippet(text)) : text,
+        // Keep the server's ranking: CodeMirror otherwise re-sorts by its own fuzzy score.
+        boost: 99 - Math.round((198 * i) / Math.max(1, sorted.length)),
+      };
+    });
+    return { from: word ? word.from : ctx.pos, options, validFor: /^[\w$]*$/ };
+  };
+}
+
+type Hover = { contents: string | { value: string } | (string | { value: string })[] } | null;
+
+function hoverSource(path: string) {
+  return hoverTooltip(async (view, pos) => {
+    let res: Hover;
+    try {
+      res = await lspManager.requestFirst<Hover>(path, "textDocument/hover", "hoverProvider", { position: toLsp(view.state.doc, pos) });
+    } catch {
+      return null;
+    }
+    if (!res?.contents) return null;
+    const parts = Array.isArray(res.contents) ? res.contents : [res.contents];
+    const md = parts.map((p) => (typeof p === "string" ? p : p.value)).join("\n\n").trim();
+    if (!md) return null;
+    return {
+      pos,
+      above: true,
+      create: () => ({ dom: renderMarkdown(md) }),
+    };
+  });
+}
+
+type Location = { uri: string; range: { start: LspPosition } };
+type LocationLink = { targetUri: string; targetSelectionRange: { start: LspPosition } };
+
+export async function goToDefinition(view: EditorView, path: string, pos = view.state.selection.main.head) {
+  let res: Location | Location[] | LocationLink[] | null;
+  try {
+    res = await lspManager.requestFirst(path, "textDocument/definition", "definitionProvider", { position: toLsp(view.state.doc, pos) });
+  } catch (e) {
+    toast(String(e), "error");
+    return true;
+  }
+  const first = Array.isArray(res) ? res[0] : res;
+  if (!first) {
+    toast("No definition found");
+    return true;
+  }
+  const [uri, start] = "targetUri" in first ? [first.targetUri, first.targetSelectionRange.start] : [first.uri, first.range.start];
+  await openFile(uriToPath(uri), { line: start.line + 1, col: start.character + 1 });
+  return true;
+}
+
+/**
+ * Always attached (even with no server for the language yet), so a server
+ * installed later picks up files that are already open.
+ */
+export function lspExtension(path: string, languageId: string): Extension {
+  return [
+    ViewPlugin.define((view) => {
+      lspManager.open(path, languageId, () => view.state.doc.toString());
+      return {
+        update(u) {
+          if (u.docChanged) lspManager.change(path);
+        },
+        destroy() {
+          lspManager.close(path);
+        },
+      };
+    }),
+    // Added *alongside* the language's own completions (keywords, snippets).
+    EditorState.languageData.of(() => [{ autocomplete: completionSource(path, languageId) }]),
+    hoverSource(path),
+    keymap.of([{ key: "F12", run: (view) => (goToDefinition(view, path), true) }]),
+    // Cmd+click a name to jump to where it's defined.
+    EditorView.domEventHandlers({
+      mousedown(e, view) {
+        if (!(e.metaKey || e.ctrlKey) || e.button !== 0) return false;
+        const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos === null) return false;
+        e.preventDefault();
+        goToDefinition(view, path, pos);
+        return true;
+      },
+    }),
+  ];
+}

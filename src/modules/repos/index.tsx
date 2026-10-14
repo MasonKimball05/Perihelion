@@ -1,0 +1,95 @@
+// The Repos module: Repo Radar's dashboard and KrakenLite's History view.
+//
+// History is KrakenLite's own UI (src/graph/app.js + app.css, shared with
+// the krakenlite and repo-radar repos), loaded in an iframe. It talks to the
+// kl_* Rust commands in src-tauri/src/repos/, exactly as in Repo Radar.
+
+import { useEffect, useState } from "react";
+import { registerCommand } from "../../commands";
+import { registerSidebarView, registerTabView, type LoomModule, type ViewTab } from "../../moduleApi";
+import * as api from "../../api";
+import { basename, dirname } from "../../api";
+import { getState, toast } from "../../store";
+import { openFolder, openFolderInNewWindow, openView } from "../../workspace";
+import { ICONS } from "../../ui/Icon";
+import { ReposDashboard } from "./ReposDashboard";
+
+let reposRoot = "";
+
+export function openHistory(root: string, repo: string) {
+  openView("repos.history", `${repo} — History`, { root, repo });
+}
+
+/** History for the open workspace's own repo. */
+function historyForWorkspace() {
+  const top = getState().git.top;
+  if (!top) return toast("The open folder isn't inside a git repository.", "error");
+  openHistory(dirname(top), basename(top));
+}
+
+function DashboardTab({ tab, active }: { tab: ViewTab; active: boolean }) {
+  return <ReposDashboard root={tab.props.root} active={active} />;
+}
+
+function HistoryTab({ tab }: { tab: ViewTab }) {
+  const src = `graph.html?${new URLSearchParams({ root: tab.props.root, repo: tab.props.repo })}`;
+  return <iframe className="history-frame" title={tab.title} src={src} />;
+}
+
+/** A sidebar list of repos: click to open one in Loom, or see its history. */
+function ReposSidebar() {
+  const [repos, setRepos] = useState<string[]>([]);
+  const [root, setRoot] = useState("");
+  useEffect(() => {
+    api.paths().then(async (p) => {
+      setRoot(p.reposRoot);
+      const entries = await api.listDir(p.reposRoot).catch(() => []);
+      setRepos(entries.filter((e) => e.isDir && !e.name.startsWith(".")).map((e) => e.name));
+    });
+  }, []);
+  return (
+    <div className="repo-list">
+      <div className="sidebar-toolbar">
+        <span className="root-name">{basename(root)}</span>
+        <button className="link" onClick={() => openView("repos.dashboard", "Repos", { root })}>
+          Dashboard
+        </button>
+      </div>
+      <div className="tree">
+        {repos.map((r) => (
+          <div key={r} className="tree-row repo-row" title={`${root}/${r}`}>
+            <span className="tree-name" onClick={() => openFolder(`${root}/${r}`)}>
+              {r}
+            </span>
+            <button className="icon-btn small" title="Open in new window" onClick={() => openFolderInNewWindow(`${root}/${r}`)}>
+              ⧉
+            </button>
+            <button className="icon-btn small" title="History" onClick={() => openHistory(root, r)}>
+              ⎇
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export const reposModule: LoomModule = {
+  id: "repos",
+  name: "Repos",
+  description: "Repo Radar's dashboard and KrakenLite's commit graph, inside Loom.",
+  activate() {
+    api.paths().then((p) => (reposRoot = p.reposRoot));
+    registerTabView({ id: "repos.dashboard", component: DashboardTab });
+    registerTabView({ id: "repos.history", component: HistoryTab });
+    registerSidebarView({ id: "repos", title: "Repos", icon: ICONS.repos, order: 20, component: ReposSidebar });
+    registerCommand({
+      id: "repos.dashboard",
+      category: "Repos",
+      title: "Show Dashboard",
+      key: "Mod-Shift-r",
+      run: async () => openView("repos.dashboard", "Repos", { root: reposRoot || (await api.paths()).reposRoot }),
+    });
+    registerCommand({ id: "repos.history", category: "Git", title: "Show History (commit graph)", key: "Mod-Shift-h", run: historyForWorkspace });
+  },
+};

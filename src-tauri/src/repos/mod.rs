@@ -1,0 +1,162 @@
+//! The Repos module: Repo Radar's dashboard and KrakenLite's History view,
+//! moved into Loom. scan.rs, git.rs, ci.rs and history.rs are copied from
+//! repo-radar with only their `use` paths changed. Like there, every git call
+//! is read-only and runs with GIT_OPTIONAL_LOCKS=0.
+
+pub mod ci;
+pub mod git;
+pub mod history;
+pub mod scan;
+
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+// ---- Repo Radar (dashboard) ----
+
+#[tauri::command]
+pub async fn scan_repos(root: String) -> Result<scan::ScanResult, String> {
+    blocking(move || scan::scan_root(&PathBuf::from(root))).await
+}
+
+#[tauri::command]
+pub async fn ci_status(slug: String) -> Result<Option<ci::CiRun>, String> {
+    blocking(move || ci::latest_run(&slug)).await
+}
+
+// ---- History (KrakenLite). Each command takes the scan root and a repo
+// name, never a raw path, so the view can only read repos inside the root. ----
+
+#[tauri::command]
+pub async fn kl_repos(root: String) -> Result<history::RepoList, String> {
+    blocking(move || history::repos(&root)).await
+}
+
+#[tauri::command]
+pub async fn kl_repo(root: String, repo: String) -> Result<history::RepoInfo, String> {
+    blocking(move || history::info(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+pub async fn kl_log(root: String, repo: String) -> Result<history::Log, String> {
+    blocking(move || history::log(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+pub async fn kl_commit(root: String, repo: String, sha: String) -> Result<history::CommitDetail, String> {
+    blocking(move || history::commit(&history::repo_path(&root, &repo)?, &sha)).await
+}
+
+#[tauri::command]
+pub async fn kl_status(root: String, repo: String) -> Result<history::WorkingTree, String> {
+    blocking(move || history::status(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn kl_diff(
+    root: String,
+    repo: String,
+    kind: String,
+    path: String,
+    old_path: Option<String>,
+    sha: Option<String>,
+    base: Option<String>,
+) -> Result<history::Diff, String> {
+    blocking(move || {
+        let dir = history::repo_path(&root, &repo)?;
+        history::diff(&dir, &kind, &path, old_path.as_deref(), sha.as_deref(), base.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn kl_signature(root: String, repo: String) -> Result<history::Signature, String> {
+    blocking(move || history::signature(&history::repo_path(&root, &repo)?)).await
+}
+
+// ---- The open workspace's git state, for the status bar and explorer colours ----
+
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceGit {
+    /// The repo's top-level folder (the workspace may be a subfolder of it).
+    pub top: Option<String>,
+    /// None when the folder isn't inside a git repo.
+    pub branch: Option<String>,
+    /// Absolute path → "M" (modified), "A" (staged new), "U" (untracked), "D", "R".
+    pub changes: BTreeMap<String, String>,
+}
+
+#[tauri::command]
+pub async fn workspace_git(root: String) -> Result<WorkspaceGit, String> {
+    blocking(move || {
+        let dir = Path::new(&root);
+        let Ok(top) = git::run(dir, &["rev-parse", "--show-toplevel"]) else {
+            return Ok(WorkspaceGit::default());
+        };
+        let top = PathBuf::from(top.trim());
+        let branch = git::run_lenient(dir, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string();
+        let raw = git::run_lenient(dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+        let changes = parse_porcelain_z(&raw)
+            .into_iter()
+            .map(|(code, rel)| (top.join(rel).to_string_lossy().into_owned(), code))
+            .collect();
+        Ok(WorkspaceGit { top: Some(top.to_string_lossy().into_owned()), branch: Some(branch), changes })
+    })
+    .await
+}
+
+/// `git status --porcelain=v1 -z` gives `XY path\0`, and for renames a second
+/// `\0`-terminated field with the old path. X is the staged state, Y the
+/// unstaged one; we boil the pair down to the one letter the explorer shows.
+pub fn parse_porcelain_z(raw: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut fields = raw.split('\0');
+    while let Some(f) = fields.next() {
+        if f.len() < 4 {
+            continue;
+        }
+        let (xy, path) = f.split_at(3);
+        let (x, y) = (xy.as_bytes()[0] as char, xy.as_bytes()[1] as char);
+        if x == 'R' || x == 'C' {
+            fields.next(); // skip the old path
+        }
+        let code = match (x, y) {
+            ('?', '?') => "U",
+            ('R', _) => "R",
+            (_, 'D') | ('D', _) => "D",
+            ('A', _) => "A",
+            _ => "M",
+        };
+        out.push((code.to_string(), path.to_string()));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_porcelain_z;
+
+    #[test]
+    fn porcelain_codes_and_renames() {
+        let raw = " M src/a.rs\0?? new file.txt\0A  added.py\0R  new.md\0old.md\0 D gone.txt\0MM both.rs\0";
+        let got: Vec<(String, String)> = parse_porcelain_z(raw);
+        let got: Vec<(&str, &str)> = got.iter().map(|(c, p)| (c.as_str(), p.as_str())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("M", "src/a.rs"),
+                ("U", "new file.txt"),
+                ("A", "added.py"),
+                ("R", "new.md"),
+                ("D", "gone.txt"),
+                ("M", "both.rs"),
+            ]
+        );
+    }
+}

@@ -1,0 +1,123 @@
+// The whole app's UI state in one plain object, plus a React hook to read it.
+//
+// No Redux/Zustand: `update()` replaces the state object and tells every
+// subscribed component to re-render, and `useStore(selector)` re-renders a
+// component only when the slice it selected changes. Read store.ts + one
+// component and you've seen the entire state-management story.
+
+import { useSyncExternalStore } from "react";
+import type { Settings } from "./settings";
+import { DEFAULT_SETTINGS } from "./settings";
+
+export type Tab =
+  | { id: string; kind: "file"; path: string; title: string; dirty: boolean; readOnly: boolean; note?: string }
+  | { id: string; kind: "view"; view: string; title: string; props: Record<string, string> };
+
+export interface Diagnostic {
+  path: string;
+  line: number; // 1-based
+  col: number; // 1-based
+  severity: "error" | "warning" | "info" | "hint";
+  message: string;
+  source?: string;
+}
+
+export interface WorkspaceGit {
+  top: string | null;
+  branch: string | null;
+  changes: Record<string, string>;
+}
+
+export interface State {
+  root: string | null;
+  tabs: Tab[];
+  active: string | null;
+  sidebar: string; // id of the visible sidebar view
+  sidebarVisible: boolean;
+  panel: string; // id of the visible bottom-panel view
+  panelVisible: boolean;
+  palette: null | { mode: "commands" | "files" | "line" | "pick"; initial?: string };
+  git: WorkspaceGit;
+  settings: Settings;
+  settingsError: string | null;
+  /** A theme being previewed in the picker (not saved yet). */
+  themePreview: string | null;
+  /** Diagnostics per file path, as the language servers last reported them. */
+  diagnostics: Record<string, Diagnostic[]>;
+  /** Per language: "starting" | "ready" | an error message. */
+  lsp: Record<string, string>;
+  cursor: { line: number; col: number } | null;
+  /** Bumped to make the explorer re-read folders it has open. */
+  fsVersion: number;
+  toast: { text: string; tone: "info" | "error"; at: number; action?: { label: string; run: () => void } } | null;
+  /** A command waiting to run in a new terminal tab (see runInTerminal). */
+  terminalRequest: (TerminalRun & { at: number }) | null;
+}
+
+let state: State = {
+  root: null,
+  tabs: [],
+  active: null,
+  sidebar: "explorer",
+  sidebarVisible: true,
+  panel: "terminal",
+  panelVisible: false,
+  palette: null,
+  git: { top: null, branch: null, changes: {} },
+  settings: DEFAULT_SETTINGS,
+  settingsError: null,
+  themePreview: null,
+  diagnostics: {},
+  lsp: {},
+  cursor: null,
+  fsVersion: 0,
+  toast: null,
+  terminalRequest: null,
+};
+
+const listeners = new Set<() => void>();
+
+export function getState(): State {
+  return state;
+}
+
+/** Shallow-merges a patch (or the result of a function of the old state). */
+export function update(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const p = typeof patch === "function" ? patch(state) : patch;
+  state = { ...state, ...p };
+  listeners.forEach((l) => l());
+}
+
+export function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useStore<T>(select: (s: State) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state));
+}
+
+export function toast(text: string, tone: "info" | "error" = "info", action?: { label: string; run: () => void }) {
+  update({ toast: { text, tone, at: Date.now(), action } });
+}
+
+export const activeTab = (s: State = state) => s.tabs.find((t) => t.id === s.active) ?? null;
+
+export interface TerminalRun {
+  command: string;
+  /** Tab title; defaults to the command's first word. */
+  title?: string;
+  cwd?: string;
+  env?: Record<string, string>;
+  /**
+   * Runs with the same key share one tab: running again stops the old
+   * process (Ctrl-C) and replaces the tab. Used by run configurations.
+   */
+  key?: string;
+}
+
+/** Opens a terminal tab and types `command` into it (it runs, like pressing Enter). */
+export function runInTerminal(command: string | TerminalRun) {
+  const run = typeof command === "string" ? { command } : command;
+  update({ terminalRequest: { ...run, at: Date.now() }, panel: "terminal", panelVisible: true });
+}

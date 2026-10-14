@@ -1,0 +1,292 @@
+// The core module: Loom's built-in commands, panels and status-bar items.
+// It uses exactly the same registration API as any other module, so it's
+// also the best example of how to write one.
+
+import { registerCommand, runCommand } from "../../commands";
+import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
+import { activeTab, getState, toast, update, useStore } from "../../store";
+import { activeTheme, setSettingInText } from "../../settings";
+import { allThemes } from "../../themes";
+import * as api from "../../api";
+import { activeEditor } from "../../editor/registry";
+import { languageFor } from "../../editor/languages";
+import { goToDefinition } from "../../lsp/extension";
+import { lspManager } from "../../lsp/manager";
+import { useCatalog } from "../../lsp/catalog";
+import {
+  closeAllTabs,
+  closeTab,
+  cycleTab,
+  openFile,
+  openFolder,
+  saveAll,
+  saveTab,
+  settingsPath,
+  userCssPath,
+  activeFilePath,
+  loadSettings,
+  broadcastSettingsChanged,
+  openFolderInNewWindow,
+} from "../../workspace";
+import { pick } from "../../ui/Palette";
+import { ICONS } from "../../ui/Icon";
+import { Explorer } from "../explorer/Explorer";
+import { SearchView, focusSearch } from "../search/SearchView";
+import { TerminalPanel, terminalControl } from "../terminal/TerminalPanel";
+import { ProblemsPanel } from "./ProblemsPanel";
+
+function showPanel(id: string) {
+  update({ panel: id, panelVisible: true });
+}
+
+async function editSettingsFile(path: string, template: string) {
+  try {
+    await api.readFile(path);
+  } catch {
+    await api.writeFile(path, template);
+  }
+  openFile(path);
+}
+
+export const coreModule: LoomModule = {
+  id: "core",
+  name: "Core",
+  description: "Explorer, search, terminal, problems, and the basic editor commands.",
+  activate() {
+    registerSidebarView({ id: "explorer", title: "Explorer", icon: ICONS.files, order: 0, component: Explorer });
+    registerSidebarView({ id: "search", title: "Search", icon: ICONS.search, order: 10, component: SearchView });
+    registerPanel({ id: "terminal", title: "Terminal", order: 0, component: TerminalPanel });
+    registerPanel({ id: "problems", title: "Problems", order: 10, component: ProblemsPanel });
+
+    const cmds: Parameters<typeof registerCommand>[0][] = [
+      // File
+      { id: "workspace.openFolder", category: "File", title: "Open Folder…", key: "Mod-o", run: () => openFolder() },
+      { id: "window.new", category: "File", title: "New Window", key: "Mod-Shift-n", run: () => api.openWindow() },
+      { id: "window.openFolder", category: "File", title: "Open Folder in New Window…", run: () => openFolderInNewWindow() },
+      { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveTab() },
+      { id: "file.saveAll", category: "File", title: "Save All", key: "Mod-Alt-s", run: saveAll },
+      { id: "tab.close", category: "View", title: "Close Tab", key: "Mod-w", run: () => void closeTab() },
+      { id: "tab.closeAll", category: "View", title: "Close All Tabs", key: "Mod-Shift-w", run: () => void closeAllTabs() },
+      { id: "tab.next", category: "View", title: "Next Tab", key: "Ctrl-Tab", run: () => cycleTab(1) },
+      { id: "tab.prev", category: "View", title: "Previous Tab", key: "Ctrl-Shift-Tab", run: () => cycleTab(-1) },
+      // Palette
+      { id: "palette.files", category: "Go", title: "Go to File…", key: "Mod-p", run: () => update({ palette: { mode: "files" } }) },
+      { id: "palette.commands", category: "View", title: "Command Palette…", key: "Mod-Shift-p", run: () => update({ palette: { mode: "commands" } }) },
+      { id: "palette.line", category: "Go", title: "Go to Line…", key: "Ctrl-g", run: () => update({ palette: { mode: "line" } }) },
+      // Views
+      {
+        id: "view.explorer",
+        category: "View",
+        title: "Show Explorer",
+        key: "Mod-Shift-e",
+        run: () => update({ sidebar: "explorer", sidebarVisible: true }),
+      },
+      {
+        id: "view.search",
+        category: "View",
+        title: "Search in Files",
+        key: "Mod-Shift-f",
+        run: () => {
+          update({ sidebar: "search", sidebarVisible: true });
+          setTimeout(() => focusSearch.current(), 0);
+        },
+      },
+      { id: "view.toggleSidebar", category: "View", title: "Toggle Sidebar", key: "Mod-b", run: () => update((s) => ({ sidebarVisible: !s.sidebarVisible })) },
+      {
+        id: "terminal.toggle",
+        category: "Terminal",
+        title: "Toggle Terminal",
+        key: "Ctrl-`",
+        run: () =>
+          update((s) => (s.panelVisible && s.panel === "terminal" ? { panelVisible: false } : { panel: "terminal", panelVisible: true })),
+      },
+      {
+        id: "terminal.new",
+        category: "Terminal",
+        title: "New Terminal",
+        key: "Ctrl-Shift-`",
+        run: () => {
+          showPanel("terminal");
+          setTimeout(() => terminalControl.newTerminal(), 0);
+        },
+      },
+      { id: "view.problems", category: "View", title: "Show Problems", key: "Mod-Shift-m", run: () => showPanel("problems") },
+      // Code intelligence
+      {
+        id: "editor.goToDefinition",
+        category: "Go",
+        title: "Go to Definition",
+        run: () => {
+          const v = activeEditor();
+          const p = activeFilePath();
+          if (v && p) goToDefinition(v, p);
+        },
+      },
+      { id: "lsp.restart", category: "Language Server", title: "Restart Language Servers", run: () => lspManager.restart() },
+      // Preferences
+      {
+        id: "preferences.settings",
+        category: "Preferences",
+        title: "Open Settings (JSON)",
+        key: "Mod-,",
+        run: () => openFile(settingsPath()),
+      },
+      {
+        id: "preferences.css",
+        category: "Preferences",
+        title: "Open User Stylesheet (style.css)",
+        run: () =>
+          editSettingsFile(
+            userCssPath(),
+            "/* Loom user stylesheet: loaded after the built-in styles, so anything here wins.\n   Saving applies it immediately. Example:\n\n.tab.active { border-top: 2px solid var(--accent); }\n*/\n",
+          ),
+      },
+      {
+        id: "preferences.theme",
+        category: "Preferences",
+        title: "Color Theme…",
+        key: "Mod-k Mod-t",
+        run: () => chooseTheme(),
+      },
+      {
+        id: "preferences.autoTheme",
+        category: "Preferences",
+        title: "Toggle Follow System Light/Dark Mode",
+        run: async () => {
+          const on = !getState().settings.autoTheme;
+          await setSetting("autoTheme", on);
+          const s = getState().settings;
+          toast(on ? `Following macOS: ${s.lightTheme} by day, ${s.darkTheme} by night` : `Using ${s.theme} all the time`);
+        },
+      },
+      { id: "app.reload", category: "Developer", title: "Reload Window", run: () => location.reload() },
+    ];
+    // "Mod-k Mod-t" style chords aren't supported (yet!); keep the key out of the keymap.
+    for (const c of cmds) registerCommand(c.key?.includes(" ") ? { ...c, key: undefined } : c);
+
+    registerStatusItem({ id: "branch", align: "left", order: 0, component: BranchStatus });
+    registerStatusItem({ id: "problems", align: "left", order: 10, component: ProblemsStatus });
+    registerStatusItem({ id: "lsp", align: "right", order: 0, component: LspStatus });
+    registerStatusItem({ id: "cursor", align: "right", order: 10, component: CursorStatus });
+    registerStatusItem({ id: "language", align: "right", order: 20, component: LanguageStatus });
+  },
+};
+
+/**
+ * The VS Code-style theme picker: light themes, then dark; the highlighted
+ * one is applied live, Enter keeps it, Esc goes back. With autoTheme on, the
+ * choice becomes the light or dark half of the pair.
+ */
+export function chooseTheme(highlight?: string) {
+  const s = getState().settings;
+  const themes = allThemes();
+  const ordered = [...themes.filter((t) => !t.dark), ...themes.filter((t) => t.dark)];
+  const current = highlight ?? activeTheme(s).name;
+  pick(
+    s.autoTheme ? "Select a color theme for this mode (↑↓ to preview)" : "Select a color theme (↑↓ to preview)",
+    ordered.map((t) => ({
+      label: t.name,
+      detail: `${t.family}, ${t.dark ? "dark" : "light"}`,
+      preview: () => update({ themePreview: t.name }),
+      run: async () => {
+        const key = getState().settings.autoTheme ? (t.dark ? "darkTheme" : "lightTheme") : "theme";
+        await setSetting(key, t.name);
+        update({ themePreview: null });
+      },
+    })),
+    { selected: ordered.findIndex((t) => t.name === current), onCancel: () => update({ themePreview: null }) },
+  );
+}
+
+/**
+ * Sets one top-level key in settings.json, editing only that line so the
+ * user's comments and formatting survive. Values must be strings, numbers or booleans.
+ */
+async function setSetting(key: string, value: string | number | boolean) {
+  const path = settingsPath();
+  const text = setSettingInText((await api.readFile(path)).text, key, value);
+  await api.writeFile(path, text);
+  await loadSettings();
+  await broadcastSettingsChanged();
+}
+
+function BranchStatus() {
+  const branch = useStore((s) => s.git.branch);
+  const changes = useStore((s) => Object.keys(s.git.changes).length);
+  if (!branch) return null;
+  return (
+    // The Source Control module provides the branch switcher; without it, this is just a label.
+    <button className="status-item" title={`Switch branch (${changes} changed files)`} onClick={() => runCommand("git.switchBranch").catch(() => {})}>
+      ⎇ {branch}
+      {changes > 0 && <span className="muted"> • {changes}</span>}
+    </button>
+  );
+}
+
+function ProblemsStatus() {
+  const counts = useStore((s) => {
+    let e = 0,
+      w = 0;
+    for (const l of Object.values(s.diagnostics))
+      for (const d of l) {
+        if (d.severity === "error") e++;
+        else if (d.severity === "warning") w++;
+      }
+    return `${e}/${w}`;
+  });
+  const [e, w] = counts.split("/");
+  return (
+    <button className="status-item" onClick={() => showPanel("problems")} title="Problems (⌘⇧M)">
+      ✕ {e} &nbsp;! {w}
+    </button>
+  );
+}
+
+function LspStatus() {
+  const tab = useStore((s) => activeTab(s));
+  const lsp = useStore((s) => s.lsp);
+  useStore((s) => s.settings.languageServers); // re-render when servers change
+  useCatalog();
+  if (tab?.kind !== "file") return null;
+  const configs = lspManager.configsFor(languageFor(tab.path).id);
+  return (
+    <>
+      {configs.map((c) => {
+        const status = lsp[c.name];
+        if (!status) return null;
+        const ok = status === "ready";
+        return (
+          <span
+            key={c.name}
+            className={`status-item ${ok ? "" : status === "starting" ? "muted" : "error-text"}`}
+            title={`${c.label} language server: ${status}`}
+          >
+            {ok ? "●" : status === "starting" ? "◌" : "✕"} {c.label}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+function CursorStatus() {
+  const cursor = useStore((s) => s.cursor);
+  const isFile = useStore((s) => activeTab(s)?.kind === "file");
+  if (!cursor || !isFile) return null;
+  return (
+    <button className="status-item" onClick={() => update({ palette: { mode: "line" } })}>
+      Ln {cursor.line}, Col {cursor.col}
+    </button>
+  );
+}
+
+function LanguageStatus() {
+  const tab = useStore((s) => activeTab(s));
+  const tabSize = useStore((s) => s.settings.tabSize);
+  if (tab?.kind !== "file") return null;
+  return (
+    <span className="status-item">
+      Spaces: {tabSize} &nbsp; {languageFor(tab.path).name}
+    </span>
+  );
+}
