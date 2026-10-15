@@ -6,8 +6,13 @@
 // folder (absolute paths, "..", drive letters), so a confused or hostile
 // answer can't read or write outside your project.
 //
+// That check is on the text of the path; agent.ts also checks where the path
+// really leads (insideRoot, with symlinks resolved), because a symlink in a
+// project could point anywhere.
+//
 // Reading is free; writing (write_file, edit_file) always goes through an
-// approval step in the UI first (see agent.ts).
+// approval step in the UI first (see agent.ts), and writeRule() decides which
+// files a model may never write (.git) or must always ask about.
 
 /** Ollama's tool format (the same shape OpenAI uses). */
 export interface ToolSpec {
@@ -103,6 +108,34 @@ export function resolvePath(root: string, rel: unknown): { ok: true; path: strin
   const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
   const base = root.replace(/[\\/]+$/, "");
   return { ok: true, path: base + sep + parts.join(sep), rel: relClean };
+}
+
+/**
+ * Is `real` (a path with symlinks resolved) inside `root` (likewise)?
+ * Case-insensitive when `caseless`: Windows and macOS' default disks.
+ */
+export function insideRoot(root: string, real: string, caseless = true): boolean {
+  const norm = (p: string) => {
+    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
+    return caseless ? s.toLowerCase() : s;
+  };
+  const r = norm(root);
+  const p = norm(real);
+  return p === r || p.startsWith(r + "/");
+}
+
+/**
+ * What a model may do to a file (by its path relative to the project):
+ *   "blocked"  never: anything under .git (hooks there run on your next commit)
+ *   "ask"      always ask, even with auto-approve: files that make Loom, an
+ *              editor or CI run commands (.loom/run.json, .vscode, .github)
+ *   "ok"       the usual rules
+ */
+export function writeRule(rel: string): "blocked" | "ask" | "ok" {
+  const parts = rel.toLowerCase().split("/");
+  if (parts.includes(".git")) return "blocked";
+  if (parts[0] === ".loom" || parts[0] === ".vscode" || parts[0] === ".github" || parts[0] === ".idea") return "ask";
+  return "ok";
 }
 
 /** Ollama sends arguments as an object; some models send a JSON string. */

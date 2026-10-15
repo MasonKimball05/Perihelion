@@ -28,6 +28,7 @@ function host(): ToolHost | null {
         throw e;
       }
     },
+    realPath: (path) => api.realPath(path),
     search: async (query, regex) => (await api.search(root, query, regex, false)).hits,
     writeText: async (path, text) => {
       // New files may need their folder created first.

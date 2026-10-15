@@ -203,6 +203,8 @@ function TabBody({ tab, active, focused }: { tab: Tab; active: boolean; focused:
 }
 
 export function EmptyEditor() {
+  // Re-render when you rebind a key, so the hints stay true.
+  useStore((s) => s.settings.keybindings);
   return (
     <div className="empty-editor">
       <div className="hints">

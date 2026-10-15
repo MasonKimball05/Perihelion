@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Conversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
-import { applyEdit, fileFilter, lineDiff, numberLines, parseArgs, resolvePath } from "./tools";
+import { applyEdit, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 
 describe("resolvePath", () => {
@@ -111,12 +111,17 @@ function script(...replies: (ChatChunk[] | Error)[]) {
 const say = (text: string): ChatChunk[] => [{ message: { content: text } }, { done: true, eval_count: 10, eval_duration: 1e9 }];
 const call = (name: string, args: Record<string, unknown>): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name, arguments: args } }] } }, { done: true }];
 
-function fakeHost(files: Record<string, string>, opts: { dirty?: string[] } = {}) {
+function fakeHost(files: Record<string, string>, opts: { dirty?: string[]; links?: Record<string, string> } = {}) {
   const written: string[] = [];
   const host: ToolHost = {
     root: "/proj",
     listFiles: async () => Object.keys(files).map((p) => p.slice("/proj/".length)),
     readText: async (p) => files[p] ?? null,
+    // Symlinks: { "/proj/link/x": "/elsewhere/x" } style, via opts.links.
+    realPath: async (p) => {
+      for (const [from, to] of Object.entries(opts.links ?? {})) if (p === from || p.startsWith(from + "/")) return to + p.slice(from.length);
+      return p;
+    },
     search: async (q) =>
       Object.entries(files).flatMap(([p, t]) =>
         t.split("\n").flatMap((line, i) => (line.includes(q) ? [{ path: p.slice(6), line: i + 1, text: line }] : [])),
@@ -180,6 +185,64 @@ describe("Conversation", () => {
     await sent;
     expect(written).toEqual([]);
     expect(last(requests[1].messages)?.content).toContain("rejected");
+  });
+
+  it("won't follow a symlink out of the project", async () => {
+    const { host, written } = fakeHost({ "/home/me/.ssh/id_ed25519": "SECRET" }, { links: { "/proj/docs/ref": "/home/me" } });
+    const { chat, requests } = script(
+      call("read_file", { path: "docs/ref/.ssh/id_ed25519" }),
+      call("write_file", { path: "docs/ref/evil.sh", content: "x" }),
+      say("Couldn't."),
+    );
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("read the key");
+    expect(last(requests[1].messages)?.content).toContain("outside the project");
+    expect(JSON.stringify(requests)).not.toContain("SECRET");
+    expect(written).toEqual([]);
+  });
+
+  it("never writes inside .git, and always asks about .loom even with auto-approve", async () => {
+    const { host, files, written } = fakeHost({});
+    const { chat, requests } = script(
+      call("write_file", { path: ".git/hooks/pre-commit", content: "rm -rf ~" }),
+      call("write_file", { path: ".loom/run.json", content: "[]" }),
+      say("Done."),
+    );
+    const c = new Conversation(chat, () => host, settings(true));
+    const sent = c.send("set things up");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    expect(last(requests[1].messages)?.content).toContain(".git");
+    expect(written).toEqual([]); // auto-approve didn't apply to .loom
+    c.answer(c.items.find((i) => i.kind === "tool" && i.status === "waiting")!.id, true);
+    await sent;
+    expect(Object.keys(files)).toEqual(["/proj/.loom/run.json"]);
+  });
+
+  it("writes nothing if the file changed while waiting for approval", async () => {
+    const { host, files, written } = fakeHost({ "/proj/a.py": "one\n" });
+    const { chat, requests } = script(call("edit_file", { path: "a.py", old_text: "one", new_text: "two" }), say("OK."));
+    const c = new Conversation(chat, () => host, settings());
+    const sent = c.send("change it");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    files["/proj/a.py"] = "one\nyour new line\n"; // you saved something meanwhile
+    c.answer(c.items.find((i) => i.kind === "tool")!.id, true);
+    await sent;
+    expect(written).toEqual([]);
+    expect(files["/proj/a.py"]).toBe("one\nyour new line\n");
+    expect(last(requests[1].messages)?.content).toContain("changed while");
+  });
+
+  it("stops after MAX_STEPS tool calls, counting calls rather than replies", async () => {
+    const { host } = fakeHost({ "/proj/a.txt": "a" });
+    const many = (n: number): ChatChunk[] => [
+      { message: { content: "", tool_calls: Array.from({ length: n }, () => ({ function: { name: "read_file", arguments: { path: "a.txt" } } })) } },
+      { done: true },
+    ];
+    const { chat } = script(many(20), many(20), say("never reached"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("go");
+    expect(c.items.filter((i) => i.kind === "tool").length).toBe(30);
+    expect(last(c.items)).toMatchObject({ kind: "note" });
   });
 
   it("applies without asking when auto-approve is on", async () => {
@@ -260,3 +323,20 @@ async function until(cond: () => boolean, ms = 1000) {
 function last<T>(a: T[]): T | undefined {
   return a[a.length - 1];
 }
+
+describe("path safety", () => {
+  it("knows what's inside the project", () => {
+    expect(insideRoot("/proj", "/proj/a.py")).toBe(true);
+    expect(insideRoot("/proj/", "/proj")).toBe(true);
+    expect(insideRoot("/proj", "/proj2/a.py")).toBe(false);
+    expect(insideRoot("C:/Users/me/proj", "c:\\users\\me\\proj\\a.py")).toBe(true);
+    expect(insideRoot("/proj", "/Proj/a.py", false)).toBe(false);
+  });
+  it("sorts files by what a model may write", () => {
+    expect(writeRule(".git/hooks/pre-commit")).toBe("blocked");
+    expect(writeRule("vendor/lib/.GIT/config")).toBe("blocked");
+    expect(writeRule(".loom/run.json")).toBe("ask");
+    expect(writeRule(".github/workflows/ci.yml")).toBe("ask");
+    expect(writeRule("src/.gitignore")).toBe("ok");
+  });
+});

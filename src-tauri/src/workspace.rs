@@ -117,6 +117,30 @@ fn walker(root: &Path) -> ignore::Walk {
 }
 
 /// Every file under root, as paths relative to it: the list Cmd+P fuzzy-searches.
+/// Where `path` really points, with every symlink resolved, even for a file
+/// that doesn't exist yet: the deepest existing ancestor is resolved and the
+/// rest appended. The Local AI tools use it to keep a model inside the open
+/// folder (a symlink in a project could otherwise lead anywhere).
+pub fn real_path(path: &Path) -> Result<PathBuf, String> {
+    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut at = path.to_path_buf();
+    loop {
+        match fs::canonicalize(&at) {
+            Ok(real) => return Ok(missing.iter().rev().fold(real, |p, part| p.join(part))),
+            Err(_) => {
+                let name = at.file_name().ok_or_else(|| format!("can't resolve {}", path.display()))?.to_os_string();
+                if name == ".." {
+                    return Err(format!("can't resolve {}", path.display()));
+                }
+                missing.push(name);
+                if !at.pop() {
+                    return Err(format!("can't resolve {}", path.display()));
+                }
+            }
+        }
+    }
+}
+
 pub fn list_files(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     for entry in walker(root).flatten() {
@@ -214,6 +238,21 @@ pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn real_path_follows_symlinks_and_handles_new_files() {
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let outside_real = fs::canonicalize(outside.path()).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        std::os::unix::fs::symlink(&outside_real, root.join("link")).unwrap();
+        // A file that doesn't exist yet, inside a real folder.
+        assert_eq!(real_path(&root.join("src/new/a.py")).unwrap(), root.join("src/new/a.py"));
+        // Through the symlink: it resolves outside the project.
+        assert_eq!(real_path(&root.join("link/secret.txt")).unwrap(), outside_real.join("secret.txt"));
+    }
 
     fn tree() -> tempfile::TempDir {
         let t = tempfile::tempdir().unwrap();

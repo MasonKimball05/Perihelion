@@ -6,12 +6,20 @@ use std::process::Command;
 
 const MARKER: &str = "__LOOM_PATH__";
 
+/// Language servers installed as Loom's own npm dev-dependencies (pyright)
+/// live in the repo's node_modules/.bin, so they work with no global install.
+/// That folder exists where Loom was built from source; a copy of the app on
+/// another machine has none, so it's only added when it's there.
+fn bundled_bin() -> Option<std::path::PathBuf> {
+    let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../node_modules/.bin"));
+    dir.is_dir().then_some(dir)
+}
+
 pub fn adopt_login_path() {
     if cfg!(windows) {
         // Windows apps get the full PATH already; just add Loom's bundled tools.
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let bundled = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../node_modules/.bin"));
-        let joined = std::env::join_paths(std::env::split_paths(&path).chain([bundled])).unwrap_or(path);
+        let joined = std::env::join_paths(std::env::split_paths(&path).chain(bundled_bin())).unwrap_or(path);
         std::env::set_var("PATH", joined);
         return;
     }
@@ -26,10 +34,9 @@ pub fn adopt_login_path() {
         .and_then(|o| extract(&String::from_utf8_lossy(&o.stdout)))
         .unwrap_or_else(|| std::env::var("PATH").unwrap_or_default());
 
-    // Language servers installed as Loom's own npm dev-dependencies
-    // (pyright) live in node_modules/.bin, so they work with no global install.
-    let bundled = concat!(env!("CARGO_MANIFEST_DIR"), "/../node_modules/.bin");
-    path = format!("{path}:{bundled}");
+    if let Some(bundled) = bundled_bin() {
+        path = format!("{path}:{}", bundled.display());
+    }
     std::env::set_var("PATH", path);
 }
 

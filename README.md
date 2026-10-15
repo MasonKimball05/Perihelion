@@ -438,10 +438,14 @@ model asked for tools, run them, send the results back and go again (at most
 | `write_file` | create a file or replace a whole one | **yes**, with a diff |
 
 Paths are relative to the open folder; anything that would leave it
-(`..`, absolute paths, another drive) is refused before a file is touched,
-and a file with unsaved edits in the editor is never overwritten. "Apply all
-in this chat" stops asking for the rest of that conversation;
-`"autoApproveEdits": true` stops asking at all. Edits keep a file's CRLF
+(`..`, absolute paths, another drive, or a symlink that leads outside) is
+refused before a file is touched, and a file with unsaved edits in the
+editor is never overwritten, including edits made while a change waits for
+your approval. Nothing under `.git` can be written (hooks there run on your
+next commit). "Apply all in this chat" stops asking for the rest of that
+conversation; `"autoApproveEdits": true` stops asking at all, except for
+files that make tools run commands (`.loom/`, `.vscode/`, `.github/`,
+`.idea/`), which are always shown first. Edits keep a file's CRLF
 line endings. There is no "run a command" tool yet: the model tells you
 what to run.
 

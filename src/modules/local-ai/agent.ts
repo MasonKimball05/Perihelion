@@ -9,7 +9,7 @@
 // operations are passed in (ChatFn, ToolHost), so local-ai.test.ts drives it
 // with fakes. state.ts wires it to the real ones.
 
-import { applyEdit, clip, diffStat, fileFilter, lineDiff, numberLines, parseArgs, resolvePath, TOOLS, WRITE_TOOLS, type DiffLine } from "./tools";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, TOOLS, WRITE_TOOLS, writeRule, type DiffLine } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -55,6 +55,8 @@ export interface ToolHost {
   listFiles(): Promise<string[]>;
   /** The file's text, or null if it doesn't exist. Throws for other errors. */
   readText(path: string): Promise<string | null>;
+  /** Where `path` really points, with symlinks resolved (also for a new file). */
+  realPath(path: string): Promise<string>;
   search(query: string, regex: boolean): Promise<{ path: string; line: number; text: string }[]>;
   writeText(path: string, text: string): Promise<void>;
   /** The file is open in the editor with unsaved edits (writing would lose them). */
@@ -218,18 +220,24 @@ export class Conversation {
   }
 
   private async loop() {
-    for (let step = 0; step < MAX_STEPS; step++) {
+    // Counts tool calls, not replies: one reply can ask for several.
+    let calls = 0;
+    for (;;) {
       if (this.stopped) return;
       const reply = await this.ask();
       if (!reply) return;
       if (!reply.tool_calls?.length) return;
       for (const call of reply.tool_calls) {
         if (this.stopped) return;
+        if (calls >= MAX_STEPS) {
+          this.add({ kind: "note", text: `Stopped after ${MAX_STEPS} tool calls. Send a message to let it continue.` });
+          return;
+        }
+        calls++;
         const content = await this.runTool(call);
         this.messages.push({ role: "tool", tool_name: call.function?.name ?? "", content });
       }
     }
-    this.add({ kind: "note", text: `Stopped after ${MAX_STEPS} tool calls. Send a message to let it continue.` });
   }
 
   /** One request to the model. Returns its message, or null if it failed or was stopped. */
@@ -325,8 +333,11 @@ export class Conversation {
       }
       const where = resolvePath(host.root, args.path);
       if (!where.ok) return fail(where.error);
+      // The path's text is inside the folder; make sure where it leads is too.
+      const [rootReal, real] = await Promise.all([host.realPath(host.root), host.realPath(where.path)]);
+      if (!insideRoot(rootReal, real)) return fail(`${where.rel} leads outside the project (through a symlink); it can't be read or written`);
       if (name === "read_file") {
-        const text = await host.readText(where.path);
+        const text = await host.readText(real);
         if (text === null) return fail(`${where.rel} doesn't exist`);
         const start = Number(args.start_line) || 1;
         const end = Number(args.end_line) || undefined;
@@ -334,8 +345,10 @@ export class Conversation {
         return clip(numberLines(text, start, end));
       }
       // write_file / edit_file
+      const rule = writeRule(where.rel);
+      if (rule === "blocked") return fail(`${where.rel} is inside .git, which the assistant may not change`);
       if (host.hasUnsavedEdits(where.path)) return fail(`${where.rel} has unsaved changes in the editor. Ask the user to save or discard them first.`);
-      const before = await host.readText(where.path);
+      const before = await host.readText(real);
       let after: string;
       if (name === "edit_file") {
         if (before === null) return fail(`${where.rel} doesn't exist (use write_file to create it)`);
@@ -352,12 +365,19 @@ export class Conversation {
       }
       const diff = lineDiff(before ?? "", after);
       const change: ProposedChange = { rel: where.rel, path: where.path, before, after, diff, ...(({ added, removed }) => ({ added, removed }))(diffStat(diff)) };
-      const yes = this.allowEdits || this.settings().autoApproveEdits || (await this.askApproval(item.id, change));
+      // Files that can run commands are always shown first, whatever the settings say.
+      const preApproved = rule === "ok" && (this.allowEdits || this.settings().autoApproveEdits);
+      const yes = preApproved || (await this.askApproval(item.id, change));
       if (!yes) {
         this.patch(item.id, { status: "rejected", change });
         return this.stopped ? "The user stopped the conversation." : "The user rejected this change. Nothing was written.";
       }
-      await host.writeText(where.path, after);
+      // While the change waited for approval, the file may have changed: never write over that.
+      if (host.hasUnsavedEdits(where.path) || (await host.readText(real)) !== before) {
+        this.patch(item.id, { status: "error", change, result: "Changed meanwhile" });
+        return `${where.rel} changed while the change waited for approval, so nothing was written. Read it again and redo the change.`;
+      }
+      await host.writeText(real, after);
       host.afterWrite(where.path);
       this.patch(item.id, { status: "done", change, result: before === null ? "Created" : `+${change.added} −${change.removed}` });
       return before === null ? `Created ${where.rel}.` : `Edited ${where.rel}.`;

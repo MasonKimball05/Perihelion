@@ -34,7 +34,11 @@ export const ollamaChat: ChatFn = (req: ChatRequest, onChunk: (c: ChatChunk) => 
   let id: number | null = null;
   let cancelled = false;
   const unlisten: UnlistenFn[] = [];
-  const cleanup = () => unlisten.splice(0).forEach((u) => u());
+  let finished = false;
+  const cleanup = () => {
+    finished = true;
+    unlisten.splice(0).forEach((u) => u());
+  };
   // Events can arrive before ollama_chat returns the id: hold them until then.
   type Ev = { id: number; line?: string; done?: { error: string | null; cancelled: boolean } };
   const held: Ev[] = [];
@@ -69,6 +73,8 @@ export const ollamaChat: ChatFn = (req: ChatRequest, onChunk: (c: ChatChunk) => 
         else if (e.payload.id === id) deliver({ id, done: d });
       }),
     );
+    // Stopped before the listeners were in place: take them down again, start nothing.
+    if (finished) return cleanup();
     id = await invoke<number>("ollama_chat", { host: localAiSettings().host, request: req });
     if (cancelled) invoke("ollama_cancel", { id }).catch(() => {});
     held.splice(0).filter((e) => e.id === id).forEach(deliver);

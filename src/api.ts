@@ -42,6 +42,8 @@ export const createPath = (path: string, dir: boolean) => invoke<void>("create_p
 export const renamePath = (from: string, to: string) => invoke<void>("rename_path", { from, to });
 export const trashPath = (path: string) => invoke<void>("trash_path", { path });
 export const listFiles = (root: string) => invoke<string[]>("list_files", { root });
+/** Where a path really points (symlinks resolved), also for a file that doesn't exist yet. */
+export const realPath = (path: string) => invoke<string>("real_path", { path });
 export const search = (root: string, query: string, regex: boolean, caseSensitive: boolean) =>
   invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive });
 export const paths = () => invoke<Paths>("paths");

@@ -72,6 +72,11 @@ async fn trash_path(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn real_path(path: String) -> Result<String, String> {
+    blocking(move || workspace::real_path(Path::new(&path)).map(platform::web_path)).await
+}
+
+#[tauri::command]
 async fn list_files(root: String) -> Result<Vec<String>, String> {
     blocking(move || Ok(workspace::list_files(Path::new(&root)))).await
 }
@@ -351,6 +356,7 @@ pub fn run() {
         .manage(dap::Adapters::default())
         .invoke_handler(tauri::generate_handler![
             list_dir,
+            real_path,
             read_file,
             write_file,
             create_path,
