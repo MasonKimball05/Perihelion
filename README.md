@@ -5,42 +5,150 @@ A small IDE you can read end to end and change however you like. Tauri
 servers for code intelligence. Repo Radar's dashboard and KrakenLite's commit
 graph are built in as the **Repos** module.
 
-What works today:
+What works today, by area. Every action is also in the command palette (⌘⇧P),
+and every shortcut can be changed in Settings (⌘,).
 
-- File explorer with git colours, inline new / rename, delete to Trash
-- Tabs, unsaved-change dots, ⌘S, save-on-focus-loss (opt-in), trailing-whitespace trim
+### Editing
+
+- File explorer with git colours and file icons, inline new / rename,
+  delete to Trash
+- Tabs with unsaved-change dots (undo back to the saved text and the dot
+  goes away), ⌘S, save on focus loss (opt-in), trailing whitespace trimmed
+  on save
+- **Snippets**: type a prefix and pick it from completion; Tab moves through
+  the fields. Your own in `~/.loom/snippets/<language>.json` (⌘⇧P →
+  "Configure Your Snippets…"), in VS Code's format, and snippet packs from
+  Open VSX (⌘⇧X → Snippets, e.g. Python Snippets 3). ⌘⇧P → "Insert
+  Snippet…" lists them all
+- **Split editors**: ⌘\ opens the current tab in a new group to the right;
+  drag tabs between groups (or onto a group's right edge to split it), ⌘1 /
+  ⌘2 / ⌘3 focus a group, ⌃⌘→ / ⌃⌘← move a tab to the next / previous group.
+  The same file in two groups is one document: edits show in both
+- **File watching**: the explorer, git colours and ⌘P follow changes made
+  outside Loom (another editor, `git checkout`, a formatter). An open file
+  that changed on disk reloads in place (cursor and scroll kept); if you have
+  unsaved edits, a bar asks "Reload (discard my edits)" or "Keep mine". A file
+  deleted on disk keeps its tab, struck through
+- **Session restore** per folder: tabs and groups, the active tab, each
+  file's cursor and scroll position, sidebar and panel layout, and terminals
+  (fresh shells in the folders they were in). Saved in `~/.loom/sessions/`
+- ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files
 - Syntax highlighting for ~20 languages
+- Key chords: ⌘K ⌘T colour theme, ⌘K ⌘S keyboard shortcuts, ⌘K Z hide the
+  sidebar and panel (press again to bring them back). The status bar says
+  "⌘K was pressed. Waiting for the second key…"; Esc cancels, and a chord
+  nothing is bound to says so ("(⌘K, X) is not a command")
+- Right-click in the editor: Go to / Peek Definition, Find / Peek References,
+  Rename, Quick Fix, Format, the Claude actions, and Run to Cursor while
+  debugging
+
+### Code intelligence
+
 - **Language servers**: diagnostics (squiggles + Problems panel), completion,
-  hover docs, go to definition (F12 or ⌘-click). Pyright is bundled; more come
-  from ⌘⇧X → Languages (basedpyright, Ruff, rust-analyzer, YAML, Svelte,
-  Tailwind from Open VSX; clangd, gopls, TypeScript from your Mac). Several
-  servers can serve one language, and Loom suggests one the first time you
-  open a file that has none
+  hover docs, go to definition (F12 or ⌘-click), **rename symbol** (F2,
+  across files, with one Undo for all of them), **find all references**
+  (⇧F12, in a References panel), go to implementation (⌘F12) and type
+  definition, **format document** (⇧⌥F), format selection and format on save
+  (`"formatOnSave": true`, or per language `"[python]": { "formatOnSave": true }`)
+- **Peek** (⌥F12 definition, ⇧⌥F12 references): the target opens inside the
+  editor, under the line you're on, in a small read-only editor with the list
+  of results beside it. ↑/↓ walk the list, Enter opens the location for real,
+  Esc closes. You can edit in a peek: if the file is open, your typing lands
+  in its tab; if not, ⌘S in the peek saves it
+- ⌘Z right after a rename (or any edit that touched several files) undoes
+  it in every file, not just the one you're in
+- **Code actions** (⌘.): quick fixes for the problem on the cursor's line
+  ("Quick fix ⌘." appears at the end of a line with an error or warning),
+  refactorings, **Organize Imports** (⇧⌥O) and **Fix All**. Run them on save
+  with `"codeActionsOnSave": ["source.organizeImports", "source.fixAll"]`
+  (Ruff does both for Python). In the Problems panel, hover a problem for a
+  "Quick fix" button (or right-click it). **F8 / ⇧F8** step through the
+  file's problems
+- Pyright is bundled; more come from ⌘⇧X → Languages (basedpyright, Ruff,
+  rust-analyzer, YAML, Svelte, Tailwind from Open VSX; clangd, gopls,
+  TypeScript from your Mac). Several servers can serve one language, and Loom
+  suggests one the first time you open a file that has none
+- **Claude** (⌘Esc): Claude Code in a sidebar panel, for the open folder.
+  Right-click in the editor for "Ask Claude About This", "Explain This",
+  "Fix This Problem" and "Write Tests for This"; ⌘L adds the selection to
+  the prompt; ⌥⌘E explains the selection in a popover. Uses the `claude`
+  CLI and your Claude subscription (no API key)
+
+### Git
+
 - **Source control** (⌃⇧G): stage, unstage, discard and commit (with amend),
-  side-by-side or inline diffs; sync / pull / push / fetch; branches (create,
-  switch, rename, delete, merge, rebase onto); stashes; undo last commit;
-  a banner to continue / skip / abort a paused merge or rebase; inline
-  "Accept current / incoming / both" buttons on merge conflicts; and pull
-  requests through the GitHub CLI (list with check status, create, check
-  out, merge). Click the branch in the status bar to switch branches
+  side-by-side or inline diffs, a change count on the activity bar
+- Stage, unstage or discard **single hunks or selected lines** in a diff;
+  change bars beside the editor's lines (click one to stage or revert that
+  change)
+- **Blame** in the gutter ("Git: Toggle Blame") with a hover card per commit,
+  and optionally the current line's author at its end (`"gitLineBlame": true`)
+- Sync / pull / push / fetch; **branches** (create, switch, rename, delete,
+  merge, rebase onto; click the branch in the status bar to switch); stashes;
+  undo last commit
+- **Merge conflicts** labelled in plain words ("Your branch: main" /
+  "Incoming from feature/x", flipped correctly for rebases) with "Keep …"
+  buttons, and a banner to continue / skip / abort a paused merge or rebase
+- **Interactive rebase** as a list you drag to reorder and mark pick /
+  reword / squash / fixup / drop
+- **Pull requests** through the GitHub CLI: list with check status, create,
+  check out, merge
+- Repos dashboard (⌘⇧R) for every repo in `~/Documents/GitHub`, and History /
+  commit graph (⌘⇧H)
+
+### Running and debugging
+
 - **Run configurations** (⌘R): `.loom/run.json` per project, or detected
   (Django, npm/pnpm/yarn scripts, Cargo, Go, make). Each runs in its own
-  terminal tab; ⌘R again restarts it, ⌘. stops it, ⌥⌘R picks another.
+  terminal tab; ⌘R again restarts it, ⇧⌘. stops it, ⌥⌘R picks another.
   `file.py:12` and Python traceback lines in the terminal are clickable
+- **Debugger** (⇧⌘D, F5): Python (debugpy), Go (Delve), Node and
+  TypeScript (Microsoft's js-debug, installed on first use), and Rust, C and
+  C++ (Xcode's LLDB; Rust builds with cargo first) over the Debug Adapter
+  Protocol. Breakpoints in the gutter (conditional and logpoints on
+  right-click; they follow their lines as you edit), the paused line with
+  inline variable values, Variables / Watch / Call stack / Breakpoints in the
+  Run and Debug view, a Debug Console that evaluates in the selected frame,
+  and the program running in a terminal tab so it can read input. While
+  paused, hover a name to see its value (dotted names too: `self.order.total`);
+  **Run to Cursor** (⌘F10, or right-click) continues to the cursor's line.
+  Breakpoints and watch expressions are saved per folder, in its session.
+  **Attach** to a program that's already running: a Django server started
+  with `python -m debugpy --listen 5678 manage.py runserver --noreload`, or
+  any Go program (pick it from a list of your processes). Stopping detaches
+  and leaves the program running
+- **Preview** (⌥⌘P): a browser for your local dev server, docked right of the
+  editor. Loom spots the address your run configuration prints ("Starting
+  development server at http://127.0.0.1:8000/") and offers to open it. Back,
+  forward, reload, desktop / tablet / phone widths, the page's console and
+  failed requests, and the real WebKit Web Inspector. **Select element** (⌘⇧C)
+  then click something on the page: Loom opens the template line that made it
+  (Django templates, JSX/TSX, HTML, Svelte, Vue), with the other candidates
+  listed. Saving reloads the page (after Django's runserver restarts on a .py
+  save); a saved .css file swaps in without a reload
 - Integrated terminal (your real login shell, several at once)
-- ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files
+
+### Making it yours
+
+- **Settings screen** (⌘,): themes with previews, fonts, editor, terminal,
+  git and Claude options, keyboard shortcuts (click to record, with clash
+  warnings), language servers and modules, all searchable. It edits
+  `~/.loom/settings.json` one key at a time and keeps your comments;
+  ⌘⇧P → "Open Settings (JSON)" opens the file itself
 - 20 colour themes (Loom's own, VS Code's built-ins, One Dark, Dracula, Nord,
-  Tokyo Night, Catppuccin, GitHub…) with live preview: ⌘⇧P → "Color Theme".
+  Tokyo Night, Catppuccin, GitHub…) with live preview: ⌘K ⌘T.
   `"autoTheme": true` follows macOS light/dark mode
 - **Extensions** (⌘⇧X): language servers (Languages tab) and VS Code colour
-  themes (Themes tab) from [Open VSX](https://open-vsx.org). Loom copies out only the theme JSON and
-  converts it; extension code is never run (see below)
+  themes (Themes tab) from [Open VSX](https://open-vsx.org). Loom copies out
+  only what it needs; extension code is never run (see below)
+- `~/.loom/style.css`: restyle any part of the UI, applied on save
+- **Your own modules** in `~/.loom/modules/*.js`: commands, sidebar views,
+  panels, editor menu items, written in plain JavaScript and loaded at
+  startup, no rebuild. ⌘⇧P → "New Module…" starts one from a working
+  example; saving it reloads. docs/MODULES.md has the details
 - Multiple windows, one project each: ⌘⇧N, "Open Folder in New Window…", or
   the new-window buttons in Recent and Repos. Each window has its own
-  terminals and language servers
-- Fonts, keybindings, language servers: all in `~/.loom/settings.json`
-- `~/.loom/style.css`: restyle any part of the UI, applied on save
-- Repos dashboard (⌘⇧R) and History / commit graph (⌘⇧H)
+  terminals, language servers, watcher and debugger
 
 ## Run it
 
@@ -65,6 +173,8 @@ npm run app -- -- -- ~/Documents/GitHub/Parliament
 ```
 
 `--command=<id>` runs any command at startup, e.g. `--command=repos.dashboard`.
+`loom app.py:12` (or `app.py:12:5`) opens a file at that line and column, so
+`--command=editor.peekDefinition` and friends act on the right spot.
 
 A standalone `.app` for your Applications folder:
 
@@ -75,6 +185,89 @@ npm run tauri build -- --bundles app
 ```bash
 cp -R src-tauri/target/release/bundle/macos/Loom.app /Applications/
 ```
+
+## Preview
+
+`src/modules/preview/` (UI and logic) and `src-tauri/src/preview.rs` (the
+webview). The page is a separate native webview inside the window, not an
+iframe and not Loom's own page, and it only loads local URLs: localhost,
+127.0.0.1, `[::1]`, `*.localhost`, `*.test`. Other links open in your browser.
+Tauri treats it as a remote origin, so it can't call Loom's commands; its one
+allowed call, `preview|event`, forwards the inspector's messages to Loom
+(`capabilities/preview.json`). docs/WALKTHROUGH.md §8 has the details.
+
+Locating an element: the injected inspector (`preview_inspector.js`) sends
+the element's tag, id, classes, a few attributes, its text, the heading above
+it, its ancestors, and any source location a dev build left (React's
+`_debugSource` / `_debugStack`, Svelte's `__svelte_meta`, Vue's `__file`,
+`data-source` attributes). `locate.ts` turns those into one regex, the Rust
+search runs it over templates and components only, and each matching line is
+scored by which terms it and its neighbours contain, rare terms counting more
+(a `btn-primary` in twelve templates says less than `post-actions` in one).
+`id="post-42"` also matches `id="post-{{ post.pk }}"`. The best line opens;
+the rest are under **Matches** in the pane (or ⌘⇧P → "Show Source Matches").
+
+Live reload follows saves made in Loom (toggle: the ⚡ button). Templates
+reload once the server answers; `.py` saves first wait for runserver to go
+down and come back; `.css` saves swap the matching `<link>` in place. Pages
+with their own hot reload (Vite, Next) are left alone for JS/CSS saves.
+
+The Web Inspector button needs tauri's `devtools` feature in release builds
+(set in Cargo.toml). It uses a private macOS API: fine for a personal app,
+not allowed on the App Store. It also makes Loom's own UI inspectable.
+
+## Debugging
+
+`src-tauri/src/dap.rs` starts a debug adapter and moves framed messages (the
+same `Content-Length` framing as LSP, so it reuses `FrameParser`). debugpy's
+adapter talks over stdin/stdout; Delve's `dlv dap` only listens on TCP, so
+Loom starts it on a free port, reads the "listening at" line, and connects
+(to this machine only). js-debug (Node) is a TCP server too, and it debugs
+each program in a "child session": it sends a `startDebugging` request, and
+Loom opens a second connection to the same server and drives that one
+(`startChild` in `session.ts`). It's downloaded on first use from its
+GitHub release, pinned to one version and checked against the release's
+SHA-256 (`install_js_debug` in `dap.rs`), into `~/.loom/debug-adapters/`.
+Rust and C use `xcrun lldb-dap` over stdin/stdout; for `"cargo": true`
+configurations Loom runs `cargo build` first (`dap_cargo_build`) and debugs
+the binary it reports. Everything else is TypeScript in `src/debug/`:
+`client.ts` (DAP requests, responses, events and reverse requests),
+`session.ts` (the handshake and the paused state), `breakpoints.ts` and
+`editorBreakpoints.ts` (the gutter), and `src/modules/debug/` (the UI).
+
+A debug entry in `.loom/run.json` is one with a `"type"`:
+
+```jsonc
+{ "name": "Debug server", "type": "python", "program": "manage.py",
+  "args": ["runserver", "--noreload"], "django": true }
+```
+
+To debug something that's already running, use `"request": "attach"`:
+
+```jsonc
+{ "name": "Attach to server", "type": "python", "request": "attach", "port": 5678 }
+{ "name": "Attach to API", "type": "go", "request": "attach" }   // asks which process
+```
+
+A Python program started with `python -m debugpy --listen 5678 …` runs its
+own debug adapter, so Loom connects straight to that port (this machine
+only: `dap_connect` refuses other hosts) instead of starting one. A Go attach
+runs Delve in `local` mode against the process id. Either way, Stop
+disconnects without ending the program.
+
+Without one, Loom offers "Debug current file", "Debug Django runserver"
+(with `--noreload`, so the code you're debugging is the code that runs),
+"Debug Django tests", "Debug go run .", "Attach to Python (debugpy on port
+5678)" and "Attach to a Go process…". Your own run configurations show up
+too, as "Debug: <name>", when their command runs one Python script or
+module or `go run <package>` (`debugFromRun` in `src/debug/config.ts`;
+`FOO=1` prefixes become env, Django's runserver gets `--noreload`). Python uses the project's `.venv`
+python; if debugpy isn't installed there, Loom offers
+`<python> -m pip install debugpy` in a terminal. Go needs `dlv`
+(`go install github.com/go-delve/delve/cmd/dlv@latest`), and on macOS the
+debugger needs Developer Tools access to control the program: without it
+macOS asks for your password on each launch (`sudo DevToolsSecurity -enable`
+turns that off; Loom tells you, it never changes the setting).
 
 ## Source control
 
@@ -115,6 +308,103 @@ sees a GitHub token; `gh auth login` keeps it in the keychain.
 A staged diff compares the last commit with the staged copy; a working-tree
 diff compares the staged copy with the file on disk (that's what `git diff`
 and `git diff --staged` show). The view is `@codemirror/merge`.
+
+### Hunks, blame and interactive rebase
+
+**Partial staging** (`src-tauri/src/hunks.rs`, `src/modules/scm/hunks.ts`).
+Each hunk in a diff has Stage / Discard (or Unstage) buttons, and the bar's
+"… selected lines" acts on whatever lines you've selected on either side.
+The UI only sends *which lines* (ranges on the old and new side) plus a
+fingerprint of the two texts it showed; Rust reads both sides itself, diffs
+them, and writes a patch that changes only those lines. The patch is built
+from the copy it applies to, so every context line in it is real (a nearby
+hunk you didn't pick is just context), and it's applied with `git apply
+--cached` (stage), `--cached --reverse` (unstage) or `--reverse` (discard,
+after asking). CRLF lines, a missing final newline (that hunk is always taken
+whole, so two lines can't get glued together), new and deleted files, and
+odd file names are written the way `git diff` writes them. A file git
+converts when staging (`core.autocrlf`, a clean filter) can only be staged
+whole, since the patch would describe the raw bytes. If the file
+changed since the diff was drawn, the fingerprint doesn't match and nothing
+is applied.
+
+In the editor, bars beside the line numbers show lines added (green) or
+changed (blue) since the staged copy, and a wedge where lines were deleted.
+Click one to peek: the old lines, **Stage** (needs the file saved: git stages
+what's on disk), **Revert** (puts the staged lines back in the editor, so ⌘Z
+undoes it) and **Open diff**. From the keyboard: "Git: Go to Next / Previous
+Change", "Git: Stage Change at Cursor", "Git: Revert Change at Cursor".
+
+**Blame** (`src-tauri/src/blame.rs`, `src/modules/scm/blame.ts`) parses `git
+blame --porcelain` into runs of lines per commit, cached per file and keyed by
+HEAD and the file's size and mtime, so saving or committing re-runs it.
+"Git: Toggle Blame" shows author and age left of the line numbers, the stripe
+brighter for newer commits; hover (or click) for the full message, the SHA,
+**Show this commit** (the History tab, searched to that commit; if it's older
+than History loads, the commit's diff of this file) and **Copy SHA**. With
+`"gitLineBlame": true` (or "Git: Toggle Current Line Blame") the cursor's line
+gets a quiet "author, 3w ago • subject" at its end. Lines you've edited since
+saving have no blame until you save.
+
+**Interactive rebase** ("Git: Interactive Rebase…", or the ⋯ menu in Source
+Control; `src-tauri/src/rebase.rs`, `RebaseEditor.tsx`) lists the commits
+since a base (by default: what you haven't pushed yet, else where you branched
+from main), oldest first. Drag rows or use the arrows to reorder, pick an
+action per row, and edit the message right there for reword and for a squash
+group (pre-filled with the messages combined, as git would). Commits already
+in the upstream are marked, and rewriting them asks first. Nothing ever opens
+an editor: `GIT_SEQUENCE_EDITOR` is `cp <prepared todo>`, squash and fixup
+become `fixup` lines, and a reworded or squashed group is followed by an `exec`
+line that runs `git commit --amend -F <message file>`. Because those lines are
+part of git's own saved todo, the messages still land if the rebase stops on a
+conflict and you press Continue later (the banner and conflict editor work as
+for any rebase). Every SHA must be one of the commits in the range, each
+once; merges in the range are refused.
+
+## Claude
+
+The Claude view (the asterisk in the activity bar, or ⌘Esc) runs **Claude
+Code itself** in a terminal, in the workspace folder: `exec claude` typed
+into a login shell, so its permission prompts, diffs and `/commands` work
+exactly as they do in Terminal.app. **New conversation** or **Continue last
+conversation** (`claude --continue`) start it; one session per window.
+
+The editor actions type a prompt into that session as one bracketed paste:
+
+| Action | Sends |
+|---|---|
+| Ask Claude About This | `About @src/a.ts#L3-7 (lines 3-7):` plus the code, left unsent for your question |
+| Explain This | an explain request for the selection (or the current line) |
+| Fix This Problem | the problems on those lines (severity, position, source, message) |
+| Write Tests for This | "use the project's test framework, put them where it keeps tests, run them" |
+| Add Selection to Claude (⌘L) | just `@src/a.ts#L3-7`, unsent |
+
+`@path#L3-7` is how Claude Code references a file's lines; small selections
+are also quoted inline so Claude sees unsaved edits. Control characters are
+stripped first, so a selection can't break out of the paste.
+
+**Quick Explain** (⌥⌘E, or the editor menu) doesn't need the panel: it runs
+`claude -p --output-format stream-json --include-partial-messages` with
+`--tools Read,Grep,Glob` (read-only), `--no-session-persistence` (so it never
+becomes "the last conversation") and `--model haiku`, and streams the answer
+into a card under the selection. `src-tauri/src/claude.rs` builds those flags
+itself; the webview only supplies the prompt and the model name. The answer
+is rendered as Markdown with DOM nodes, never `innerHTML`.
+
+When Claude goes quiet after working, when you leave its view and when it
+exits, Loom re-reads the explorer and git status (so Source Control lists
+what it changed) and reloads open tabs that changed on disk and have no
+unsaved edits.
+
+Settings:
+
+```jsonc
+"claude": { "command": "claude", "quickModel": "haiku" }
+```
+
+If `claude` isn't found or isn't logged in (`claude auth status`), the view
+says so and offers to open a terminal running `claude` so you can sign in
+there. Loom never sees or stores credentials.
 
 ## Extensions
 
@@ -161,9 +451,58 @@ only allow Microsoft's own products to use it. To try the importer without
 the UI: `cargo run --example theme_smoke -- /tmp/themes dracula-theme.theme-dracula`
 in `src-tauri/`.
 
+### Snippets
+
+The Snippets tab searches Open VSX's Snippets category, and installing works
+like themes: only the JSON files under `contributes.snippets` are copied
+out. `src/snippets/snippets.ts` reads VS Code's snippet format and converts
+bodies to CodeMirror's (`$1` / `${1:default}` / `$0` fields keep their order
+and links; `${1|a,b|}` choices start with the first; `$TM_FILENAME`,
+`$CURRENT_YEAR` and the other variables are filled in; literal braces are
+escaped so a Django `{% block %}` survives). `src/snippets/store.ts` merges
+extension snippets with yours (yours win a shared prefix) and offers them in
+completion. `cargo run --example ext_install -- EricSia.pythonsnippets3`
+installs a pack without the UI.
+
 | Dracula Theme Official | Night Owl |
 |---|---|
 | ![Loom with Dracula](docs/screenshots/extensions-dracula.png) | ![Loom with Night Owl](docs/screenshots/extensions-night-owl.png) |
+
+## Split editors, file watching and sessions
+
+**Groups.** The store keeps one flat `tabs` list and the focused `active` tab,
+as before, plus `groups` (which tab ids sit in which column) and
+`activeGroup`. `reconcile` in `src/editor/groups.ts` runs after every store
+update and keeps them in step, so code that only knows `tabs`/`active` still
+works: a new tab joins the focused group, a closed tab's neighbour takes over,
+an emptied group disappears, and focusing a tab focuses its group. A file open
+in two groups has two tabs and two `EditorView`s; every edit in one is
+replayed into the other (`syncToOtherViews` in `src/editor/registry.ts`, not
+added to the receiver's undo history), and the language server sees one
+document (`lsp/manager.ts` counts the views).
+
+**Watching.** `src-tauri/src/watcher.rs` watches the folder with the `notify`
+crate (FSEvents), skips `node_modules`, `target`, `__pycache__`, `.venv` and
+everything in `.git` except `HEAD` and `index`, waits until changes have been
+quiet for 150 ms, and sends the window one `fs-changed` event with every path.
+Like terminals, a watcher belongs to its window. `src/editor/diskSync.ts`
+remembers what Loom last read or wrote for each open file, so its own saves
+(write, then rename) don't count as outside changes.
+
+**Sessions.** `src/sessionData.ts` turns the store into JSON and back (tabs by
+path or view, never by id; positions as document offsets), `src/session.ts`
+saves half a second after a change, every 15 s and on close, and restores
+when `openFolder` opens that folder again. `src-tauri/src/sessions.rs` names
+the file (`<folder>-<FNV-1a hash>.json`) and asks `lsof` where each terminal's
+shell has `cd`'d to. Delete a file there to forget a folder's session.
+Only shells come back: run and debug tabs belong to their run.
+
+**Session parts.** A module can keep its own state in the session file with
+`registerSessionPart(id, { save, restore })` from `src/sessionParts.ts`, and
+call `sessionPartChanged()` when it changes. The debugger stores its
+breakpoints and watch expressions this way. `restore` runs on every folder
+open (with `undefined` when nothing was saved), so state never leaks from one
+folder into the next.
 
 ## Tests
 
@@ -171,33 +510,42 @@ in `src-tauri/`.
 npm test
 ```
 
-34 frontend tests (Vitest: keybindings, settings parsing, fuzzy matching, LSP
-positions, the JSON-RPC client, VS Code theme conversion) and 40 Rust tests
-(file ops, search, LSP framing, UTF-8 terminal chunking, git status parsing,
-.vsix unpacking and path checks, plus Repo Radar's originals). `cargo run --example lsp_smoke` (in `src-tauri/`) talks to real
+Frontend tests (Vitest: keybindings and chords, file icons, settings
+parsing and comment-preserving edits, fuzzy matching, LSP positions, the JSON-RPC client, applying rename/format edits, VS Code theme
+conversion, Claude prompt building and stream-json parsing, the DAP client and
+debug configurations, editor-group reducers, session save/restore, the Preview's URL allow-list and
+element-to-source ranking) and Rust tests (file
+ops, search, LSP framing, UTF-8 terminal chunking, git status parsing, .vsix
+unpacking and path checks, file-watcher filtering, session files, the DAP transport, the Preview's URL allow-list and
+capability patterns, plus Repo
+Radar's originals). `cargo run --example lsp_smoke` (in `src-tauri/`) talks to real
 pyright with no UI, so you can watch the protocol.
 
 ## Reading order
 
-1. **docs/WALKTHROUGH.md**: how an IDE works, piece by piece, pointing at the code.
-2. `src-tauri/src/lib.rs`: every Rust command in one list.
-3. `src/store.ts`, `src/commands.ts`, `src/moduleApi.ts`: the three ideas the UI is built on.
-4. `src/modules/core/index.tsx`: the built-in module, using the same API yours would.
-5. **docs/MODULES.md**: write your own module (worked example).
-6. `src/lsp/` + `src-tauri/src/lsp.rs`: the language-server client.
-7. **docs/ROADMAP.md**: what to build next, roughly easiest first.
+1. **docs/STATUS.md**: where things stand right now, what to try by hand, what's waiting on you.
+2. **docs/WALKTHROUGH.md**: how an IDE works, piece by piece, pointing at the code.
+3. `src-tauri/src/lib.rs`: every Rust command in one list.
+4. `src/store.ts`, `src/commands.ts`, `src/moduleApi.ts`: the three ideas the UI is built on.
+5. `src/modules/core/index.tsx`: the built-in module, using the same API yours would.
+6. **docs/MODULES.md**: write your own module (worked example).
+7. `src/lsp/` + `src-tauri/src/lsp.rs`: the language-server client.
+8. **docs/ROADMAP.md**: what to build next, roughly easiest first.
 
 ## Customising
 
 | You want to… | Do this |
 |---|---|
+| Change anything below | ⌘, opens the Settings screen; each row shows its settings.json key and a reset when it differs from the default |
 | Change theme | ⌘⇧P → "Color Theme" (↑↓ previews), or `"theme"` in settings |
 | Follow light/dark mode | `"autoTheme": true`, with `"lightTheme"` and `"darkTheme"` |
 | Tweak one colour | `"colors": { "accent": "#ff8800" }` |
-| Rebind a key | `"keybindings": { "terminal.toggle": "Mod-j" }` (command ids are in the palette's source, `src/modules/*/index.tsx`) |
-| Turn a module off | `"disabledModules": ["repos"]` |
+| Rebind a key | ⌘, → Keyboard shortcuts, or `"keybindings": { "terminal.toggle": "Mod-j" }` (every command id is listed there). Chords are keys separated by a space: `"Mod-k Mod-j"` |
+| Hide file icons | `"fileIcons": false` |
+| Turn a module off | ⌘, → Modules, or `"disabledModules": ["repos"]` |
 | Restyle the UI | ⌘⇧P → "Open User Stylesheet" |
 | Add a theme | install one from the Extensions view, or add a `theme(...)` call in `src/themes.ts`: core colours only, the rest is derived |
+| Format Python on save | install Ruff (⌘⇧X → Languages), then `"[python]": { "formatOnSave": true }` |
 | Add a language server | `"languageServers": { "go": { "command": "gopls", "args": [] } }` |
 | Add a feature | a module: see docs/MODULES.md |
 

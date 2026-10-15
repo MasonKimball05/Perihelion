@@ -6,6 +6,7 @@ import * as api from "../../api";
 import type { SearchHit } from "../../api";
 import { useStore } from "../../store";
 import { openFile } from "../../workspace";
+import { FileIcon } from "../../ui/FileIcon";
 
 export const focusSearch = { current: () => {} };
 
@@ -80,6 +81,7 @@ export function SearchView() {
         {groups.map(([path, list]) => (
           <div key={path} className="search-file">
             <div className="search-file-name" title={path}>
+              <FileIcon path={path} />
               {api.basename(path)} <span className="muted">{api.dirname(path) === "/" || !path.includes("/") ? "" : api.dirname(path)}</span>
               <span className="badge">{list.length}</span>
             </div>

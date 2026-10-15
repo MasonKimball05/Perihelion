@@ -2,7 +2,9 @@
 // It uses exactly the same registration API as any other module, so it's
 // also the best example of how to write one.
 
-import { registerCommand, runCommand } from "../../commands";
+import { useSyncExternalStore } from "react";
+import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord } from "../../commands";
+import { displayBinding, normalize } from "../../keys";
 import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
 import { activeTab, getState, toast, update, useStore } from "../../store";
 import { activeTheme, setSettingInText } from "../../settings";
@@ -20,7 +22,7 @@ import {
   openFile,
   openFolder,
   saveAll,
-  saveTab,
+  saveFocused,
   settingsPath,
   userCssPath,
   activeFilePath,
@@ -63,7 +65,7 @@ export const coreModule: LoomModule = {
       { id: "workspace.openFolder", category: "File", title: "Open Folder…", key: "Mod-o", run: () => openFolder() },
       { id: "window.new", category: "File", title: "New Window", key: "Mod-Shift-n", run: () => api.openWindow() },
       { id: "window.openFolder", category: "File", title: "Open Folder in New Window…", run: () => openFolderInNewWindow() },
-      { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveTab() },
+      { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveFocused() },
       { id: "file.saveAll", category: "File", title: "Save All", key: "Mod-Alt-s", run: saveAll },
       { id: "tab.close", category: "View", title: "Close Tab", key: "Mod-w", run: () => void closeTab() },
       { id: "tab.closeAll", category: "View", title: "Close All Tabs", key: "Mod-Shift-w", run: () => void closeAllTabs() },
@@ -92,6 +94,7 @@ export const coreModule: LoomModule = {
         },
       },
       { id: "view.toggleSidebar", category: "View", title: "Toggle Sidebar", key: "Mod-b", run: () => update((s) => ({ sidebarVisible: !s.sidebarVisible })) },
+      { id: "view.zen", category: "View", title: "Toggle Sidebar and Panel (Focus on the Editor)", key: "Mod-k z", run: toggleZen },
       {
         id: "terminal.toggle",
         category: "Terminal",
@@ -124,11 +127,16 @@ export const coreModule: LoomModule = {
       },
       { id: "lsp.restart", category: "Language Server", title: "Restart Language Servers", run: () => lspManager.restart() },
       // Preferences
+      // The Settings module (settings-ui) replaces this with its screen; without it, ⌘, opens the file.
+      { id: "preferences.settings", category: "Preferences", title: "Open Settings", key: "Mod-,", run: () => openFile(settingsPath()) },
+      { id: "preferences.settingsJson", category: "Preferences", title: "Open Settings (JSON)", run: () => openFile(settingsPath()) },
       {
-        id: "preferences.settings",
+        // The settings module replaces this with its keyboard-shortcuts screen
+        // (same id, registered later); until then it opens settings.json.
+        id: "preferences.keyboardShortcuts",
         category: "Preferences",
-        title: "Open Settings (JSON)",
-        key: "Mod-,",
+        title: "Keyboard Shortcuts",
+        key: "Mod-k Mod-s",
         run: () => openFile(settingsPath()),
       },
       {
@@ -161,16 +169,30 @@ export const coreModule: LoomModule = {
       },
       { id: "app.reload", category: "Developer", title: "Reload Window", run: () => location.reload() },
     ];
-    // "Mod-k Mod-t" style chords aren't supported (yet!); keep the key out of the keymap.
-    for (const c of cmds) registerCommand(c.key?.includes(" ") ? { ...c, key: undefined } : c);
+    for (const c of cmds) registerCommand(c);
 
     registerStatusItem({ id: "branch", align: "left", order: 0, component: BranchStatus });
     registerStatusItem({ id: "problems", align: "left", order: 10, component: ProblemsStatus });
+    registerStatusItem({ id: "chord", align: "left", order: 20, component: ChordStatus });
     registerStatusItem({ id: "lsp", align: "right", order: 0, component: LspStatus });
     registerStatusItem({ id: "cursor", align: "right", order: 10, component: CursorStatus });
     registerStatusItem({ id: "language", align: "right", order: 20, component: LanguageStatus });
   },
 };
+
+// What ⌘K Z hid, so pressing it again brings back the same things.
+let beforeZen: { sidebarVisible: boolean; panelVisible: boolean } | null = null;
+
+function toggleZen() {
+  const s = getState();
+  if (s.sidebarVisible || s.panelVisible) {
+    beforeZen = { sidebarVisible: s.sidebarVisible, panelVisible: s.panelVisible };
+    update({ sidebarVisible: false, panelVisible: false });
+  } else {
+    update(beforeZen ?? { sidebarVisible: true, panelVisible: true });
+    beforeZen = null;
+  }
+}
 
 /**
  * The VS Code-style theme picker: light themes, then dark; the highlighted
@@ -208,6 +230,36 @@ async function setSetting(key: string, value: string | number | boolean) {
   await api.writeFile(path, text);
   await loadSettings();
   await broadcastSettingsChanged();
+}
+
+/** "⌘K was pressed. Waiting for the second key…" while a chord is half-typed. */
+function ChordStatus() {
+  const keys = useSyncExternalStore(onChordChange, pendingChord);
+  const missed = useSyncExternalStore(onChordChange, unboundChord);
+  if (!keys && missed) {
+    return <span className="status-item chord-status">The key combination ({displayBinding(missed).replace(" ", ", ")}) is not a command.</span>;
+  }
+  if (!keys) return null;
+  return (
+    <span className="status-item chord-status" title={chordContinuations(keys)}>
+      {displayBinding(keys)} was pressed. Waiting for the {keys.includes(" ") ? "next" : "second"} key…
+    </span>
+  );
+}
+
+/** The chords that start with `keys`, for the tooltip: "⌘K ⌘T  Color Theme…". */
+function chordContinuations(keys: string): string {
+  return allCommands()
+    .map((c) => ({ c, k: keyFor(c.id) }))
+    .filter(({ k }) => {
+      try {
+        return k && normalize(k).startsWith(keys + " ");
+      } catch {
+        return false; // a typo in settings.json; keymap() already warned
+      }
+    })
+    .map(({ c, k }) => `${displayBinding(k)}  ${c.title}`)
+    .join("\n");
 }
 
 function BranchStatus() {

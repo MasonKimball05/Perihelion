@@ -8,9 +8,22 @@
 import { useSyncExternalStore } from "react";
 import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
+import { EMPTY_GROUP, reconcile, type EditorGroup } from "./editor/groups";
 
 export type Tab =
-  | { id: string; kind: "file"; path: string; title: string; dirty: boolean; readOnly: boolean; note?: string }
+  | {
+      id: string;
+      kind: "file";
+      path: string;
+      title: string;
+      dirty: boolean;
+      readOnly: boolean;
+      note?: string;
+      /** The file is gone from disk (the tab stays, struck through). */
+      deleted?: boolean;
+      /** It changed on disk while this tab had unsaved edits: ask which to keep. */
+      changedOnDisk?: boolean;
+    }
   | { id: string; kind: "view"; view: string; title: string; props: Record<string, string> };
 
 export interface Diagnostic {
@@ -30,8 +43,15 @@ export interface WorkspaceGit {
 
 export interface State {
   root: string | null;
+  /** Every open tab, in every editor group. */
   tabs: Tab[];
+  /** The focused tab: the active tab of the active group. */
   active: string | null;
+  /** Side-by-side editor columns (see editor/groups.ts). Kept in step with `tabs`/`active`. */
+  groups: EditorGroup[];
+  activeGroup: string;
+  /** Sidebar width and bottom-panel height, in px. */
+  layout: { sidebarWidth: number; panelHeight: number };
   sidebar: string; // id of the visible sidebar view
   sidebarVisible: boolean;
   panel: string; // id of the visible bottom-panel view
@@ -58,6 +78,9 @@ let state: State = {
   root: null,
   tabs: [],
   active: null,
+  groups: [EMPTY_GROUP],
+  activeGroup: EMPTY_GROUP.id,
+  layout: { sidebarWidth: 260, panelHeight: 260 },
   sidebar: "explorer",
   sidebarVisible: true,
   panel: "terminal",
@@ -84,7 +107,9 @@ export function getState(): State {
 /** Shallow-merges a patch (or the result of a function of the old state). */
 export function update(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const p = typeof patch === "function" ? patch(state) : patch;
+  const prev = state;
   state = { ...state, ...p };
+  if ("tabs" in p || "active" in p || "groups" in p || "activeGroup" in p) state = { ...state, ...reconcile(prev, state, "active" in p) };
   listeners.forEach((l) => l());
 }
 

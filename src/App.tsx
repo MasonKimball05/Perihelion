@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installKeyHandler, runCommand } from "./commands";
 import { activateModules } from "./moduleApi";
 import { MODULES } from "./modules/index";
+import { loadUserModules, registerUserModuleCommands } from "./userModules";
 import { getState, subscribe, update } from "./store";
 import { applySettingsToCss } from "./settings";
 import { editors } from "./editor/registry";
@@ -24,6 +25,9 @@ async function start() {
   const paths = await api.paths();
   await loadSettings(paths.configDir);
   await activateModules(MODULES);
+  // Yours, from ~/.loom/modules, after the built-in ones (src/userModules.ts).
+  registerUserModuleCommands();
+  await loadUserModules().catch((e) => console.error("Couldn't load your modules", e));
   installKeyHandler();
   // A module may have added themes (Extensions does), including the one in settings.
   applySettingsToCss(getState().settings);
@@ -65,8 +69,20 @@ async function start() {
   // else the last folder you had open.
   const initial = paths.initialFolder ?? recentFolders()[0];
   if (initial) await openFolder(initial).catch(() => {});
-  if (paths.initialFile) await openFile(paths.initialFile);
-  for (const id of paths.commands) await runCommand(id).catch((e) => console.error(e));
+  if (paths.initialFile) await openFile(paths.initialFile, paths.initialLine ? { line: paths.initialLine, col: paths.initialCol ?? 1 } : undefined);
+  startupCommands = paths.commands;
+}
+
+/**
+ * `--command=<id>` flags. They run after the first render, not during
+ * start(), so a command can wait for the editor a file opens in (e.g.
+ * `loom app.py --command=editor.organizeImports`).
+ */
+let startupCommands: string[] = [];
+async function runStartupCommands() {
+  const ids = startupCommands;
+  startupCommands = [];
+  for (const id of ids) await runCommand(id).catch((e) => console.error(e));
 }
 
 export function App() {
@@ -77,6 +93,9 @@ export function App() {
       .then(() => setReady(true))
       .catch((e) => setError(String(e)));
   }, []);
+  useEffect(() => {
+    if (ready) runStartupCommands();
+  }, [ready]);
   if (error) return <pre className="fatal">Loom couldn't start: {error}</pre>;
   return ready ? <Shell /> : null;
 }

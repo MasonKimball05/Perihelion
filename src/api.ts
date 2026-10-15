@@ -29,6 +29,8 @@ export interface Paths {
   reposRoot: string;
   initialFolder: string | null;
   initialFile: string | null;
+  initialLine: number | null;
+  initialCol: number | null;
   commands: string[];
 }
 
@@ -46,12 +48,19 @@ export const paths = () => invoke<Paths>("paths");
 export const openWindow = (folder: string | null = null) => invoke<void>("open_window", { folder });
 export const sessionReset = () => invoke<void>("session_reset");
 export const workspaceGit = (root: string) => invoke<WorkspaceGit>("workspace_git", { root });
+/** Watches the workspace for this window (replacing its previous folder); changes arrive as `fs-changed`. */
+export const watchStart = (root: string) => invoke<void>("watch_start", { root });
+/** A folder's saved session (tabs, layout, terminals) as JSON, or null if there's none yet. */
+export const sessionLoad = (folder: string) => invoke<string | null>("session_load", { folder });
+export const sessionSave = (folder: string, data: string) => invoke<void>("session_save", { folder, data });
 
 export const pty = {
   open: (cwd: string, cols: number, rows: number, env?: Record<string, string>) => invoke<number>("pty_open", { cwd, cols, rows, env }),
   write: (id: number, data: string) => invoke<void>("pty_write", { id, data }),
   resize: (id: number, cols: number, rows: number) => invoke<void>("pty_resize", { id, cols, rows }),
   close: (id: number) => invoke<void>("pty_close", { id }),
+  /** The shell's current folder (after any `cd`), or null if it has exited. */
+  cwd: (id: number) => invoke<string | null>("pty_cwd", { id }),
 };
 
 export const lsp = {

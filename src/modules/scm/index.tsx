@@ -11,7 +11,39 @@ import { changeCount, getScm, refreshScm, stage, unstage, useScm } from "./state
 import * as G from "./git";
 import { activeEditor } from "../../editor/registry";
 import { resolveAll, type Choice } from "./conflicts";
+import { RebaseEditor, openRebaseEditor } from "./RebaseEditor";
+import { isBlameOn, showBlameCardAtCursor, toggleBlame } from "./blame";
+import { gotoChange, revertChangeAtCursor, stageChangeAtCursor } from "./changeGutter";
+import type { EditorView } from "@codemirror/view";
+import * as api from "../../api";
+import { setSettingInText } from "../../settings";
+import { broadcastSettingsChanged, loadSettings, settingsPath } from "../../workspace";
 import "./scm.css";
+
+/** Runs `f` with the active file editor and its path. */
+function withEditor(f: (v: EditorView, path: string) => unknown) {
+  const t = getState().tabs.find((x) => x.id === getState().active);
+  if (t?.kind !== "file") return toast("Open a file first.");
+  // Right after opening (or from --command at startup, before the window has
+  // drawn) the editor may not exist yet: wait for it without holding anything up.
+  // Queued, so several in a row still run in order.
+  editorQueue = editorQueue.then(async () => {
+    for (let i = 0; i < 100 && !activeEditor(); i++) await new Promise((r) => setTimeout(r, 100));
+    const v = activeEditor();
+    if (v) await f(v, t.path);
+  }).catch((e) => toast(String(e), "error"));
+}
+let editorQueue: Promise<void> = Promise.resolve();
+
+/** Flips one boolean in ~/.loom/settings.json, touching only that line. */
+async function toggleSetting(key: "gitLineBlame") {
+  const on = !getState().settings[key];
+  const path = settingsPath();
+  await api.writeFile(path, setSettingInText((await api.readFile(path)).text, key, on));
+  await loadSettings();
+  await broadcastSettingsChanged();
+  return on;
+}
 
 function Badge() {
   const n = changeCount(useScm());
@@ -27,6 +59,7 @@ export const scmModule: LoomModule = {
   activate() {
     registerSidebarView({ id: "scm", title: "Source Control", icon: ICONS.branch, order: 15, component: ScmView, badge: Badge });
     registerTabView({ id: "scm.diff", component: DiffTab });
+    registerTabView({ id: "scm.rebase", component: RebaseEditor });
 
     registerCommand({ id: "scm.show", category: "View", title: "Show Source Control", key: "Ctrl-Shift-g", run: show });
     registerCommand({ id: "scm.stageAll", category: "Git", title: "Stage All Changes", run: () => stage().catch((e) => toast(String(e), "error")) });
@@ -48,6 +81,14 @@ export const scmModule: LoomModule = {
       ["git.skip", "Skip Commit (rebase)", G.skipOp],
       ["git.abort", "Abort Merge / Rebase…", G.abortOp],
       ["git.createPr", "Create Pull Request…", G.createPullRequest],
+      ["git.interactiveRebase", "Interactive Rebase…", openRebaseEditor],
+      ["git.toggleBlame", "Toggle Blame (who changed each line)", () => (toggleBlame(), toast(isBlameOn() ? "Blame on. Hover a name for the commit." : "Blame off."))],
+      ["git.toggleLineBlame", "Toggle Current Line Blame", async () => toast((await toggleSetting("gitLineBlame")) ? "Showing who changed the current line." : "Current line blame off.")],
+      ["git.nextChange", "Go to Next Change", () => withEditor((v) => gotoChange(v, 1))],
+      ["git.previousChange", "Go to Previous Change", () => withEditor((v) => gotoChange(v, -1))],
+      ["git.stageChange", "Stage Change at Cursor", () => withEditor((v, path) => stageChangeAtCursor(v, path))],
+      ["git.revertChange", "Revert Change at Cursor (in the editor)", () => withEditor((v) => revertChangeAtCursor(v))],
+      ["git.showLineCommit", "Show Commit for Current Line", () => withEditor((v) => showBlameCardAtCursor(v))],
       ["git.refreshPrs", "Refresh Pull Requests", () => G.refreshPullRequests(true)],
     ];
     for (const [id, title, run] of cmds) registerCommand({ id, category: "Git", title, run: async () => void (await Promise.resolve(run()).catch(fail)) });
@@ -72,7 +113,8 @@ export const scmModule: LoomModule = {
       id: "scm.openChanges",
       category: "Git",
       title: "Open Changes (diff of this file)",
-      run: () => {
+      run: async () => {
+        if (getScm() === undefined) await refreshScm(); // e.g. from --command at startup
         const s = getScm();
         const t = getState().tabs.find((x) => x.id === getState().active);
         if (!s || t?.kind !== "file" || !t.path.startsWith(s.top + "/")) return toast("This file isn't in the repository.");

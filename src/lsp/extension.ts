@@ -10,6 +10,9 @@ import { convertSnippet, toLsp, uriToPath, type LspPosition } from "./positions"
 import { openFile } from "../workspace";
 import { toast } from "../store";
 import { renderMarkdown } from "./markdown";
+import { lightbulb } from "./lightbulb";
+import { peekExtension } from "./peek";
+import { workspaceUndo } from "./apply";
 
 interface CompletionItem {
   label: string;
@@ -121,7 +124,13 @@ export async function goToDefinition(view: EditorView, path: string, pos = view.
  * installed later picks up files that are already open.
  */
 export function lspExtension(path: string, languageId: string): Extension {
+  // One source per editor: CodeMirror tracks sources by identity, so a new
+  // function on every lookup would make it drop the answers it already has.
+  const completions = completionSource(path, languageId);
   return [
+    lightbulb(path),
+    peekExtension(),
+    workspaceUndo(path),
     ViewPlugin.define((view) => {
       lspManager.open(path, languageId, () => view.state.doc.toString());
       return {
@@ -134,7 +143,7 @@ export function lspExtension(path: string, languageId: string): Extension {
       };
     }),
     // Added *alongside* the language's own completions (keywords, snippets).
-    EditorState.languageData.of(() => [{ autocomplete: completionSource(path, languageId) }]),
+    EditorState.languageData.of(() => [{ autocomplete: completions }]),
     hoverSource(path),
     keymap.of([{ key: "F12", run: (view) => (goToDefinition(view, path), true) }]),
     // Cmd+click a name to jump to where it's defined.

@@ -1,0 +1,200 @@
+# Loom status (October 14, 2026, late evening)
+
+Where Loom stands after the parallel build, what's verified, what still needs
+a human to click, and what's waiting on you. README.md describes every
+feature; this file is the handoff.
+
+## What landed tonight
+
+Everything below is in the main checkout as **uncommitted changes** (50
+modified and 56 new files). Nothing is committed or pushed.
+
+| Area | What it is | Where the code is |
+|---|---|---|
+| Workspace | File watching, session restore per folder, split editors | `src-tauri/src/watcher.rs`, `sessions.rs`; `src/session*.ts`, `src/editor/groups.ts`, `groupActions.ts`, `diskSync.ts`, `src/ui/EditorGroups.tsx` |
+| Settings | The Settings screen (⌘,), comment-preserving edits | `src/modules/settings-ui/`, `src/jsonc.ts` |
+| Code intelligence | Rename (F2), references (⇧F12), format document / on save | `src/lsp/rename.ts`, `apply.ts`, `edits.ts`, `format.ts`, `locations.ts`, `src/modules/refactor/` |
+| Git | Blame, hunk / line staging, change bars, interactive rebase | `src-tauri/src/blame.rs`, `hunks.rs`, `rebase.rs`; `src/modules/scm/` |
+| Polish | File icons, key chords (⌘K ⌘T…) | `src/ui/FileIcon.tsx`, `fileKinds.ts`; `src/keys.ts`, `src/commands.ts` |
+| Claude | Claude Code in a panel, editor actions, Quick Explain | `src-tauri/src/claude.rs`; `src/modules/claude/` |
+| Preview | Localhost browser, element → source, live reload, Web Inspector | `src-tauri/src/preview.rs`, `preview_inspector.js`, `capabilities/preview.json`; `src/modules/preview/` |
+| Debugger | Python (debugpy) and Go (Delve) over DAP | `src-tauri/src/dap.rs`; `src/debug/`, `src/modules/debug/` |
+
+### Added after that (the "fill in the gaps" round)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| Code actions | ⌘. on a problem line ("Quick fix ⌘." shows at its end), ⇧⌥O Organize Imports, "Fix All", `"codeActionsOnSave"` | `src/lsp/codeActions.ts`, `lightbulb.ts` |
+| Peek | ⌥F12 Peek Definition, ⇧⌥F12 Peek References, or right-click | `src/lsp/peek.ts` |
+| Debugger hover | While paused, hover a name (or `self.order.total`) | `src/debug/hoverExpr.ts`, `editorBreakpoints.ts` |
+| Run to Cursor | ⌘F10, or right-click while debugging | `src/debug/session.ts` (`runToCursor`) |
+| Breakpoints per folder | Saved in the session file now, not localStorage (old ones are carried over once) | `src/sessionParts.ts`, `src/debug/breakpoints.ts` |
+| Editor right-click menu | Definition, references, rename, quick fix, format, breakpoints | `src/modules/refactor`, `src/modules/debug` |
+| Chord hint | "(⌘K, X) is not a command" in the status bar | `src/commands.ts`, `src/keys.ts` |
+| `loom file.py:12:5` | Opens at that line and column | `src-tauri/src/lib.rs` (`split_line_suffix`) |
+| Attach to a running program | "Attach to Python (debugpy on port 5678)" or "Attach to a Go process…" in the Run and Debug picker, or `"request": "attach"` in run.json | `src/debug/config.ts`, `src-tauri/src/dap.rs` (`connect`, `processes`) |
+| Debug any run configuration | A run.json entry like `${python} manage.py runserver 8001` appears in the debugger as "Debug: <name>" | `src/debug/config.ts` (`debugFromRun`) |
+| Problems: fixes and F8 | Hover a problem for "Quick fix" (or right-click); F8 / ⇧F8 go to the next / previous problem | `src/modules/core/ProblemsPanel.tsx`, `src/lsp/problemNav.ts` |
+| Split keeps your place | ⌘\ opens the copy at the same cursor | `src/editor/groupActions.ts` |
+
+Bugs found and fixed on the way:
+
+- Opening `file.py:12` when the session had that file open put the cursor
+  back where the session left it. An explicit line now wins.
+- Every run and debug terminal was saved in the session and came back as an
+  extra plain shell on the next launch, so shells piled up. Only real shells
+  are saved now.
+- ⌘. used to be Stop for run configurations; Stop moved to ⇧⌘. so ⌘. can be
+  Quick Fix like everywhere else. Shortcuts with ⇧/⌥ plus punctuation work now.
+- Debug commands run at startup (or right after opening a file) ran before
+  the editor existed and did nothing. They wait for it now.
+- A broken `.loom/run.json` made the debugger quietly offer only its detected
+  configurations. It now says the file couldn't be read.
+
+### Added after that (the "do all of those" round)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| Snippets | Type a prefix; ⌘⇧P → Insert Snippet…; yours in `~/.loom/snippets/<language>.json` (⌘⇧P → Configure Your Snippets…); packs from ⌘⇧X → Snippets | `src/snippets/`, `src/modules/snippets/`, `snippet_files()` in `extensions.rs` |
+| Node / TypeScript debugging | F5 in a .js/.ts file, or "Debug: <name>" for `node …` / `npm run …` run configs; installs js-debug on first use | `NODE_ADAPTER` in `src/debug/config.ts`, `startChild` in `session.ts`, `install_js_debug` in `dap.rs` |
+| Rust / C / C++ debugging | "Debug cargo run" in a Cargo project (builds first); C needs `"program"` in run.json | `ADAPTERS.lldb`, `cargo_build` in `dap.rs` |
+| ⌘Z across files | ⌘Z right after a rename undoes it in every file | `workspaceUndo` in `src/lsp/apply.ts` |
+| Editable peek | Type in a peek; open files get the edit in their tab, others save with ⌘S in the peek | `src/lsp/peek.ts`, `registerSaveHandler` in `workspace.ts` |
+| Your own modules | ⌘⇧P → New Module… (a working example), saved files reload | `src/userModules.ts`, `src-tauri/src/user_modules.rs`, docs/MODULES.md |
+| Trigger Suggest | ⌘⇧P → Trigger Suggest (Ctrl-Space still works) | `src/modules/refactor` |
+
+Found and fixed on the way:
+
+- **Language-server completions were being dropped.** Each lookup created a
+  new completion source, and CodeMirror tracks sources by identity, so it
+  often threw basedpyright's suggestions away. Completion should feel much
+  fuller now. (Side effect to tidy later: a name can appear twice, once from
+  the grammar and once from the server.)
+- An unsaved dot stayed after undoing back to the saved text. "Unsaved" now
+  means "differs from the disk".
+
+Verified in the app (screenshots): your snippet and the Python Snippets 3
+pack in completion and in Insert Snippet; Node paused on a breakpoint with
+closure variables and the async call stack; Rust built with cargo and paused
+with locals and the call stack; rename across 2 files then ⌘Z restored both
+with no unsaved dots; peek edits both ways (an open file's tab got the edit;
+a closed file saved with ⌘S in the peek, the outer file untouched); a module
+added a sidebar view and a command, and a broken one was reported while the
+others loaded.
+
+Tests: 201 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
+The installed `/Applications/Loom.app` is a release build of all of it.
+
+## How it was built
+
+Seven Claude sessions worked in parallel, each in its own git worktree
+(branched from your "Initial commit"), each on one area. None of them
+committed. The coordinator session exported each worktree's changes as a
+patch, applied them one by one to the main checkout with `git apply --3way`,
+resolved the overlaps (all "both sides added something": module lists, the
+Rust command list, README paragraphs), and ran the full test suite after each
+merge. The debugger came after, built directly on the merged code.
+
+Merging found two real cross-session bugs, both fixed:
+
+1. The Preview adds a second webview inside the window. Tauri then refuses
+   `WebviewWindow` as a command parameter, so commands written in parallel
+   (file watching, Claude's Quick Explain) would have failed the moment a
+   preview opened. They now take `tauri::Webview`, like the rest.
+2. The blame gutter reserved its full width in files outside any git repo.
+   It now only appears for files inside one.
+
+Afterwards: the Settings screen gained the settings other sessions added
+(file icons, format on save, current-line blame, Claude command and model).
+
+## Verified in the running app (screenshots)
+
+- Merged app opens on the Loom repo: blame gutter, file icons, Claude and
+  Debug in the activity bar, run configuration detected, session restore.
+- Settings screen with the theme gallery and the new Git & Claude section.
+- Run configuration spots a dev server's address and offers "Open preview".
+- Python debugging end to end: paused at the right line, inline values,
+  Variables (Locals / Globals expandable), Call stack, Breakpoints with
+  debugpy's exception options, the program in a terminal tab.
+- Go (after you enabled Developer Tools access): paused on a breakpoint with
+  the call stack, variables and inline values; no password prompt.
+- Attach: Loom joined a Python script started with `debugpy --listen` (after
+  154 loop passes) and a running Go program by process id; both paused on
+  their breakpoints and both kept running after Loom closed.
+- Code actions with Ruff: Organize Imports and Fix All rewrote a messy file
+  (sorted imports, unused ones removed); the "Quick fix ⌘." hint on a line
+  with a warning.
+- Peek Definition (basedpyright, across files) and Peek References (4
+  results in 2 files, the list beside the preview).
+- Run to Cursor stopped on the first pass through a loop; a breakpoint set in
+  one launch was saved, restored and hit in the next.
+- Diff tab with Stage hunk / Discard hunk on each change; split editors with
+  the blame gutter and change bars; the Claude panel's "not logged in" screen
+  (tested with an empty home folder; your own login wasn't touched).
+
+## Please try these by hand (not clicked through yet)
+
+Each takes under a minute. If one misbehaves, tell me which step.
+
+1. **Split editors**: open a file, ⌘\\, type in one group, see it in the
+   other. Drag a tab to the other group.
+2. **File watching**: with a file open, change it in another editor and save.
+   Loom's copy updates. Do it again with unsaved edits in Loom: the "changed
+   on disk" bar appears.
+3. **Session restore**: open a few tabs, quit, reopen the folder.
+4. **Settings**: ⌘, → change the font size, open settings.json, check your
+   comments survived.
+5. **Rename**: in a Python project with basedpyright, F2 on a function used
+   in two files.
+6. **Format on save**: turn it on in Settings with Ruff installed, save a
+   messy Python file.
+7. **Hunk staging**: in a diff tab, stage one hunk of a file with two.
+8. **Interactive rebase**: ⌘⇧P → "Git: Interactive Rebase…" on a branch with
+   a few local commits (try it on a throwaway branch first).
+9. **Merge conflict view**: merge two branches that touch the same line; check
+   the labels read right and "Keep …" does what it says.
+10. **Claude panel**: ⌘Esc, start a conversation; then select code,
+    right-click → "Explain This". (Uses your subscription; keep it short.)
+11. **Preview**: run your Django server with ⌘R, open the preview, ⌘⇧C and
+    click an element; the template should open at the right line. Save a
+    template and watch the page reload.
+12. **Debugger with a gutter breakpoint**: click left of a line number in a
+    Python file, F5, step with F10, type an expression in the Debug Console.
+13. **Key chords**: ⌘K then ⌘T opens the theme picker. ⌘K then X says it
+    isn't a command.
+14. **Quick fix**: in a Python file with an unused import (Ruff installed),
+    put the cursor on it, ⌘., pick "Remove unused import".
+15. **Peek**: ⌥F12 on a function call; ↑/↓ and Enter in Peek References.
+16. **Debugger hover and Run to Cursor**: while paused, hover a variable;
+    put the cursor a few lines down, ⌘F10.
+17. **Problems panel**: hover a problem, click "Quick fix".
+18. **Snippets**: ⌘⇧X → Snippets → install "Python Snippets 3", then type
+    `ifmain` in a Python file and press Tab through the fields.
+19. **Your module**: ⌘⇧P → New Module… → Create; a "Hello" icon appears.
+20. **Node**: F5 in a .js file with a breakpoint (Loom offers to install js-debug).
+
+## Waiting on you
+
+- **Commit.** Everything is uncommitted. One commit is fine; if you want
+  history that tells the story, the table above is a natural split (one
+  commit per area). Review in GitHub Desktop first.
+- **iCloud made duplicate files.** `~/Documents` syncs to iCloud, and with
+  this many files changing at once it created " 2" copies (`lib 2.rs`,
+  `README 2.md`…). All 36 were identical to your last commit; they're in the
+  Trash under `loom-icloud-duplicate-copies-*`, recoverable. To stop it
+  happening, consider moving `~/Documents/GitHub` somewhere iCloud doesn't
+  sync (a folder in your home directory works); that also keeps
+  `node_modules` out of iCloud.
+- **Night Owl theme**: the theme-import session's test installed it into
+  your real `~/.loom/extensions`. Keep it or remove it under Extensions →
+  Themes.
+
+## Next steps
+
+docs/ROADMAP.md has the full list. Still parked: the portfolio page. Natural
+next picks:
+
+- Merge duplicate completions (the grammar's and the language server's).
+- Rust values in the debugger: CodeLLDB (Open VSX) pretty-prints Rust types;
+  Apple's LLDB shows structs as addresses.
+- A Settings page for your modules and snippets (on/off, where each came from).

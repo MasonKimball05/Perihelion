@@ -1,0 +1,79 @@
+/* Run and Debug: the sidebar, the console, the toolbar, and the editor's
+   breakpoint gutter and execution line. Colours come from the theme. */
+
+.dbg { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dbg-start { display: flex; gap: 6px; padding: 0 10px 10px; align-items: center; }
+.dbg-go { display: flex; align-items: center; gap: 6px; padding: 5px 12px; flex-shrink: 0; }
+.dbg-go svg { fill: currentColor; }
+.dbg-start select { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; padding: 5px 6px; border-radius: 7px; border: 0; color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); }
+.dbg-status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 550; min-height: 28px; }
+.dbg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.dbg-dot.running { background: var(--added); }
+.dbg-dot.paused { background: var(--warning); }
+.dbg-lists { flex: 1; overflow: auto; padding: 0 6px 16px; }
+.dbg-section { margin-bottom: 6px; }
+.dbg-scope { display: flex; align-items: center; gap: 4px; height: 24px; padding-left: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--muted); }
+.dbg-var { display: flex; align-items: baseline; gap: 6px; min-height: 22px; padding-right: 6px; font-family: var(--editor-font); font-size: 12px; cursor: default; border-radius: 5px; }
+.dbg-var:hover { background: var(--hover); }
+.dbg-var .twisty { align-self: center; }
+.dbg-var-name { color: var(--prop); flex-shrink: 0; }
+.dbg-var-name::after { content: ":"; color: var(--muted); }
+.dbg-var-value { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dbg-remove { margin-left: auto; visibility: hidden; min-width: 20px; height: 20px; }
+.dbg-var:hover .dbg-remove { visibility: visible; }
+.dbg-watch-add input { width: calc(100% - 22px); margin: 2px 0 4px 22px; font: inherit; font-size: 12px; padding: 4px 7px; border: 0; border-radius: 6px; color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); outline: none; }
+.dbg-watch-add input:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dbg-frame { display: flex; align-items: baseline; gap: 8px; height: 24px; padding: 0 8px 0 22px; border-radius: 5px; cursor: pointer; font-size: 12.5px; }
+.dbg-frame:hover { background: var(--hover); }
+.dbg-frame.selected { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.dbg-frame.nosource { color: var(--muted); }
+.dbg-frame-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-frame-where { margin-left: auto; color: var(--muted); font-size: 11.5px; flex-shrink: 0; }
+.dbg-bp { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 18px; border-radius: 5px; font-size: 12.5px; cursor: pointer; }
+.dbg-bp:hover { background: var(--hover); }
+.dbg-bp input, .dbg-check input { accent-color: var(--error); margin: 0; }
+.dbg-bp.unverified .dbg-bp-file { color: var(--muted); }
+.dbg-check { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 18px; font-size: 12.5px; }
+.dbg-empty { padding: 4px 12px 6px 22px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.dbg-clear { margin: 4px 0 0 18px; font-size: 12px; }
+
+.dbg-console { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dbg-console-lines { flex: 1; overflow: auto; padding: 8px 14px; font-family: var(--editor-font); font-size: 12px; line-height: 1.5; }
+.dbg-line { white-space: pre-wrap; word-break: break-word; }
+.dbg-line.err, .dbg-line.error { color: var(--error); }
+.dbg-line.info { color: var(--muted); }
+.dbg-line.input { color: var(--accent); }
+.dbg-line.result { color: var(--str); }
+.dbg-console-input { display: flex; align-items: center; gap: 8px; padding: 6px 12px; box-shadow: inset 0 1px 0 var(--hairline); font-family: var(--editor-font); font-size: 12px; }
+.dbg-console-input span { color: var(--accent); }
+.dbg-console-input input { flex: 1; border: 0; background: none; outline: none; font: inherit; color: var(--text); }
+
+.dbg-toolbar {
+  position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 2px; padding: 4px;
+  border-radius: 9px; background: var(--raised); box-shadow: var(--shadow-pop);
+}
+.dbg-tool { width: 30px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--text); }
+.dbg-tool:hover:not(:disabled) { background: var(--hover); }
+.dbg-tool:disabled { opacity: 0.35; cursor: default; }
+.dbg-tool.go { color: var(--added); }
+.dbg-tool.go svg { fill: currentColor; }
+.dbg-tool.stop { color: var(--error); }
+.dbg-tool.stop svg { fill: currentColor; }
+.dbg-statusbar { color: var(--warning); }
+
+/* editor */
+.cm-bp-gutter { width: 16px; cursor: pointer; }
+.cm-bp-gutter .cm-gutterElement { display: flex; align-items: center; justify-content: center; }
+.cm-bp { width: 9px; height: 9px; border-radius: 50%; background: var(--error); }
+.cm-bp.cm-bp-cond { border-radius: 2px; transform: rotate(45deg) scale(0.9); }
+.cm-bp.cm-bp-log { border-radius: 2px; background: var(--info); transform: rotate(45deg) scale(0.9); }
+.cm-bp.off { background: var(--muted); opacity: 0.6; }
+.cm-bp.unverified { background: none; box-shadow: inset 0 0 0 1.5px var(--error); }
+.cm-debug-arrow { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid var(--warning); }
+.cm-debug-current { background: color-mix(in srgb, var(--warning) 18%, transparent) !important; box-shadow: inset 2px 0 0 var(--warning); }
+.cm-debug-inline { margin-left: 2.5em; padding: 0 6px; border-radius: 4px; font-size: 0.9em; color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
+.cm-debug-hover { padding: 6px 9px; max-width: 520px; max-height: 320px; overflow: auto; font-family: var(--editor-font); font-size: 12px; }
+.cm-debug-hover-name { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.cm-debug-hover pre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+.cm-debug-hover-more { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); white-space: pre; color: var(--muted); }
+.cm-debug-hover-more:empty { display: none; }

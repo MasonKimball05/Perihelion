@@ -14,7 +14,7 @@ use std::path::Path;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((dir, ids)) = args.split_first() else {
-        for r in extensions::search("dark").unwrap() {
+        for r in extensions::search("dark", "Themes").unwrap() {
             println!("{}.{}  {} ({} downloads)", r.namespace, r.name, r.display_name, r.download_count);
         }
         return;

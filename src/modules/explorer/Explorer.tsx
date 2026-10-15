@@ -10,7 +10,9 @@ import { basename, dirname, joinPath, type Entry } from "../../api";
 import { getState, toast, useStore } from "../../store";
 import { activeFilePath, bumpFs, closeTab, openFile, openFolder } from "../../workspace";
 import { invalidateFileCache } from "../../ui/Palette";
+import { onFsChange } from "../../editor/diskSync";
 import { Icon, ICONS } from "../../ui/Icon";
+import { FileIcon } from "../../ui/FileIcon";
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
@@ -62,7 +64,33 @@ export function Explorer() {
     };
   }, [root, expanded, fsVersion]);
 
-  // Re-read the tree when the window regains focus: files may have changed in another app.
+  // The file watcher reported changes: re-read just the open folders they touched
+  // (a file's folder, or a folder that itself appeared or vanished).
+  useEffect(
+    () =>
+      onFsChange((paths) => {
+        const dirs = new Set<string>();
+        for (const p of paths) {
+          if (expanded.has(dirname(p))) dirs.add(dirname(p));
+          if (expanded.has(p)) dirs.add(p);
+        }
+        if (!dirs.size) return;
+        Promise.all([...dirs].map((d) => api.listDir(d).then((e) => [d, e] as const, () => [d, null] as const))).then((pairs) =>
+          setChildren((old) => {
+            const next = new Map(old);
+            for (const [d, e] of pairs) {
+              if (e) next.set(d, e);
+              else next.delete(d);
+            }
+            return next;
+          }),
+        );
+      }),
+    [expanded],
+  );
+
+  // A fallback for anything the watcher can't see (a network drive, say):
+  // re-read the tree when the window regains focus.
   useEffect(() => {
     const onFocus = () => bumpFs();
     window.addEventListener("focus", onFocus);
@@ -183,6 +211,7 @@ export function Explorer() {
                 <span className={`twisty ${e.isDir ? "" : "hidden"} ${open ? "open" : ""}`}>
                   <Icon d={ICONS.chevron} size={12} />
                 </span>
+                <FileIcon path={e.path} folder={e.isDir} open={open} />
                 <span className="tree-name">{e.name}</span>
                 {code && <span className="git-code">{code}</span>}
               </div>

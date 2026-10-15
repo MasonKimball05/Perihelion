@@ -32,7 +32,8 @@ const handlers = new Map<number, (data: string) => void>();
 const exitHandlers = new Map<number, () => void>();
 const early = new Map<number, string[]>();
 let listening = false;
-function listenOnce() {
+/** Starts routing PTY output; call before pty.open so early output is kept. */
+export function listenOnce() {
   if (listening) return;
   listening = true;
   api.on.ptyData(({ id, data }) => {
@@ -41,6 +42,22 @@ function listenOnce() {
     else early.set(id, [...(early.get(id) ?? []), data]);
   });
   api.on.ptyExit((id) => exitHandlers.get(id)?.());
+}
+/**
+ * Routes one PTY's output to `onData` and its exit to `onExit`, including
+ * anything it printed before this was called. For modules that host their
+ * own terminal outside this panel (the Claude view). Returns a detach function.
+ */
+export function attachPty(id: number, onData: (data: string) => void, onExit: () => void): () => void {
+  listenOnce();
+  handlers.set(id, onData);
+  exitHandlers.set(id, onExit);
+  for (const d of early.get(id) ?? []) onData(d);
+  early.delete(id);
+  return () => {
+    handlers.delete(id);
+    exitHandlers.delete(id);
+  };
 }
 /** Each session's PTY id once its shell has started. */
 const ptyOf = new Map<number, number>();
@@ -53,7 +70,21 @@ export const terminalControl = {
   stop: (_runKey: string): boolean => false,
   /** Run keys with an open tab. */
   openRuns: (): string[] => [],
+  /** Each tab's folder right now (after any `cd`), for session restore. */
+  snapshot: async (): Promise<{ list: { cwd: string; title: string }[]; current: number }> => ({ list: [], current: 0 }),
+  /** Replaces every tab with fresh shells in these folders. */
+  replaceAll: (_list: { cwd: string; title: string }[], _current: number) => {},
 };
+
+/** Terminals a restored session wants, waiting for the panel to mount. */
+let pendingRestore: { list: { cwd: string; title: string }[]; current: number } | null = null;
+
+/** Session restore: reopen shells in these folders (nothing is re-run). */
+export function restoreTerminals(list: { cwd: string; title: string }[], current: number) {
+  if (mounted) terminalControl.replaceAll(list, current);
+  else pendingRestore = { list, current };
+}
+let mounted = false;
 
 export function TerminalPanel() {
   const home = useRef("");
@@ -64,6 +95,7 @@ export function TerminalPanel() {
     api.paths().then((p) => (home.current = p.home));
   }, []);
 
+  const started = useRef(false);
   const sessionsRef = useRef<Session[]>([]);
   sessionsRef.current = sessions;
 
@@ -99,13 +131,39 @@ export function TerminalPanel() {
       return true;
     };
     terminalControl.openRuns = () => sessionsRef.current.flatMap((x) => (x.runKey ? [x.runKey] : []));
+    terminalControl.snapshot = async () => {
+      // Run and debug tabs belong to their run, not the session: only shells come back.
+      const shells = sessionsRef.current.filter((x) => !x.runKey);
+      const list = await Promise.all(
+        shells.map(async (x) => {
+          const pid = ptyOf.get(x.key);
+          const cwd = (pid !== undefined ? await api.pty.cwd(pid).catch(() => null) : null) ?? x.cwd;
+          return { cwd, title: api.basename(cwd) || "~" };
+        }),
+      );
+      return { list, current: Math.max(0, shells.findIndex((x) => x.key === currentRef.current)) };
+    };
+    terminalControl.replaceAll = (list, at) => {
+      const fresh: Session[] = list.map((t) => ({ key: nextKey++, title: t.title, cwd: t.cwd }));
+      if (!fresh.length) return;
+      started.current = true;
+      setSessions(fresh);
+      setCurrent(fresh[Math.min(at, fresh.length - 1)].key);
+    };
+    mounted = true;
+    return () => {
+      // Hiding the panel ends its shells: there's nothing left to snapshot.
+      mounted = false;
+      terminalControl.snapshot = async () => ({ list: [], current: 0 });
+    };
   }, []);
+  const currentRef = useRef<number | null>(null);
+  currentRef.current = current;
 
   // A command someone asked to run (runInTerminal) gets its own tab. When
   // the panel first opens, that tab replaces the usual plain terminal; both
   // decisions happen here, in one effect, so they can't race.
   const request = useStore((s) => s.terminalRequest);
-  const started = useRef(false);
   useEffect(() => {
     if (request) {
       started.current = true;
@@ -114,7 +172,10 @@ export function TerminalPanel() {
       terminalControl.newTerminal(run);
     } else if (!started.current && sessionsRef.current.length === 0) {
       started.current = true;
-      terminalControl.newTerminal();
+      if (pendingRestore) {
+        terminalControl.replaceAll(pendingRestore.list, pendingRestore.current);
+        pendingRestore = null;
+      } else terminalControl.newTerminal();
     }
   }, [request]);
 
@@ -262,9 +323,15 @@ function TerminalView({ session, visible, onExit }: { session: Session; visible:
       if (host.current?.offsetParent) fit.fit();
     });
     ro.observe(host.current!);
-    // Follow theme changes from settings.json.
+    // Follow theme and font changes from settings.json (or the Settings screen).
     const unsub = subscribe(() => {
       term.options.theme = xtermTheme();
+      const { fontFamily, terminal } = getState().settings;
+      if (term.options.fontSize !== terminal.fontSize || term.options.fontFamily !== fontFamily) {
+        term.options.fontSize = terminal.fontSize;
+        term.options.fontFamily = fontFamily;
+        if (host.current?.offsetParent) fit.fit();
+      }
     });
 
     return () => {

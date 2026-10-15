@@ -160,6 +160,12 @@ pub struct SearchOpts {
 /// Project-wide search (Cmd+Shift+F). A plain query is escaped into a regex,
 /// so one code path handles both modes.
 pub fn search(root: &Path, query: &str, opts: SearchOpts) -> Result<SearchResult, String> {
+    search_filtered(root, query, opts, &|_| true)
+}
+
+/// `search`, reading only the files `keep` accepts (the Preview's element
+/// locator searches templates and components, not CSS or Python).
+pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn(&Path) -> bool) -> Result<SearchResult, String> {
     if query.is_empty() {
         return Ok(SearchResult { hits: vec![], truncated: false });
     }
@@ -175,6 +181,9 @@ pub fn search(root: &Path, query: &str, opts: SearchOpts) -> Result<SearchResult
             continue;
         }
         let path = entry.path();
+        if !keep(path) {
+            continue;
+        }
         if fs::metadata(path).map(|m| m.len() > MAX_OPEN_BYTES).unwrap_or(true) {
             continue;
         }

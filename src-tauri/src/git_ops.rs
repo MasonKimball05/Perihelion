@@ -195,7 +195,17 @@ pub fn operation(top: &Path) -> Option<Operation> {
         let d = g.join(dir);
         if d.is_dir() {
             let interactive = dir == "rebase-merge";
-            let (step, total) = if interactive { (file(&d, "msgnum"), file(&d, "end")) } else { (file(&d, "next"), file(&d, "last")) };
+            let (mut step, mut total) = if interactive { (file(&d, "msgnum"), file(&d, "end")) } else { (file(&d, "next"), file(&d, "last")) };
+            // Count commits, not todo lines: an interactive rebase's `exec` lines
+            // (Loom's rebase editor uses them to set messages) aren't steps you see.
+            if interactive {
+                if let (Some(done), Some(todo)) = (std::fs::read_to_string(d.join("done")).ok(), std::fs::read_to_string(d.join("git-rebase-todo")).ok()) {
+                    let commits = |t: &str| t.lines().filter(|l| { let w = l.split_whitespace().next().unwrap_or(""); !w.is_empty() && !w.starts_with('#') && !matches!(w, "exec" | "x" | "label" | "l" | "reset" | "t" | "update-ref" | "u" | "break" | "b" | "noop") }).count();
+                    let n = commits(&done);
+                    step = Some(n.to_string());
+                    total = Some((n + commits(&todo)).to_string());
+                }
+            }
             let onto = file(&d, "onto");
             return Some(Operation {
                 kind: "rebase".into(),
@@ -728,9 +738,9 @@ mod tests {
 
     #[test]
     fn parses_for_each_ref_lines() {
-        let raw = "refs/heads/main\0main\0*\0origin/main\0ahead 2, behind 1\0abc1234\01700000000\0Fix it\n\
-refs/remotes/origin/HEAD\0origin/HEAD\0 \0\0\0abc1234\01700000000\0Fix it\n\
-refs/heads/old\0old\0 \0origin/old\0gone\0def5678\01600000000\0Old work\n";
+        let raw = "refs/heads/main\0main\0*\0origin/main\0ahead 2, behind 1\0abc1234\x001700000000\0Fix it\n\
+refs/remotes/origin/HEAD\0origin/HEAD\0 \0\0\0abc1234\x001700000000\0Fix it\n\
+refs/heads/old\0old\0 \0origin/old\0gone\0def5678\x001600000000\0Old work\n";
         let b = parse_branches(raw);
         assert_eq!(b.len(), 2);
         assert!(b[0].current && !b[0].remote && (b[0].ahead, b[0].behind) == (2, 1));

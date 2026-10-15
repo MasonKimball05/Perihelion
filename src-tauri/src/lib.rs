@@ -6,15 +6,24 @@
 //! function the frontend calls with `invoke("name", { args })`; long-running
 //! things (terminal output, language-server messages) come back as events.
 
+mod claude;
+pub mod dap;
+pub mod user_modules;
 pub mod extensions;
 pub mod language_servers;
 pub mod lsp;
+mod preview;
 mod pty;
 mod repos;
 mod scm;
+mod sessions;
 mod git_ops;
+mod blame;
+mod hunks;
+mod rebase;
 mod gh;
 mod shell_env;
+mod watcher;
 mod workspace;
 
 use serde::Serialize;
@@ -83,18 +92,59 @@ struct Paths {
     /// A file passed on the command line (`loom notes.py`): opened in a tab,
     /// with its folder as the workspace unless a folder was given too.
     initial_file: Option<String>,
+    /// `loom app.py:12` / `app.py:12:5`: where to put the cursor in that file.
+    initial_line: Option<u32>,
+    initial_col: Option<u32>,
     /// `--command=<id>` flags: commands to run once Loom has started,
     /// e.g. `loom --command=repos.dashboard` (handy from scripts or a launcher).
     commands: Vec<String>,
 }
 
+/// `notes.py:12` → ("notes.py", 12, None); `notes.py:12:5` → ("notes.py", 12, Some(5)).
+fn split_line_suffix(arg: &str) -> Option<(&str, u32, Option<u32>)> {
+    let (rest, last) = arg.rsplit_once(':')?;
+    let last: u32 = last.parse().ok()?;
+    if let Some((path, line)) = rest.rsplit_once(':') {
+        if let Ok(line) = line.parse() {
+            return Some((path, line, Some(last)));
+        }
+    }
+    Some((rest, last, None))
+}
+
+#[cfg(test)]
+mod line_suffix_tests {
+    use super::split_line_suffix;
+
+    #[test]
+    fn splits_file_line_and_column() {
+        assert_eq!(split_line_suffix("app.py:12"), Some(("app.py", 12, None)));
+        assert_eq!(split_line_suffix("app.py:12:5"), Some(("app.py", 12, Some(5))));
+        assert_eq!(split_line_suffix("a:b.py:3"), Some(("a:b.py", 3, None)));
+        assert_eq!(split_line_suffix("app.py"), None);
+        assert_eq!(split_line_suffix("app.py:x"), None);
+    }
+}
+
 #[tauri::command]
 fn paths() -> Paths {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    let mut initial_line = None;
+    let mut initial_col = None;
     let args: Vec<PathBuf> = std::env::args()
         .skip(1)
         .filter(|a| !a.starts_with('-'))
-        .filter_map(|a| std::fs::canonicalize(a).ok())
+        .filter_map(|a| {
+            std::fs::canonicalize(&a).ok().or_else(|| {
+                let (path, line, col) = split_line_suffix(&a)?;
+                let p = std::fs::canonicalize(path).ok()?;
+                if initial_line.is_none() {
+                    initial_line = Some(line);
+                    initial_col = col;
+                }
+                Some(p)
+            })
+        })
         .collect();
     let initial_file = args.iter().find(|p| p.is_file()).cloned();
     let initial_folder = args
@@ -109,6 +159,8 @@ fn paths() -> Paths {
         repos_root: s(home.join("Documents/GitHub")),
         home: s(home),
         initial_folder: initial_folder.map(s),
+        initial_line: initial_file.as_ref().and(initial_line),
+        initial_col: initial_file.as_ref().and(initial_col),
         initial_file: initial_file.map(s),
         commands,
     }
@@ -116,10 +168,13 @@ fn paths() -> Paths {
 
 // ---------------- terminal ----------------
 
+// Commands that need the caller's window take `tauri::Webview` (whose label
+// is the window's for Loom's own page), not `tauri::WebviewWindow`: once the
+// Preview adds a child webview to a window, that extractor refuses it.
 #[tauri::command]
 fn pty_open(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
     terms: State<pty::Terminals>,
     cwd: String,
     cols: u16,
@@ -149,7 +204,7 @@ fn pty_close(terms: State<pty::Terminals>, id: u32) {
 #[tauri::command]
 fn lsp_start(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
     servers: State<lsp::Servers>,
     command: String,
     args: Vec<String>,
@@ -171,9 +226,80 @@ fn lsp_stop(servers: State<lsp::Servers>, id: u32) {
 /// Called when a window's page (re)loads: ends the shells and servers its
 /// previous page started. Other windows' processes are left alone.
 #[tauri::command]
-fn session_reset(window: tauri::WebviewWindow, terms: State<pty::Terminals>, servers: State<lsp::Servers>) {
+fn session_reset(
+    window: tauri::Webview,
+    terms: State<pty::Terminals>,
+    servers: State<lsp::Servers>,
+    watchers: State<watcher::Watchers>,
+    runs: State<claude::Runs>,
+    adapters: State<dap::Adapters>,
+) {
     terms.close_owned_by(window.label());
     servers.stop_owned_by(window.label());
+    watchers.stop(window.label());
+    runs.cancel_owned_by(window.label());
+    adapters.stop_owned_by(window.label());
+}
+
+// ---------------- debug adapters ----------------
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn dap_start(
+    app: tauri::AppHandle,
+    window: tauri::Webview,
+    adapters: State<dap::Adapters>,
+    command: String,
+    args: Vec<String>,
+    cwd: String,
+    tcp: bool,
+) -> Result<u32, String> {
+    adapters.start(app, window.label(), &command, &args, &cwd, tcp)
+}
+
+#[tauri::command]
+fn dap_send(adapters: State<dap::Adapters>, id: u32, message: String) -> Result<(), String> {
+    adapters.send(id, &message)
+}
+
+#[tauri::command]
+fn dap_connect(app: tauri::AppHandle, window: tauri::Webview, adapters: State<dap::Adapters>, address: String) -> Result<u32, String> {
+    adapters.connect(app, window.label(), &address)
+}
+
+#[tauri::command]
+fn dap_developer_tools() -> bool {
+    dap::developer_tools_enabled()
+}
+
+#[tauri::command]
+fn dap_address(adapters: State<dap::Adapters>, id: u32) -> Option<String> {
+    adapters.address(id)
+}
+
+#[tauri::command]
+fn dap_js_debug() -> Option<String> {
+    dap::js_debug_server()
+}
+
+#[tauri::command]
+async fn dap_install_js_debug() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(dap::install_js_debug).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn dap_processes() -> Result<Vec<dap::Process>, String> {
+    dap::processes()
+}
+
+#[tauri::command]
+async fn dap_cargo_build(cwd: String, bin: Option<String>) -> Result<Vec<dap::CargoBinary>, String> {
+    tauri::async_runtime::spawn_blocking(move || dap::cargo_build(&cwd, bin.as_deref())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn dap_stop(adapters: State<dap::Adapters>, id: u32) {
+    adapters.stop(id)
 }
 
 // ---------------- windows ----------------
@@ -211,8 +337,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(preview::plugin())
+        .register_uri_scheme_protocol(user_modules::SCHEME, |_ctx, request| user_modules::serve(request))
         .manage(pty::Terminals::default())
         .manage(lsp::Servers::default())
+        .manage(watcher::Watchers::default())
+        .manage(claude::Runs::default())
+        .manage(dap::Adapters::default())
         .invoke_handler(tauri::generate_handler![
             list_dir,
             read_file,
@@ -231,7 +362,25 @@ pub fn run() {
             lsp_send,
             lsp_stop,
             session_reset,
+            dap_start,
+            dap_send,
+            dap_stop,
+            dap_developer_tools,
+            dap_connect,
+            dap_processes,
+            dap_address,
+            dap_js_debug,
+            dap_install_js_debug,
+            user_modules::user_modules,
+            user_modules::user_modules_dir,
+            dap_cargo_build,
             open_window,
+            preview::preview_open,
+            preview::preview_bounds,
+            preview::preview_control,
+            preview::preview_css,
+            preview::preview_ping,
+            preview::preview_search,
             repos::workspace_git,
             repos::scan_repos,
             repos::ci_status,
@@ -256,6 +405,12 @@ pub fn run() {
             scm::scm_last_message,
             scm::scm_versions,
             scm::scm_init,
+            blame::scm_blame,
+            blame::scm_commit_details,
+            blame::scm_commit_versions,
+            hunks::scm_apply_lines,
+            rebase::git_rebase_plan,
+            rebase::git_rebase_run,
             git_ops::git_info,
             git_ops::git_branch_create,
             git_ops::git_branch_switch,
@@ -278,6 +433,14 @@ pub fn run() {
             gh::gh_pr_create,
             gh::gh_pr_checkout,
             gh::gh_pr_merge,
+            watcher::watch_start,
+            watcher::watch_stop,
+            sessions::session_load,
+            sessions::session_save,
+            sessions::pty_cwd,
+            claude::claude_status,
+            claude::claude_ask,
+            claude::claude_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Loom")
@@ -286,11 +449,16 @@ pub fn run() {
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
                 app.state::<pty::Terminals>().close_owned_by(&label);
                 app.state::<lsp::Servers>().stop_owned_by(&label);
+                app.state::<watcher::Watchers>().stop(&label);
+                app.state::<claude::Runs>().cancel_owned_by(&label);
+                app.state::<dap::Adapters>().stop_owned_by(&label);
             }
             // Don't leave orphaned shells and language servers behind on quit.
             tauri::RunEvent::Exit => {
                 app.state::<pty::Terminals>().close_all();
                 app.state::<lsp::Servers>().stop_all();
+                app.state::<claude::Runs>().cancel_all();
+                app.state::<dap::Adapters>().stop_all();
             }
             _ => {}
         });

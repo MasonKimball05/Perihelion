@@ -13,6 +13,7 @@ import { getState, update, useStore } from "../store";
 import { openFile } from "../workspace";
 import { activeEditor } from "../editor/registry";
 import { revealPosition } from "../editor/registry";
+import { FileIcon } from "./FileIcon";
 
 export interface PickItem {
   label: string;
@@ -48,6 +49,8 @@ interface Row {
   label: string;
   detail?: string;
   hint?: string;
+  /** A file path, shown with its file icon. */
+  icon?: string;
   indices?: number[];
   run: () => void;
   preview?: () => void;
@@ -123,6 +126,7 @@ export function Palette() {
     return fuzzyFilter(query, files, (f) => f, 100).map(({ item, match }) => ({
       key: item,
       label: item,
+      icon: item,
       indices: match.indices,
       run: () => openFile(`${root}/${item}`),
     }));
@@ -184,6 +188,7 @@ export function Palette() {
               onMouseMove={() => setSel(i)}
               onClick={() => choose(r)}
             >
+              {r.icon && <FileIcon path={r.icon} />}
               <Highlighted text={r.label} indices={r.indices} />
               {r.detail && <span className="detail">{r.detail}</span>}
               {r.hint && <kbd>{r.hint}</kbd>}

@@ -13,12 +13,11 @@ JavaScript. Each tier reuses the same download-and-extract path in
   `src/modules/extensions/convert.ts` turns it into Loom themes for the picker.
   Possible polish: `.tmTheme` (plist XML) themes, fontStyle (italic comments),
   `semanticTokenColors`, update checks against the installed version.
-- **Tier 2: snippets (next).** `contributes.snippets` gives
-  `{ language, path }` pairs pointing at VS Code snippet JSON
-  (`prefix` / `body` / `description`). Extract those files the same way, map
-  VS Code language ids to CodeMirror's, and feed them to the completion
-  source. `convertSnippet` in `src/lsp/positions.ts` already turns LSP/VS Code
-  snippet syntax (`$1`, `${2:name}`) into CodeMirror's.
+- **Tier 2: snippets. Done** (`src/snippets/`, `snippet_files()` in
+  extensions.rs; the Snippets tab; yours in `~/.loom/snippets`). Possible
+  polish: a real choice list for `${1|a,b|}` (today the first choice is
+  filled in), regex transforms (`${TM_FILENAME/(.*)/${1:/upcase}/}`), and a
+  Settings page listing where each snippet comes from.
 - **Tier 3: language servers. Done.** A reviewed catalog in
   `src-tauri/src/language_servers.rs` (basedpyright, Ruff, rust-analyzer,
   YAML, Svelte, Tailwind from Open VSX; clangd, gopls, TypeScript from the
@@ -32,47 +31,97 @@ JavaScript. Each tier reuses the same download-and-extract path in
 
 ## Small
 
+- **Settings screen. Done.** `src/modules/settings-ui/` (⌘,), writing through
+  `setSettingInText` → `src/jsonc.ts`, which edits one value (nested paths,
+  arrays, objects, removal) and keeps comments. Next: a `colors` override
+  editor (colour pickers per theme token), per-workspace settings
+  (`.loom/settings.json` in the project, shown as a second scope), and editing
+  custom language-server entries (command, args) in the screen.
 - **Theme the History view.** `src/graph/app.css` hard-codes KrakenLite's dark
   palette. Map its variables (`--bg`, `--panel`, `--accent`…) to Loom's so it
   follows the theme, the way `repos.css` does. Known glitch: at narrower widths
   its column headers overlap ("GRAPH" / "COMMIT MESSAGE"); fix it in krakenlite
   too, since the files are shared.
-- **Key chords** like `⌘K ⌘T`. `commands.ts` matches one key at a time; keep
-  a "pending first key" with a timeout.
-- **File icons** in the explorer and tabs, by extension.
-- **Remember open tabs** per workspace (localStorage, like the expanded folders).
-- **Format on save**: send `textDocument/formatting` and apply the edits.
-  Ruff's server (`ruff server`) can format Python.
+- **Key chords: done.** `"Mod-k Mod-t"` bindings; `chordStep()` in
+  `src/keys.ts` is the (pure, tested) state machine, `commands.ts` keeps the
+  pending keys and the 1.5 s timeout. A chord that goes nowhere says
+  "(⌘K, X) is not a command" in the status bar for 3 s.
+- **File icons: done.** `src/ui/FileIcon.tsx` (glyphs) + `src/ui/fileKinds.ts`
+  (name, then extension). Next: icons for more languages (C/C++, Java, Ruby,
+  Swift), per-folder glyphs (`src/`, `tests/`, `.github/`), and VS Code
+  file-icon themes (`contributes.iconThemes`) as an extension tier.
+- **Format on save. Done** (`src/lsp/format.ts`): ⇧⌥F, Format Selection,
+  `"formatOnSave"` globally or per `"[language]"`. Possible polish: a
+  `"formatter"` setting to choose when two servers both format a language
+  (today the first in configuration order wins), and `willSaveWaitUntil`.
 
 ## Medium
 
-- **File watching.** The tree refreshes on window focus and after Loom's own
-  changes. The `notify` crate can push `fs-changed` events from Rust instead,
-  and reload an open file that changed on disk (asking if it has unsaved edits).
-- **Rename symbol (F2)** and **find references**. Both return a
-  `WorkspaceEdit` / location list across files. The new part is applying edits
-  to files that aren't open.
+- **Rename symbol (F2) and find references. Done** (`src/lsp/rename.ts`,
+  `apply.ts`, `locations.ts`, the References panel in `src/modules/refactor`).
+  **Code actions** (⌘., Organize Imports, Fix All, `codeActionsOnSave`;
+  `src/lsp/codeActions.ts`, `lightbulb.ts`) and **peek** definition /
+  references (`src/lsp/peek.ts`) are done too, and so are ⌘Z for a
+  cross-file edit, editing inside a peek, quick fixes from the Problems
+  panel and F8 / ⇧F8. Next: "Peek Implementation"; language-server
+  completions that repeat the grammar's own (`ZeroDivisionError` twice in
+  Python) could be merged.
 - **Source control: next steps.** Done: commit, diffs, branches, sync,
-  stashes, merge/rebase with conflict resolution, pull requests. Next:
-  staging single hunks (the merge view's revert controls can drive
-  `git apply --cached`), blame in the gutter, interactive rebase (reorder /
-  squash commits), PR review comments inline, cherry-pick from History.
-- **Split editor.** Two editor groups side by side. Mostly a store change
-  (`tabs` per group).
+  stashes, merge/rebase with conflict resolution, pull requests, staging /
+  unstaging / discarding single hunks and selected lines, change bars in the
+  editor, blame (gutter, hover card, current line), interactive rebase.
+  Next: PR review comments inline, cherry-pick from History, "edit" stops in
+  the rebase editor (pause on a commit to amend it), splitting a commit,
+  partial staging for files with `core.autocrlf` / clean filters (refused for
+  now: the patch would be built from the raw bytes, not what git stores), blame that ignores whitespace / follows moved lines (`-w -M -C`)
+  behind a toggle, and blame of unsaved edits (`git blame --contents -`).
+- **Editor groups: next steps.** Done: split right (⌘\\), drag tabs between
+  groups, ⌘1–3, session restore of groups. Next: split down (groups in a
+  grid), "close other tabs / close group" menus on a tab's right-click, and a
+  real shared document (one `Text` for both views) if replaying edits ever
+  shows its limits.
 - **Run configurations: next steps.** Done: run.json, detection, ⌘R,
   restart, stop, clickable errors. Next: a "running" indicator (shell
   integration via OSC 133 marks tells Loom when a command finishes),
   compound configurations (start the server and a worker together).
 
+- **Preview: next steps.** Done: docked dev-server preview, element → template
+  (with dev-build source locations), live reload and CSS swap, console and
+  failed requests, Web Inspector. Next: use the file watcher (once Loom has
+  one) so saves from other editors and `git checkout` reload too; Django's
+  template name per element (a tiny middleware or django-debug-toolbar's
+  template panel could tag `<!-- template: blog/post_list.html -->` comments
+  the locator would read); a network panel with timings; open the preview in
+  an editor group of its own once split editors land; remember the pane per
+  workspace.
+
 ## Large
 
-- **Debugger** via the Debug Adapter Protocol: the LSP idea applied to
-  debugging (debugpy for Python, delve for Go). Breakpoints in the gutter, a
-  variables view, step controls.
-- **User modules without rebuilding.** Load JS modules from `~/.loom/modules/`
-  at runtime. Needs a CSP change (`script-src` for a custom protocol), and a
-  real think about what an untrusted module may do, since it gets the same
-  `invoke` access as everything else.
-- **Claude integration**: explain or fix the selection with the Anthropic API
-  (Haiku keeps it cheap), with the key in the macOS Keychain, never in
-  settings.json.
+- **Debugger: done** (Python via debugpy, Go via Delve; `src/debug/`,
+  `src-tauri/src/dap.rs`). Next: "set next statement", data breakpoints,
+  expandable objects in the hover popover (today it lists the first 12
+  members), Rust pretty-printing (Apple's LLDB has no Rust plugin, so
+  structs show as addresses; CodeLLDB from Open VSX would fix it), and the
+  program's stdin for Rust/C (lldb-dap's run-in-terminal handshake timed out,
+  so output goes to the Debug Console). Node (js-debug, with its child
+  sessions) and Rust / C / C++ (lldb-dap) are done, and Go is verified now
+  that Developer Tools access is on: launch and attach both work. Done since: attach to a running program
+  (debugpy `--listen`, or a Go process from a picker), run configurations
+  offered as "Debug: <name>", hover a name while
+  paused to see its value, Run to Cursor (⌘F10), breakpoints and watches
+  saved in the folder's session file (`src/sessionParts.ts`).
+- **User modules without rebuilding. Done** (`src/userModules.ts`,
+  `src-tauri/src/user_modules.rs`; docs/MODULES.md). Served from a
+  `loom-module://` scheme that only hands out files directly in
+  `~/.loom/modules`, the one extra `script-src` in the CSP. Next: a Settings
+  page listing them with on/off switches, and unregistering what a module no
+  longer registers on reload (today that waits for a restart).
+- **Claude integration. Done** (`src/modules/claude/`): Claude Code in a
+  sidebar terminal, editor actions that type `@file#L` prompts into it, and a
+  read-only streaming Explain popover (`claude -p`, Haiku). All through the
+  `claude` CLI and the user's subscription; no API key. Next: show Claude's
+  edits as inline diffs (Claude Code's `--ide` integration speaks MCP over a
+  local WebSocket; Loom could implement that server and get openDiff /
+  selection sharing natively), a "Claude is working" dot on the activity
+  icon, inline "Fix with Claude" on diagnostics, and a commit-message
+  button in Source Control (`claude -p` over the staged diff).

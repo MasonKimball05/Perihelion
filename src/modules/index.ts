@@ -7,5 +7,12 @@ import { reposModule } from "./repos";
 import { extensionsModule } from "./extensions";
 import { scmModule } from "./scm";
 import { runModule } from "./run";
+import { workbenchModule } from "./workbench";
+import { settingsUiModule } from "./settings-ui";
+import { refactorModule } from "./refactor";
+import { claudeModule } from "./claude";
+import { previewModule } from "./preview";
+import { debugModule } from "./debug";
+import { snippetsModule } from "./snippets";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule];
+export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, claudeModule, previewModule, debugModule, snippetsModule];

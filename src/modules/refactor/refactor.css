@@ -1,0 +1,8 @@
+/* The References panel (reuses the Problems list's rows). */
+.references .ref-title { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 2px; color: var(--muted); }
+.references .ref-file { cursor: pointer; user-select: none; }
+.references .ref-chevron { display: inline-block; width: 14px; color: var(--muted); }
+.references .ref { padding-left: 26px; }
+.references .ref-line { min-width: 3ch; text-align: right; font-family: var(--editor-font); font-size: 12px; }
+.references .ref-text { flex: 1; font-family: var(--editor-font); font-size: 12px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.references mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; border-radius: 2px; }

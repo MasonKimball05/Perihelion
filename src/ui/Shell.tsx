@@ -18,10 +18,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { registry } from "../moduleApi";
-import { activeTab, update, useStore, type Tab } from "../store";
+import { activeTab, update, useStore } from "../store";
 import { basename, relativePath } from "../api";
-import { FileEditor } from "../editor/FileEditor";
-import { closeTab } from "../workspace";
+import { EditorGroups } from "./EditorGroups";
 import { Palette } from "./Palette";
 import { DialogHost } from "./Dialog";
 import { Welcome } from "./Welcome";
@@ -32,8 +31,11 @@ export function Shell() {
   const sidebarVisible = useStore((s) => s.sidebarVisible);
   const panelVisible = useStore((s) => s.panelVisible);
   const tabCount = useStore((s) => s.tabs.length);
-  const [sideW, setSideW] = usePersisted("sidebarWidth", 260);
-  const [panelH, setPanelH] = usePersisted("panelHeight", 260);
+  // Saved per folder with the session (session.ts).
+  const sideW = useStore((s) => s.layout.sidebarWidth);
+  const panelH = useStore((s) => s.layout.panelHeight);
+  const setSideW = (f: (w: number) => number) => update((s) => ({ layout: { ...s.layout, sidebarWidth: f(s.layout.sidebarWidth) } }));
+  const setPanelH = (f: (h: number) => number) => update((s) => ({ layout: { ...s.layout, panelHeight: f(s.layout.panelHeight) } }));
 
   return (
     <div className="shell">
@@ -50,8 +52,16 @@ export function Shell() {
         )}
         <section className="workbench">
           <div className="sheet editor-sheet">
-            <TabBar />
-            <div className="editor-area">{root || tabCount ? <Editors /> : <Welcome />}</div>
+            {root || tabCount ? (
+              <EditorGroups />
+            ) : (
+              <>
+                <div className="tabbar empty" />
+                <div className="editor-area">
+                  <Welcome />
+                </div>
+              </>
+            )}
           </div>
           {panelVisible && (
             <>
@@ -62,6 +72,9 @@ export function Shell() {
             </>
           )}
         </section>
+        {registry.sidePanes.map((p) => (
+          <p.component key={p.id} />
+        ))}
       </div>
       <StatusBar />
       <Palette />
@@ -115,27 +128,6 @@ function TitleBar() {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-function usePersisted(key: string, initial: number): [number, (f: (v: number) => number) => void] {
-  const [v, setV] = useState(() => {
-    try {
-      return Number(localStorage.getItem(`loom.${key}`)) || initial;
-    } catch {
-      return initial;
-    }
-  });
-  const set = (f: (v: number) => number) =>
-    setV((old) => {
-      const next = f(old);
-      try {
-        localStorage.setItem(`loom.${key}`, String(next));
-      } catch {
-        /* not critical */
-      }
-      return next;
-    });
-  return [v, set];
-}
 
 function Splitter({ dir, onDrag }: { dir: "x" | "y"; onDrag: (delta: number) => void }) {
   const last = useRef(0);
@@ -216,82 +208,6 @@ function PanelContent() {
         </div>
       ))}
     </>
-  );
-}
-
-function TabBar() {
-  const tabs = useStore((s) => s.tabs);
-  const active = useStore((s) => s.active);
-  const diagnostics = useStore((s) => s.diagnostics);
-  if (!tabs.length) return <div className="tabbar empty" />;
-  return (
-    <div className="tabbar" role="tablist">
-      {tabs.map((t) => {
-        const errs = t.kind === "file" ? (diagnostics[t.path] ?? []).filter((d) => d.severity === "error").length : 0;
-        return (
-          <div
-            key={t.id}
-            role="tab"
-            aria-selected={t.id === active}
-            className={`tab ${t.id === active ? "active" : ""} ${errs ? "has-errors" : ""}`}
-            title={t.kind === "file" ? t.path : t.title}
-            onMouseDown={(e) => {
-              if (e.button === 1) closeTab(t.id); // middle-click closes, like a browser
-              else update({ active: t.id });
-            }}
-          >
-            <span className="tab-title">{t.title}</span>
-            <button
-              className={`tab-close ${t.kind === "file" && t.dirty ? "dirty" : ""}`}
-              title="Close (⌘W)"
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => closeTab(t.id)}
-            >
-              <span className="dot" />
-              <Icon d="M7 7l10 10M17 7L7 17" />
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Editors() {
-  const tabs = useStore((s) => s.tabs);
-  const active = useStore((s) => s.active);
-  if (!tabs.length) return <EmptyEditor />;
-  return (
-    <>
-      {tabs.map((t) => (
-        <TabBody key={t.id} tab={t} active={t.id === active} />
-      ))}
-    </>
-  );
-}
-
-function TabBody({ tab, active }: { tab: Tab; active: boolean }) {
-  if (tab.kind === "file") return <FileEditor tab={tab} active={active} />;
-  const view = registry.tabViews.get(tab.view);
-  if (!view) return active ? <div className="empty-editor">No module provides "{tab.view}".</div> : null;
-  const C = view.component;
-  return (
-    <div className="tab-view" style={{ display: active ? "flex" : "none" }}>
-      <C tab={tab} active={active} />
-    </div>
-  );
-}
-
-function EmptyEditor() {
-  return (
-    <div className="empty-editor">
-      <div className="hints">
-        <div><kbd>⌘P</kbd> Go to file</div>
-        <div><kbd>⌘⇧P</kbd> All commands</div>
-        <div><kbd>⌘⇧F</kbd> Search in files</div>
-        <div><kbd>⌃`</kbd> Terminal</div>
-      </div>
-    </div>
   );
 }
 

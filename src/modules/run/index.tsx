@@ -1,5 +1,5 @@
 // The Run module: ⌘R runs the selected run configuration in its own terminal
-// tab (running it again restarts it), ⌥⌘R picks one, ⌘. stops it. See
+// tab (running it again restarts it), ⌥⌘R picks one, ⇧⌘. stops it. See
 // config.ts for the .loom/run.json format and what gets detected.
 
 import { useSyncExternalStore } from "react";
@@ -194,7 +194,7 @@ export const runModule: LoomModule = {
   activate() {
     registerCommand({ id: "run.run", category: "Run", title: "Run (or Restart)", key: "Mod-r", run });
     registerCommand({ id: "run.choose", category: "Run", title: "Choose Run Configuration…", key: "Mod-Alt-r", run: choose });
-    registerCommand({ id: "run.stop", category: "Run", title: "Stop", key: "Mod-.", run: stop });
+    registerCommand({ id: "run.stop", category: "Run", title: "Stop", key: "Mod-Shift-.", run: stop });
     registerCommand({ id: "run.edit", category: "Run", title: "Edit Run Configurations (.loom/run.json)", run: editConfigs });
     registerStatusItem({ id: "run", align: "left", order: 5, component: RunStatus });
 

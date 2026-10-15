@@ -5,6 +5,7 @@
 //   panel views    – tabs in the bottom panel (Terminal, Problems)
 //   tab views      – things that open as editor tabs but aren't files (Repos dashboard, History)
 //   status items   – bits of the status bar
+//   side panes     – a pane docked right of the editor (the Preview)
 //   commands       – via registerCommand (commands.ts)
 //
 // To add your own: make a folder in src/modules/, export a LoomModule, and
@@ -46,6 +47,13 @@ export interface StatusItem {
   component: ComponentType;
 }
 
+/** Rendered right of the editor and panel; it sizes itself and returns null when hidden. */
+export interface SidePane {
+  id: string;
+  order: number;
+  component: ComponentType;
+}
+
 export interface LoomModule {
   id: string;
   name: string;
@@ -62,6 +70,7 @@ export const registry = {
   panels: [] as PanelView[],
   tabViews: new Map<string, TabView>(),
   status: [] as StatusItem[],
+  sidePanes: [] as SidePane[],
   modules: [] as LoomModule[],
 };
 
@@ -84,6 +93,9 @@ export function registerTabView(v: TabView) {
 }
 export function registerStatusItem(v: StatusItem) {
   upsert(registry.status, v);
+}
+export function registerSidePane(v: SidePane) {
+  upsert(registry.sidePanes, v);
 }
 
 export async function activateModules(mods: LoomModule[]) {

@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { THEMES, setExtensionThemes, type Theme } from "../../themes";
 import { update } from "../../store";
 import { convertVsTheme, loadVsTheme, uniqueName } from "./convert";
+import { setExtensionSnippets } from "../../snippets/store";
 
 export interface SearchResult {
   namespace: string;
@@ -28,6 +29,8 @@ export interface Manifest {
   targetPlatform: string;
   /** Colour themes it contributes; empty for extensions installed for something else. */
   themes: { label: string; uiTheme: string; path: string }[];
+  /** Snippet files it contributes (src/snippets/). */
+  snippets?: { language?: string; path: string }[];
   files: string[];
 }
 
@@ -42,7 +45,7 @@ export interface InstalledExtension extends Manifest {
   problems: string[];
 }
 
-export const search = (query: string) => invoke<SearchResult[]>("ext_search", { query });
+export const search = (query: string, category: "Themes" | "Snippets" = "Themes") => invoke<SearchResult[]>("ext_search", { query, category });
 
 // A tiny store for the sidebar to subscribe to.
 let installed: InstalledExtension[] = [];
@@ -77,6 +80,7 @@ export async function loadInstalled() {
   const list = await invoke<Installed[]>("ext_list");
   const { themes, extensions } = buildThemes(list);
   setExtensionThemes(themes);
+  setExtensionSnippets(list);
   installed = extensions;
   for (const f of listeners) f();
   // Repaint: the theme in settings may be one that just appeared (or went).

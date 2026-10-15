@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Icon, ICONS } from "../../ui/Icon";
 import { timeAgo } from "../repos/flags";
 import type { ScmStatus } from "./state";
+import { openRebaseEditor } from "./RebaseEditor";
 import {
   abortOp,
   applyStash,
@@ -48,6 +49,7 @@ export function SyncBar({ s }: { s: ScmStatus }) {
     ["New branch…", () => createBranch(), false],
     ["Stash changes…", stashChanges, !(s.changes.length || s.staged.length)],
     ["Undo last commit…", undoLastCommit, s.initial],
+    ["Interactive rebase…", () => openRebaseEditor(), s.initial || !!s.operation],
     ["Create pull request…", createPullRequest, s.initial],
   ];
   return (

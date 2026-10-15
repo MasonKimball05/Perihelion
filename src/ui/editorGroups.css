@@ -1,0 +1,39 @@
+/* Editor groups (EditorGroups.tsx): side-by-side columns inside the editor sheet. */
+.editor-groups { flex: 1; min-height: 0; display: flex; }
+.editor-group { min-width: 0; display: flex; flex-direction: column; }
+.group-splitter { width: 7px; margin: 0 -3px; z-index: 2; cursor: col-resize; position: relative; flex-shrink: 0; }
+.group-splitter::before { content: ""; position: absolute; left: 3px; width: 1px; top: 0; bottom: 0; background: var(--hairline); }
+.group-splitter::after { content: ""; position: absolute; left: 2px; width: 3px; top: 0; bottom: 0; border-radius: 2px; background: transparent; transition: background 0.12s 0.1s; }
+.group-splitter:hover::after, body.dragging .group-splitter::after { background: var(--accent); }
+
+/* With several groups, only the focused one's active tab gets the accent. */
+.editor-group.multi:not(.focused) .tab.active { color: var(--muted); }
+.editor-group.multi:not(.focused) .tab.active::after { background: var(--hairline); }
+
+/* A file deleted on disk keeps its tab, struck through. */
+.tab.deleted .tab-title { text-decoration: line-through; opacity: 0.75; }
+
+/* "This file changed on disk" bar, and the deleted note. */
+.editor-note.disk-changed { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; }
+.editor-note.disk-changed span { flex: 1; font-weight: 550; }
+.editor-note.disk-changed button {
+  padding: 3px 10px; border-radius: 6px; font-size: 12px; color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.editor-note.disk-changed button:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.editor-note.disk-deleted { color: var(--muted); background: color-mix(in srgb, var(--text) 5%, transparent); }
+
+/* Dragging a tab. */
+body.tab-dragging { cursor: grabbing; user-select: none; }
+body.tab-dragging iframe { pointer-events: none; }
+.tab-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; padding: 4px 10px; border-radius: 6px;
+  background: var(--bg); color: var(--text); font-size: 12.5px; box-shadow: var(--shadow-pop, 0 4px 14px rgba(0, 0, 0, 0.25));
+}
+.tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+.tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
+.tabbar.drop-into, .editor-area.drop-into { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.editor-area.drop-split::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 50%; z-index: 5; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent);
+}

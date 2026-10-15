@@ -16,6 +16,8 @@
 //! Colour themes (the first feature) are built on top: theme_files() picks
 //! the files listed under `contributes.themes` plus anything they include,
 //! and the TypeScript side (src/modules/extensions/) converts them.
+//! Snippets (the second) work the same way: snippet_files() takes the JSON
+//! files under `contributes.snippets`, and src/snippets/ reads them.
 //!
 //! Layout on disk:
 //!
@@ -105,12 +107,20 @@ fn parse_search(v: &Value, query: &str) -> Vec<SearchResult> {
         .collect()
 }
 
-/// Theme extensions matching `query`, most downloaded first.
-pub fn search(query: &str) -> Result<Vec<SearchResult>, String> {
+/// Open VSX categories Loom can install from.
+pub fn valid_category(c: &str) -> bool {
+    matches!(c, "Themes" | "Snippets")
+}
+
+/// Extensions in `category` ("Themes" or "Snippets") matching `query`, most downloaded first.
+pub fn search(query: &str, category: &str) -> Result<Vec<SearchResult>, String> {
+    if !valid_category(category) {
+        return Err(format!("unknown category {category:?}"));
+    }
     let mut res = agent()
         .get(&format!("{REGISTRY}/-/search"))
         .query("query", query.trim())
-        .query("category", "Themes")
+        .query("category", category)
         .query("size", "40")
         .query("sortBy", if query.trim().is_empty() { "downloadCount" } else { "relevance" })
         .query("sortOrder", "desc")
@@ -388,6 +398,9 @@ pub struct Manifest {
     /// Colour themes it contributes (empty if none).
     #[serde(default)]
     pub themes: Vec<ThemeEntry>,
+    /// Snippet files it contributes (empty if none).
+    #[serde(default)]
+    pub snippets: Vec<SnippetEntry>,
     /// The language-server catalog entry it was installed for (see language_servers.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language_server: Option<String>,
@@ -409,6 +422,7 @@ impl Manifest {
             target_platform: meta.target_platform.clone(),
             files: files.iter().map(|f| f.path.clone()).collect(),
             themes: Vec::new(),
+            snippets: Vec::new(),
             language_server: None,
         }
     }
@@ -516,24 +530,82 @@ pub fn theme_files(vsix: &mut Vsix, fallback_label: &str) -> Result<(Vec<ThemeEn
     Ok((themes, files))
 }
 
-/// The manifest and files a theme extension installs as. Writes nothing.
-pub fn unpack_themes(vsix: Vec<u8>, meta: &ExtensionMeta) -> Result<(Manifest, Vec<ExtractedFile>), String> {
-    let mut vsix = Vsix::open(vsix)?;
+// ---------------- snippets ----------------
+
+/// One `contributes.snippets` entry: a JSON file of snippets for a language
+/// (or, without one, a `.code-snippets` file whose snippets say their scope).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SnippetEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    pub path: String,
+}
+
+/// The snippet files in a .vsix. Missing or non-JSON files are skipped.
+pub fn snippet_files(vsix: &mut Vsix) -> Result<(Vec<SnippetEntry>, Vec<ExtractedFile>), String> {
     let pkg = vsix.package_json()?;
-    let (themes, files) = theme_files(&mut vsix, &meta.name)?;
+    let mut entries = Vec::new();
+    let mut files: Vec<ExtractedFile> = Vec::new();
+    let mut total = 0u64;
+    for t in pkg.pointer("/contributes/snippets").and_then(Value::as_array).into_iter().flatten() {
+        let Some(path) = t.get("path").and_then(Value::as_str).and_then(|p| resolve("", p)) else { continue };
+        let lower = path.to_ascii_lowercase();
+        if !(lower.ends_with(".json") || lower.ends_with(".jsonc") || lower.ends_with(".code-snippets")) {
+            continue;
+        }
+        let language = t.get("language").and_then(Value::as_str).filter(|l| valid_part(l)).map(String::from);
+        if !files.iter().any(|f| f.path == path) {
+            if files.len() >= MAX_THEME_FILES {
+                return Err("too many snippet files".into());
+            }
+            let Some(mut f) = vsix.read(&path, MAX_JSON)? else { continue };
+            total += f.bytes.len() as u64;
+            if total > MAX_THEME_TOTAL {
+                return Err("snippet files are too large".into());
+            }
+            f.executable = false;
+            files.push(f);
+        }
+        entries.push(SnippetEntry { language, path });
+    }
+    Ok((entries, files))
+}
+
+/// The manifest and files an extension installs as: its colour themes and
+/// snippets, whichever it has. Writes nothing.
+pub fn unpack_extension(bytes: Vec<u8>, meta: &ExtensionMeta) -> Result<(Manifest, Vec<ExtractedFile>), String> {
+    let mut vsix = Vsix::open(bytes)?;
+    let pkg = vsix.package_json()?;
+    let has_themes = pkg.pointer("/contributes/themes").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+    let (themes, mut files) = if has_themes { theme_files(&mut vsix, &meta.name)? } else { (Vec::new(), Vec::new()) };
+    let (snippets, snippet_files) = snippet_files(&mut vsix)?;
+    if themes.is_empty() && snippets.is_empty() {
+        return Err("this extension doesn't contribute any colour themes or snippets Loom can use".into());
+    }
+    for f in snippet_files {
+        if !files.iter().any(|x| x.path == f.path) {
+            files.push(f);
+        }
+    }
     let mut manifest = Manifest::new(meta, &files);
     // package.json's own names are what VS Code shows; prefer them over the registry's.
     if let Some(n) = pkg.get("displayName").and_then(Value::as_str) {
         manifest.display_name = n.into();
     }
     manifest.themes = themes;
+    manifest.snippets = snippets;
     Ok((manifest, files))
 }
 
-/// Downloads the latest `publisher.name` and installs its colour themes under `root`.
+/// The manifest and files a theme extension installs as. Writes nothing.
+pub fn unpack_themes(vsix: Vec<u8>, meta: &ExtensionMeta) -> Result<(Manifest, Vec<ExtractedFile>), String> {
+    unpack_extension(vsix, meta)
+}
+
+/// Downloads the latest `publisher.name` and installs its colour themes and snippets under `root`.
 pub fn install_themes_into(root: &Path, publisher: &str, name: &str) -> Result<Manifest, String> {
     let meta = metadata(publisher, name, None)?;
-    let (manifest, files) = unpack_themes(download_vsix(&meta, MAX_THEME_VSIX)?, &meta)?;
+    let (manifest, files) = unpack_extension(download_vsix(&meta, MAX_THEME_VSIX)?, &meta)?;
     write_extension(root, &manifest, &files)?;
     Ok(manifest)
 }
@@ -555,10 +627,13 @@ pub fn list_in(root: &Path) -> Vec<Installed> {
         .filter_map(|e| {
             let dir = e.path();
             let manifest = read_manifest(&dir)?;
-            let contents = if manifest.themes.is_empty() {
+            let contents = if manifest.themes.is_empty() && manifest.snippets.is_empty() {
                 HashMap::new()
             } else {
-                let json = |f: &&String| f.to_ascii_lowercase().ends_with(".json") || f.to_ascii_lowercase().ends_with(".jsonc");
+                let json = |f: &&String| {
+                    let l = f.to_ascii_lowercase();
+                    l.ends_with(".json") || l.ends_with(".jsonc") || l.ends_with(".code-snippets")
+                };
                 manifest
                     .files
                     .iter()
@@ -569,7 +644,7 @@ pub fn list_in(root: &Path) -> Vec<Installed> {
             Some(Installed { manifest, contents })
         })
         .collect();
-    out.sort_by(|a, b| a.manifest.display_name.to_lowercase().cmp(&b.manifest.display_name.to_lowercase()));
+    out.sort_by_key(|x| x.manifest.display_name.to_lowercase());
     out
 }
 
@@ -580,8 +655,8 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 }
 
 #[tauri::command]
-pub async fn ext_search(query: String) -> Result<Vec<SearchResult>, String> {
-    blocking(move || search(&query)).await
+pub async fn ext_search(query: String, category: Option<String>) -> Result<Vec<SearchResult>, String> {
+    blocking(move || search(&query, category.as_deref().unwrap_or("Themes"))).await
 }
 
 #[tauri::command]
@@ -627,6 +702,37 @@ mod tests {
             target_platform: "universal".into(),
             download_url: "https://open-vsx.org/x.vsix".into(),
         }
+    }
+
+    #[test]
+    fn installs_snippets_with_or_without_themes() {
+        let pkg = r#"{"name":"py","displayName":"Python Snippets","contributes":{"snippets":[
+            {"language":"python","path":"./snippets/python.json"},
+            {"path":"./snippets/all.code-snippets"},
+            {"language":"python","path":"../outside.json"},
+            {"language":"python","path":"./snippets/missing.json"},
+            {"language":"python","path":"./snippets/run.js"}
+        ]}}"#;
+        let data = vsix(&[
+            ("extension/package.json", pkg),
+            ("extension/snippets/python.json", r#"{"main":{"prefix":"main","body":["if __name__ == "__main__":","	$0"]}}"#),
+            ("extension/snippets/all.code-snippets", r#"{"todo":{"scope":"python,go","prefix":"todo","body":"TODO: $1"}}"#),
+            ("extension/snippets/run.js", "alert(1)"),
+        ]);
+        let (m, files) = unpack_extension(data, &meta("p", "py")).unwrap();
+        assert_eq!(m.display_name, "Python Snippets");
+        assert!(m.themes.is_empty());
+        assert_eq!(
+            m.snippets,
+            vec![
+                SnippetEntry { language: Some("python".into()), path: "snippets/python.json".into() },
+                SnippetEntry { language: None, path: "snippets/all.code-snippets".into() },
+            ]
+        );
+        assert_eq!(files.len(), 2, "no JavaScript, nothing outside, nothing missing");
+        let nothing = vsix(&[("extension/package.json", r#"{"name":"x","contributes":{}}"#)]);
+        assert!(unpack_extension(nothing, &meta("p", "x")).unwrap_err().contains("themes or snippets"));
+        assert!(valid_category("Snippets") && !valid_category("../x"));
     }
 
     #[test]

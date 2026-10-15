@@ -1,9 +1,11 @@
 // Unit tests for the parts of the frontend that are pure logic.
 // Run with `npm run test:ui` (Vitest). The Rust side has its own: `npm run test:rust`.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@codemirror/state";
-import { displayBinding, eventToBinding, normalize } from "./keys";
+import { CHORD_TIMEOUT_MS, chordStep, isMac, chordTimeout, displayBinding, eventToBinding, isChordPrefix, normalize } from "./keys";
+import { installKeyHandler, onChordChange, pendingChord, registerCommand } from "./commands";
+import { fileKind } from "./ui/fileKinds";
 import { deepMerge, parseSettings, setSettingInText, stripJsonc, DEFAULT_SETTINGS, SETTINGS_TEMPLATE } from "./settings";
 import { contrast, mix, THEMES } from "./themes";
 import { fuzzyFilter, fuzzyMatch } from "./fuzzy";
@@ -41,12 +43,158 @@ describe("keybindings", () => {
     expect(eventToBinding(key("~", "Backquote", { ctrlKey: true, shiftKey: true }), true)).toBe("Ctrl-Shift-`");
     expect(eventToBinding(key("s", "KeyS", { ctrlKey: true }), false)).toBe("Mod-s");
     expect(eventToBinding(key("F12", "F12"), true)).toBe("F12");
+    // ⇧ and ⌥ change the character punctuation types; the physical key still counts.
+    expect(eventToBinding(key(">", "Period", { metaKey: true, shiftKey: true }), true)).toBe("Mod-Shift-.");
+    expect(eventToBinding(key("≥", "Period", { altKey: true, metaKey: true }), true)).toBe("Mod-Alt-.");
+    expect(eventToBinding(key("|", "Backslash", { metaKey: true, shiftKey: true }), true)).toBe("Mod-Shift-\\");
+    expect(eventToBinding(key(".", "Period", { metaKey: true }), true)).toBe("Mod-.");
   });
 
   it("displays bindings the platform way", () => {
     expect(displayBinding("Mod-Shift-p", true)).toBe("⌘⇧P");
     expect(displayBinding("Mod-Shift-p", false)).toBe("Ctrl+Shift+P");
     expect(displayBinding("", true)).toBe("");
+  });
+});
+
+describe("key chords", () => {
+  const map = new Map([
+    ["Mod-k Mod-t", "theme"],
+    ["Mod-k z", "zen"],
+    ["Mod-p", "files"],
+  ]);
+
+  it("parses and displays chords stroke by stroke", () => {
+    expect(normalize("cmd-K   shift-cmd-T", true)).toBe("Mod-k Mod-Shift-t");
+    expect(normalize(" Mod-k Mod-t ", true)).toBe("Mod-k Mod-t");
+    expect(() => normalize("Mod-k Hyper-t", true)).toThrow(/Unknown modifier "Hyper" in "Mod-k Hyper-t"/);
+    expect(displayBinding("Mod-k Mod-t", true)).toBe("⌘K ⌘T");
+    expect(displayBinding("Mod-k z", true)).toBe("⌘K Z");
+    expect(displayBinding("Mod-k Mod-s", false)).toBe("Ctrl+K Ctrl+S");
+  });
+
+  it("waits after the first key, then runs the chord", () => {
+    expect(isChordPrefix(map, "Mod-k")).toBe(true);
+    expect(isChordPrefix(map, "Mod-p")).toBe(false);
+    const first = chordStep(map, null, "Mod-k");
+    expect(first).toEqual({ run: [], consume: true, pending: "Mod-k" });
+    expect(chordStep(map, first.pending, "Mod-t")).toEqual({ run: ["theme"], consume: true, pending: null });
+    expect(chordStep(map, "Mod-k", "z")).toEqual({ run: ["zen"], consume: true, pending: null });
+  });
+
+  it("leaves ordinary keys alone and runs single bindings at once", () => {
+    expect(chordStep(map, null, "a")).toEqual({ run: [], consume: false, pending: null });
+    expect(chordStep(map, null, "Mod-p")).toEqual({ run: ["files"], consume: true, pending: null });
+    // Escape with nothing pending belongs to whoever has focus.
+    expect(chordStep(map, null, "Escape").consume).toBe(false);
+  });
+
+  it("cancels on Escape or a key no chord continues with", () => {
+    expect(chordStep(map, "Mod-k", "Escape")).toEqual({ run: [], consume: true, pending: null });
+    expect(chordStep(map, "Mod-k", "x")).toEqual({ run: [], consume: true, pending: null, unbound: "Mod-k x" });
+    // A bound single key typed second is swallowed too, like VS Code: it was meant as part of the chord.
+    expect(chordStep(map, "Mod-k", "Mod-p")).toEqual({ run: [], consume: true, pending: null, unbound: "Mod-k Mod-p" });
+  });
+
+  it("still runs a key that is also a chord prefix, when no chord follows", () => {
+    const both = new Map([...map, ["Mod-k", "clear"]]);
+    expect(chordStep(both, null, "Mod-k").pending).toBe("Mod-k");
+    expect(chordTimeout(both, "Mod-k")).toEqual(["clear"]);
+    expect(chordTimeout(map, "Mod-k")).toEqual([]);
+    // The chord still wins when completed...
+    expect(chordStep(both, "Mod-k", "Mod-t").run).toEqual(["theme"]);
+    // ...another key runs the prefix's command, then is handled on its own...
+    expect(chordStep(both, "Mod-k", "Mod-p")).toEqual({ run: ["clear", "files"], consume: true, pending: null });
+    expect(chordStep(both, "Mod-k", "a")).toEqual({ run: ["clear"], consume: false, pending: null });
+    // ...and Escape cancels without running it.
+    expect(chordStep(both, "Mod-k", "Escape").run).toEqual([]);
+  });
+
+  it("supports chords longer than two keys", () => {
+    const long = new Map([["Mod-k Mod-k x", "three"]]);
+    expect(chordStep(long, "Mod-k", "Mod-k")).toEqual({ run: [], consume: true, pending: "Mod-k Mod-k" });
+    expect(chordStep(long, "Mod-k Mod-k", "x").run).toEqual(["three"]);
+  });
+});
+
+describe("key handler", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("shows a pending chord and gives up after the timeout", async () => {
+    vi.useFakeTimers();
+    const listeners: ((e: KeyboardEvent) => void)[] = [];
+    vi.stubGlobal("window", { addEventListener: (_: string, l: (e: KeyboardEvent) => void) => listeners.push(l) });
+    const ran: string[] = [];
+    registerCommand({ id: "test.chord", title: "Chord", key: "Mod-k Mod-j", run: () => void ran.push("chord") });
+    registerCommand({ id: "test.prefix", title: "Prefix", key: "Mod-k", run: () => void ran.push("prefix") });
+    installKeyHandler();
+    const press = (k: string, code: string, mods: Partial<KeyboardEvent> = {}) => {
+      const e = { ...key(k, code, mods), isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent;
+      listeners.forEach((l) => l(e));
+      return e;
+    };
+    let changes = 0;
+    const off = onChordChange(() => changes++);
+    const mod = isMac ? { metaKey: true } : { ctrlKey: true };
+
+    // Holding ⌘ alone does nothing; ⌘K starts the chord.
+    expect(press("Meta", "MetaLeft", mod).preventDefault).not.toHaveBeenCalled();
+    expect(press("k", "KeyK", mod).preventDefault).toHaveBeenCalled();
+    expect(pendingChord()).toBe("Mod-k");
+    press("j", "KeyJ", mod);
+    await vi.runAllTimersAsync();
+    expect(ran).toEqual(["chord"]);
+    expect(pendingChord()).toBeNull();
+
+    // Unfollowed, the prefix's own command runs once the wait is over.
+    press("k", "KeyK", mod);
+    await vi.advanceTimersByTimeAsync(CHORD_TIMEOUT_MS - 10);
+    expect(ran).toEqual(["chord"]);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(ran).toEqual(["chord", "prefix"]);
+    expect(pendingChord()).toBeNull();
+    expect(changes).toBe(4);
+    off();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("file icons", () => {
+  it("maps file names before extensions", () => {
+    expect(fileKind("/w/Dockerfile")).toBe("build");
+    expect(fileKind("/w/Makefile")).toBe("build");
+    expect(fileKind("/w/docker-compose.yml")).toBe("build");
+    expect(fileKind("/w/package-lock.json")).toBe("lock");
+    expect(fileKind("/w/Cargo.lock")).toBe("lock");
+    expect(fileKind("/w/package.json")).toBe("data");
+    expect(fileKind("/w/.env")).toBe("config");
+    expect(fileKind("/w/.env.production")).toBe("config");
+    expect(fileKind("/w/.gitignore")).toBe("config");
+    expect(fileKind("/w/.zshrc")).toBe("shell");
+    expect(fileKind("/w/README")).toBe("text");
+    expect(fileKind("/w/go.mod")).toBe("go");
+  });
+
+  it("maps extensions, case-insensitively", () => {
+    expect(fileKind("a/views.py")).toBe("python");
+    expect(fileKind("a/App.TSX")).toBe("tsx");
+    expect(fileKind("a/types.d.ts")).toBe("ts");
+    expect(fileKind("a/index.mjs")).toBe("js");
+    expect(fileKind("a/main.rs")).toBe("rust");
+    expect(fileKind("a/main.go")).toBe("go");
+    expect(fileKind("a/site.scss")).toBe("css");
+    expect(fileKind("a/conf.toml")).toBe("data");
+    expect(fileKind("a/notes.md")).toBe("text");
+    expect(fileKind("a/run.sh")).toBe("shell");
+    expect(fileKind("a/logo.svg")).toBe("image");
+    expect(fileKind("a/thing.unknown")).toBe("file");
+    expect(fileKind("a/noext")).toBe("file");
+  });
+
+  it("treats HTML under a templates folder as a template", () => {
+    expect(fileKind("/w/app/templates/base.html")).toBe("template");
+    expect(fileKind("/w/site/index.html")).toBe("html");
+    expect(fileKind("/w/page.jinja2")).toBe("template");
   });
 });
 

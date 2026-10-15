@@ -38,7 +38,9 @@ export function parseRunFile(text: string): RunConfig[] {
   const data = JSON.parse(stripJsonc(text));
   const list = Array.isArray(data) ? data : data?.configurations;
   if (!Array.isArray(list)) throw new Error('run.json needs a "configurations" list');
-  return list.map((c: unknown, i: number) => {
+  // Entries with a "type" and no "command" are debug configurations (src/debug/config.ts).
+  const runnable = list.filter((c: unknown) => !((c as { type?: unknown })?.type && (c as { command?: unknown }).command === undefined));
+  return runnable.map((c: unknown, i: number) => {
     const o = c as Partial<RunConfig>;
     if (typeof o?.name !== "string" || typeof o?.command !== "string") {
       throw new Error(`configuration ${i + 1} needs a "name" and a "command"`);

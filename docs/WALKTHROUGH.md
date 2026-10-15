@@ -105,8 +105,8 @@ request, even with "method not found".
    code. Full text is simpler and valid.)
 5. Pyright re-checks and pushes `textDocument/publishDiagnostics`. The manager
    turns those into CodeMirror lint markers and the Problems list.
-6. Completion and hover are requests made at a cursor position
-   (`src/lsp/extension.ts`). Before asking, the manager flushes any pending
+6. Completion, hover, references and rename are requests made at a cursor
+   position (`src/lsp/extension.ts`, `rename.ts`, `locations.ts`). Before asking, the manager flushes any pending
    `didChange`, or the server would answer about stale text.
 
 **Positions.** CodeMirror uses one offset into the document; LSP uses
@@ -124,6 +124,46 @@ serve a language; the manager sends every change to each, merges their
 diagnostics (labelled by source), combines completions, and asks only
 servers that advertise a feature (`completionProvider`, `hoverProvider`):
 Ruff has no completion, so it's never asked for any.
+
+### Rename, references and formatting: edits, not text
+
+Rename (F2), Format Document (⇧⌥F) and format on save don't get new text
+back from the server; they get **edits**. A `TextEdit` is `{ range, newText }`
+and every range in a list refers to the document *before* any of them is
+applied, so you can't apply them front to back: the first insertion would
+shift everything after it. `resolveEdits` in `src/lsp/edits.ts` turns them
+into sorted, non-overlapping offset changes (applied back to front, or to
+CodeMirror in one transaction), keeping the spec's rule that inserts at the
+same position stay in array order. That file is pure and tested
+(`edits.test.ts`), including CRLF files and emoji (UTF-16 again).
+
+Rename answers with a `WorkspaceEdit` that can span the whole project, in
+one of two shapes: `changes` (uri → edits) or, because Loom says it supports
+`documentChanges`, an ordered list of per-file edits with the **version**
+they were computed against, plus create / rename / delete file operations.
+`src/lsp/apply.ts` applies it:
+
+- a file open in an editor gets one CodeMirror transaction, so ⌘Z undoes it
+  there and the tab shows unsaved. If its version no longer matches (you
+  typed after asking), nothing is applied: a stale edit would land in the
+  wrong place.
+- a file that isn't open is read, edited and written through Rust, and the
+  servers get `workspace/didChangeWatchedFiles`.
+- each step records its inverse, so the toast's **Undo** reverts every file,
+  skipping (and naming) any you changed since.
+
+The rename itself is two requests to **one** server: `prepareRename` ("is
+this renameable, and which range is the name?") and then `rename`. With
+basedpyright and Ruff both serving a Python file, `lspManager.handles(path,
+"renameProvider")` picks the one that can. Formatting does the same with
+`documentFormattingProvider`, which is why Ruff formats and basedpyright
+doesn't. Find All References (⇧F12) asks every capable server, merges and
+de-duplicates the locations, and lists them by file in the References panel.
+
+What the client claims matters: `CLIENT_CAPABILITIES` in `manager.ts` is a
+promise. Leave out `rename.prepareSupport` and servers never expect a
+prepare; leave out `workspaceEdit.documentChanges` and they fall back to the
+simpler `changes` map.
 
 **Why the app finds `pyright-langserver` at all:** apps opened from Finder get
 a bare `PATH`. `shell_env.rs` asks your login shell for its real `PATH` at
@@ -201,7 +241,102 @@ strings) and only lists what you change: it's deep-merged over
 variables on `:root`, and `~/.loom/style.css` is injected last, so it can
 override anything.
 
-## 8. Things that bit during the build (worth knowing)
+## 8. The Preview: a browser that can't read your files
+
+The Preview shows your dev server (Django's runserver, Vite, Next) next to
+the code and lets you click an element to open its template. The hard part is
+safety: the page runs whatever JavaScript your project (and its npm
+dependencies) serves, and Loom's own page can read and write any file.
+
+**Why not an iframe?** Loom's UI is served from `tauri://localhost`; the dev
+server is `http://127.0.0.1:8000`. Different origins, so the browser won't let
+Loom's page touch the iframe's DOM: no element picker, no console capture.
+(History can use an iframe because `graph.html` is Loom's own origin.)
+
+**What Loom does instead** (`src-tauri/src/preview.rs`): a second, native
+webview inside the same window (`Window::add_child`, Tauri's multiwebview,
+behind the `unstable` cargo feature). The React pane only draws the toolbar
+and an empty box; `PreviewPane.tsx` keeps the native view positioned over that
+box and hides it while the palette or a dialog is open, because a native view
+always draws on top of HTML.
+
+Four locks keep the page away from Loom's commands:
+
+1. **Origin.** Tauri decides what a page may call by its URL. Loom's UI is a
+   *local* origin; `http://127.0.0.1:8000` is a *remote* one. Remote pages
+   reach no command at all, app or plugin, unless a capability names their
+   URL. (Read `on_message` in tauri's `webview/mod.rs`: `!is_local` forces the
+   ACL check.)
+2. **One capability, one command.** `capabilities/preview.json` applies to
+   webviews labelled `preview-*`, for localhost URLs only, and grants exactly
+   `preview:allow-event`. That permission exists because `build.rs` declares
+   `preview` as an *inlined plugin* with one command. (Declaring it as an app
+   command instead would switch on ACL checks for every app command, and
+   `default.json` would have to list all sixty.) `event` forwards a size-capped
+   JSON message to the window that owns the preview, and that's all.
+3. **Local URLs only.** `on_navigation` cancels any load that isn't
+   localhost / 127.0.0.1 / `[::1]` / `*.localhost` / `*.test` (iframes and
+   redirects included; a third-party embed shows up blank, with a note in the
+   console). Links to other sites are caught by the inspector and opened in
+   your browser instead; `window.open` never makes a window. `allowed_url` is
+   unit-tested, and a test checks the capability's URL patterns agree with it.
+4. **Not Loom's own origin.** In `tauri dev`, Loom's UI comes from
+   `http://localhost:1430`, and Tauri treats *every* page on that origin as
+   Loom itself. Previewing it would hand the page the `default` capability
+   (its `windows: ["main"]` matches, since the preview lives in that window).
+   So that origin is refused explicitly.
+
+Loom → page goes the other way, through `webview.eval()` of fixed calls into
+the injected script (`__loomPreview.picker(true)`, `swapCss("site.css")`),
+with arguments JSON-encoded, never spliced in as code. Messages from the page
+are treated as untrusted data: the TypeScript side keeps only the fields and
+types it expects, opens only files the workspace search found, and opens
+external links only if they're http(s), one at a time.
+
+The injected script (`preview_inspector.js`) runs before the page's own
+scripts on every load. It wraps `console.*`, `fetch` and `XMLHttpRequest`
+(to report errors and failed requests), forwards ⌘-shortcuts so ⌘P works
+while the page has focus, and draws the picker's highlight inside a closed
+shadow root so the page's CSS can't touch it.
+
+**Interview version:** "The preview is an untrusted remote origin in a
+separate webview. Tauri's ACL gives remote origins nothing by default; I
+granted exactly one plugin command, scoped to localhost URLs and the preview
+webview's label, and that command only relays a message. Navigation is
+allow-listed in Rust, and Loom's own dev origin is excluded because Tauri
+would treat it as trusted."
+
+## 9. Debugging: DAP, LSP's sibling
+
+A debugger UI and a debugger engine are separate programs, joined by the
+**Debug Adapter Protocol**: the same idea as LSP, for running code instead of
+reading it. Loom speaks DAP to an *adapter* (debugpy for Python, Delve for
+Go), and the adapter drives the real debugger. The framing is LSP's
+(`Content-Length` + JSON), but the messages differ: each has a `seq` and a
+`type` (request / response / event), responses point back with
+`request_seq`, and the adapter can send requests too (`runInTerminal`:
+"start the program in your terminal so it can read input").
+
+The handshake is the part that trips people up:
+
+1. `initialize` → the adapter's capabilities (which features it supports,
+   which exception breakpoints it offers).
+2. `launch` (what to run). Its response may arrive only *after* step 4.
+3. The adapter sends the `initialized` **event**: "now tell me your setup".
+4. `setBreakpoints` for every file (each call replaces that file's list),
+   `setExceptionBreakpoints`, then `configurationDone`. The program starts.
+5. At a breakpoint: a `stopped` event. Loom then asks for `threads`, the
+   `stackTrace` of the stopped thread, the `scopes` of the top frame, and the
+   `variables` of each scope, lazily, as you expand them in the tree.
+
+Breakpoints live in the editor as positions in the document (a `RangeSet`),
+so typing above one moves it; the new line numbers flow back to
+`breakpoints.ts`, which is what gets sent to the adapter. A Go-specific
+lesson: on macOS a debugger needs permission to control another process
+(Developer Tools access), or the OS shows a password prompt and the adapter
+waits silently; Loom checks first and says so.
+
+## 10. Things that bit during the build (worth knowing)
 
 - **Hot reload + global state.** Editing a module while Loom ran made Vite
   hot-swap it; React re-ran startup in the new module instance, and every
@@ -212,8 +347,22 @@ override anything.
   out of it: set `CARGO_TARGET_DIR` to a folder that doesn't sync.
 - **Selecting search hits.** Rust reports match offsets in *bytes*; the editor
   wants UTF-16 code units. `SearchView.tsx` converts.
+- **A window with two webviews isn't a `WebviewWindow`.** Once the Preview
+  adds its child webview, Tauri's `WebviewWindow` command argument fails
+  ("current webview is not a WebviewWindow"). Commands that need the caller
+  take `tauri::Webview` instead (Loom's page has the window's label).
+- **IPv6 in URL patterns.** Capability URLs are URLPatterns, where `:` starts
+  a named group, so `http://[::1]:*` fails to parse; it's `http://[\:\:1]:*` (`\\:` in the JSON file).
+- **WebKit pauses hidden windows.** A Loom window behind other apps stops
+  painting and throttles timers, so the Preview's checks were run with the
+  window visible.
 
 ## Practice questions
+
+(Debugging) Why does a DAP client send `launch` before it has sent any
+breakpoints, and what would go wrong if it waited for the launch response
+before sending `configurationDone`?
+
 
 1. Why does the terminal need a PTY instead of pipes?
 2. What breaks if `Content-Length` is computed with `.chars().count()`?
@@ -225,3 +374,8 @@ override anything.
 6. Why is the store's selector `s => ({ a: s.a })` a bug?
 7. How does the History iframe call Rust, and why can't a malicious repo name
    read `/etc`?
+8. A formatter returns two edits: insert `"a"` at line 0 col 0, and replace
+   line 3. Why would applying them first-to-last as string splices be wrong,
+   and what does `resolveEdits` do instead?
+9. A page in the Preview runs `window.__TAURI_INTERNALS__.invoke("read_file", { path: "/etc/passwd" })`.
+   What stops it, and what would change if the preview showed http://localhost:1430?

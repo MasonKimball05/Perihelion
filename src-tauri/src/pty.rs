@@ -127,6 +127,11 @@ impl Terminals {
         t.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }).map_err(|e| e.to_string())
     }
 
+    /// The shell's process id (session restore asks where it `cd`'d to).
+    pub fn pid(&self, id: u32) -> Option<u32> {
+        self.open.lock().unwrap().get(&id).and_then(|t| t.child.process_id())
+    }
+
     pub fn close(&self, id: u32) {
         if let Some(mut t) = self.open.lock().unwrap().remove(&id) {
             let _ = t.child.kill();

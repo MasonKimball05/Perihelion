@@ -1,5 +1,55 @@
 # Writing a module
 
+Two ways: **without rebuilding** (a JavaScript file in `~/.loom/modules`,
+next section), or **built in** (a folder in `src/modules/`, the rest of this
+page). Both use the same API.
+
+## Without rebuilding: ~/.loom/modules
+
+⌘⇧P → "New Module…" creates `~/.loom/modules/<name>.js` from a working
+example (a command and a sidebar view) and opens it. Saving it reloads your
+modules; so does ⌘⇧P → "Reload Your Modules".
+
+```js
+// ~/.loom/modules/word-count.js
+export default {
+  name: "Word count",
+  activate(loom) {
+    loom.registerCommand({
+      id: "me.wordCount",
+      category: "Me",
+      title: "Count Words",
+      run() {
+        const text = loom.activeEditor()?.state.doc.toString() ?? "";
+        loom.toast(`${text.split(/\s+/).filter(Boolean).length} words`);
+      },
+    });
+  },
+};
+```
+
+`loom` has the registration functions in the table below, plus `runCommand`,
+`openFile`, `openView`, `runInTerminal`, `toast`, `pick`, `openDialog`,
+`getState` / `subscribe` / `update`, `activeEditor`, `activeFilePath`, `api`
+(every Rust command), `icons`, `React` / `h`, and `domView(render)`: a view
+written with plain DOM (`render(el)` fills the element and may return a
+cleanup function), so you don't need React or a build step. The full list is
+`loom` in `src/userModules.ts`.
+
+Files load in name order (prefix `10-`, `20-` to order them). One that throws
+is reported with an "Open it" button and skipped; the rest still load.
+Reloading replaces what a module registered under the same ids; something a
+module no longer registers stays until Loom restarts.
+
+A module runs with Loom's full access (your files, terminals), like a VS
+Code extension, so only that folder in your home directory counts: nothing in
+a project you open can add one. They're served from a `loom-module://` URL
+scheme that only hands out `.js` / `.mjs` files directly in that folder
+(`src-tauri/src/user_modules.rs`), which is also the only script source the
+page's security policy allows besides Loom itself.
+
+## Built in: src/modules
+
 A module is a folder in `src/modules/` that exports a `LoomModule`. Its
 `activate()` registers whatever it adds: commands, sidebar views, panels, tab
 views, status items. The built-in features use the same API
@@ -88,12 +138,15 @@ Save, and the dev window reloads with a new icon in the activity bar.
 | `registerPanel({ id, title, order, component })` | a tab in the bottom panel | Terminal, Problems |
 | `registerTabView({ id, component })` + `openView(id, title, props)` | a non-file editor tab | Repos dashboard, History |
 | `registerStatusItem({ id, align, order, component })` | a status-bar item | branch, Ln/Col, LSP state |
+| `registerEditorMenuItems(id, order, view => items)` (`editor/contextMenu.ts`) | items in the editor's right-click menu | Claude's Explain / Fix / Write Tests, Peek, Run to Cursor |
+| `registerSessionPart(id, { save, restore })` + `sessionPartChanged()` (`sessionParts.ts`) | state saved per folder in its session file | the debugger's breakpoints and watches |
+| `registerBeforeSave(id, (path, view) => …)` (`workspace.ts`) | a step that runs before a file is written | code actions on save, format on save |
 
 Useful things to import:
 
 - `store.ts`: `useStore(selector)` to read state in a component, `getState()` outside one, `update(patch)`, `toast(text)`.
 - `workspace.ts`: `openFile(path, { line, col })`, `openView`, `openFolder`, `saveTab`, `activeFilePath()`.
-- `editor/registry.ts`: `activeEditor()` gives you the CodeMirror `EditorView` to read or edit text.
+- `editor/registry.ts`: `activeEditor()` gives you the CodeMirror `EditorView` to read or edit text; `await activeEditorReady()` waits for it when a file was opened a moment ago (startup commands).
 - `ui/Palette.tsx`: `pick(placeholder, items)` shows your own list in the palette.
 - `api.ts`: every Rust command.
 

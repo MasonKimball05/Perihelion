@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { getState } from "../../store";
 import { refreshGit } from "../../workspace";
+import type { HunkAction, LineSelection } from "./hunks";
 
 export interface Change {
   path: string;
@@ -88,6 +89,9 @@ export const unstage = (paths: string[] = []) => op<void>("scm_unstage", { paths
 export const discard = (paths: string[]) => op<void>("scm_discard", { paths });
 export const commit = (message: string, amend: boolean) => op<{ sha: string; summary: string }>("scm_commit", { message, amend });
 export const lastMessage = () => invoke<string>("scm_last_message", { top: status?.top });
+/** Stage / unstage / discard some lines of a file (src-tauri/src/hunks.rs). */
+export const applyLines = (path: string, action: HunkAction, selection: LineSelection, expect: string | null) =>
+  op<void>("scm_apply_lines", { path, action, selection, expect });
 export const versions = (top: string, path: string, staged: boolean) =>
   invoke<{ original: string; modified: string; note: string | null }>("scm_versions", { top, path, staged });
 

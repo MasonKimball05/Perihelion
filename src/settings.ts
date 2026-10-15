@@ -4,6 +4,7 @@
 // the keys you want to change: it's deep-merged over DEFAULT_SETTINGS.
 
 import { findTheme, type Theme, type ThemeColors } from "./themes";
+import { setJsoncValue } from "./jsonc";
 
 export interface LanguageServer {
   command: string;
@@ -32,8 +33,17 @@ export interface Settings {
   wordWrap: boolean;
   lineNumbers: boolean;
   rulers: number[]; // vertical guide lines at these columns, e.g. [80, 100]
+  /** File-type icons in the explorer, tabs, quick open and search results. */
+  fileIcons: boolean;
   autoSave: "off" | "onFocusChange";
   trimTrailingWhitespace: boolean;
+  /**
+   * Format with the language server (textDocument/formatting) before saving.
+   * Per language: "[python]": { "formatOnSave": true } (see languageSetting).
+   */
+  formatOnSave: boolean;
+  /** Code action kinds to run on save, e.g. ["source.organizeImports", "source.fixAll"]. */
+  codeActionsOnSave: string[];
   /** Command id → key, e.g. "palette.files": "Mod-p". "" unbinds. */
   keybindings: Record<string, string>;
   /**
@@ -42,8 +52,12 @@ export interface Settings {
    */
   languageServers: Record<string, LanguageServer | null>;
   terminal: { fontSize: number; shell: string };
+  /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers. */
+  claude: { command: string; quickModel: string };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
+  /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
+  gitLineBlame: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -61,8 +75,11 @@ export const DEFAULT_SETTINGS: Settings = {
   wordWrap: false,
   lineNumbers: true,
   rulers: [],
+  fileIcons: true,
   autoSave: "off",
   trimTrailingWhitespace: true,
+  formatOnSave: false,
+  codeActionsOnSave: [],
   keybindings: {},
   languageServers: {
     // Bundled with Loom (an npm dependency), so Python works out of the box.
@@ -70,7 +87,9 @@ export const DEFAULT_SETTINGS: Settings = {
     python: { command: "pyright-langserver", args: ["--stdio"] },
   },
   terminal: { fontSize: 13, shell: "" },
+  claude: { command: "claude", quickModel: "haiku" },
   disabledModules: [],
+  gitLineBlame: false,
 };
 
 /** What a brand-new ~/.loom/settings.json contains: a commented starting point. */
@@ -86,6 +105,7 @@ export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to c
   // "tabSize": 4,
   // "wordWrap": true,
   // "autoSave": "onFocusChange",
+  // "formatOnSave": true,            // or per language: "[python]": { "formatOnSave": true }
   // "keybindings": { "terminal.toggle": "Mod-j" },
   // "languageServers": { "ruff": null }   // turn off a server, or add your own:
   // "languageServers": { "lua": { "command": "lua-language-server", "args": [], "languages": ["lua"] } }
@@ -130,23 +150,24 @@ export function deepMerge<T>(base: T, over: unknown): T {
 }
 
 /**
- * Returns settings.json text with one top-level key set, touching only that
- * key's line so comments and formatting survive. Adds the key after the
- * opening brace if it isn't there (a commented-out copy doesn't count).
+ * Returns settings.json text with one setting changed, touching only that
+ * value so comments and formatting survive. `key` is a top-level name or a
+ * path into nested objects (["keybindings", "palette.files"]); `undefined`
+ * removes the key (back to the default). Missing keys are added (a
+ * commented-out copy doesn't count). See jsonc.ts.
  */
-export function setSettingInText(text: string, key: string, value: string | number | boolean): string {
-  const line = `"${key}": ${JSON.stringify(value)}`;
-  // The key, anywhere on a line (a one-line file is valid JSON too), followed by a scalar value.
-  const re = new RegExp(`"${key}"\\s*:\\s*(?:"(?:[^"\\\\]|\\\\.)*"|true|false|-?\\d+(?:\\.\\d+)?)`, "g");
-  for (const m of text.matchAll(re)) {
-    const i = m.index!;
-    const lineStart = text.lastIndexOf("\n", i) + 1;
-    // Skip a commented-out example ("// \"theme\": ...") and keys inside other strings.
-    if (text.slice(lineStart, i).includes("//")) continue;
-    if (/[\w"]$/.test(text.slice(lineStart, i).trimEnd()) && !/[{,]\s*$/.test(text.slice(lineStart, i))) continue;
-    return text.slice(0, i) + line + text.slice(i + m[0].length);
-  }
-  return text.replace(/^(\s*)\{/m, `$1{\n  ${line},`);
+export function setSettingInText(text: string, key: string | string[], value: unknown): string {
+  return setJsoncValue(text, typeof key === "string" ? [key] : key, value);
+}
+
+/** Settings a "[language]" block may override, e.g. "[python]": { "tabSize": 4 }. */
+export type LanguageOverridable = "formatOnSave" | "tabSize" | "insertSpaces";
+
+/** A setting for one language id: its "[language]" block if it sets it, else the global value. */
+export function languageSetting<K extends LanguageOverridable>(s: Settings, languageId: string, key: K): Settings[K] {
+  const block = (s as unknown as Record<string, unknown>)[`[${languageId}]`];
+  if (isObject(block) && key in block) return block[key] as Settings[K];
+  return s[key];
 }
 
 export function parseSettings(text: string): Settings {

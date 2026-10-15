@@ -19,7 +19,7 @@ import * as api from "../api";
 import { basename, on } from "../api";
 import { getState, update, type Diagnostic } from "../store";
 import { deepMerge } from "../settings";
-import { viewForPath } from "../editor/registry";
+import { viewsForPath } from "../editor/registry";
 import { LspClient } from "./client";
 import { fromLsp, pathToUri, uriToPath, type LspPosition } from "./positions";
 import { section, serversFor, type ServerConfig } from "./servers";
@@ -35,10 +35,22 @@ interface Server {
   capabilities: Record<string, unknown>;
 }
 
+/** One server answering for one document; see handles(). */
+export interface ServerHandle {
+  name: string;
+  label: string;
+  capabilities: Record<string, unknown>;
+  request<T>(method: string, params: Record<string, unknown>, timeoutMs?: number): Promise<T>;
+  /** A request whose params aren't about this document (codeAction/resolve, workspace/executeCommand). */
+  send<T>(method: string, params: unknown, timeoutMs?: number): Promise<T>;
+}
+
 interface Doc {
   languageId: string;
   version: number;
   text: () => string;
+  /** Editors showing it (a file open in two editor groups has two). */
+  refs: number;
   timer?: ReturnType<typeof setTimeout>;
   /** Names of the servers this document has been opened in. */
   servers: Set<string>;
@@ -173,6 +185,9 @@ class LspManager {
     client.onRequest("window/workDoneProgress/create", () => null);
     client.onRequest("window/showMessageRequest", () => null);
     client.onRequest("workspace/diagnostic/refresh", () => null);
+    // A server running a command (a code action's "fix all", say) asks the
+    // editor to make the edit; the code-actions module supplies the applier.
+    client.onRequest("workspace/applyEdit", async (p) => (applyEditHandler ? applyEditHandler(p as { edit: unknown; label?: string }) : { applied: false, failureReason: "Loom can't apply edits yet" }));
   }
 
   private publishDiagnostics(config: ServerConfig, p: { uri: string; diagnostics: LspDiagnostic[] }) {
@@ -198,25 +213,33 @@ class LspManager {
       source: d.source,
     }));
     update((s) => ({ diagnostics: { ...s.diagnostics, [path]: list } }));
-    const view = viewForPath(path);
-    if (!view) return;
-    const doc = view.state.doc;
-    const cm: CmDiagnostic[] = all.map((d) => {
-      const from = fromLsp(doc, d.range.start);
-      return {
-        from,
-        to: Math.max(from, fromLsp(doc, d.range.end)),
-        severity: d.severity === 2 ? "warning" : d.severity === 1 || !d.severity ? "error" : "info",
-        message: d.message,
-        source: d.source,
-      };
-    });
-    view.dispatch(setDiagnostics(view.state, cm));
+    for (const view of viewsForPath(path)) {
+      const doc = view.state.doc;
+      const cm: CmDiagnostic[] = all.map((d) => {
+        const from = fromLsp(doc, d.range.start);
+        return {
+          from,
+          to: Math.max(from, fromLsp(doc, d.range.end)),
+          severity: d.severity === 2 ? "warning" : d.severity === 1 || !d.severity ? "error" : "info",
+          message: d.message,
+          source: d.source,
+        };
+      });
+      view.dispatch(setDiagnostics(view.state, cm));
+    }
   }
 
   async open(path: string, languageId: string, text: () => string) {
-    if (this.docs.has(path)) return;
-    this.docs.set(path, { languageId, version: 1, text, servers: new Set() });
+    const open = this.docs.get(path);
+    if (open) {
+      // A second view of the same document: share it, and show it the diagnostics once it's registered.
+      open.refs++;
+      setTimeout(() => this.render(path));
+      return;
+    }
+    // Read from whichever view is still alive: the one that opened it may close first.
+    const live = () => viewsForPath(path)[0]?.state.doc.toString() ?? text();
+    this.docs.set(path, { languageId, version: 1, text: live, servers: new Set(), refs: 1 });
     await this.attach(path);
   }
 
@@ -258,6 +281,11 @@ class LspManager {
     await Promise.all(this.openIn(d).map((s) => s.client.notify("textDocument/didChange", change)));
   }
 
+  /** Sends every pending edit (before a request whose answer spans files, like rename). */
+  async flushAll() {
+    await Promise.all([...this.docs.keys()].map((p) => this.flush(p)));
+  }
+
   private openIn(d: Doc): Server[] {
     return [...d.servers].map((n) => this.servers.get(n)).filter((s): s is Server => !!s && s.id !== null);
   }
@@ -270,7 +298,7 @@ class LspManager {
 
   close(path: string) {
     const d = this.docs.get(path);
-    if (!d) return;
+    if (!d || --d.refs > 0) return;
     clearTimeout(d.timer);
     this.docs.delete(path);
     for (const s of this.openIn(d)) s.client.notify("textDocument/didClose", { textDocument: { uri: pathToUri(path) } });
@@ -306,6 +334,43 @@ class LspManager {
       if (!(Array.isArray(r) && r.length === 0)) return r;
     }
     return null;
+  }
+
+  /**
+   * The capable servers as handles, for features that must stay on one
+   * server from start to finish (rename asks one server to prepare, then the
+   * same one to rename) or that pick a server by a capability detail
+   * (formatting: Ruff formats Python, basedpyright doesn't).
+   */
+  async handles(path: string, capability: string): Promise<ServerHandle[]> {
+    return (await this.capable(path, capability)).map((s) => ({
+      name: s.config.name,
+      label: s.config.label,
+      capabilities: s.capabilities,
+      request: <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) =>
+        s.client.request<T>(method, { textDocument: { uri: pathToUri(path) }, ...params }, timeoutMs),
+      send: <T>(method: string, params: unknown, timeoutMs?: number) => s.client.request<T>(method, params, timeoutMs),
+    }));
+  }
+
+  /** The version servers last heard for an open document (null if it isn't open). */
+  /**
+   * One server's latest diagnostics for a file that touch lines
+   * [fromLine, toLine] (0-based), exactly as it sent them (with `code` and
+   * `data`): code-action requests must send these back for quick fixes.
+   */
+  diagnosticsFor(path: string, server: string, fromLine: number, toLine: number): unknown[] {
+    const list = this.diags.get(path)?.get(server) ?? [];
+    return list.filter((d) => d.range.start.line <= toLine && d.range.end.line >= fromLine);
+  }
+
+  versionOf(path: string): number | null {
+    return this.docs.get(path)?.version ?? null;
+  }
+
+  /** Tells every running server something, e.g. that files changed on disk. */
+  async notifyAll(method: string, params: unknown) {
+    await Promise.all([...this.servers.values()].filter((s) => s.id !== null).map((s) => s.client.notify(method, params)));
   }
 
   /**
@@ -382,10 +447,30 @@ export async function findPython(root: string): Promise<string | null> {
   return null;
 }
 
-/** What Loom tells servers it can do. Servers only send what the client supports. */
+/**
+ * What Loom tells servers it can do. Servers only send what the client
+ * supports: without `prepareSupport` a server won't expect prepareRename,
+ * without `documentChanges` it falls back to the simpler `changes` map, and
+ * `resourceOperations` lets a rename also create, rename or delete files
+ * (renaming a module renames its file). Applying edits is in apply.ts.
+ */
+let applyEditHandler: ((p: { edit: unknown; label?: string }) => Promise<{ applied: boolean; failureReason?: string }>) | null = null;
+/** Lets the code-actions module apply edits a server asks for (avoids an import cycle with apply.ts). */
+export function setApplyEditHandler(h: typeof applyEditHandler) {
+  applyEditHandler = h;
+}
+
 const CLIENT_CAPABILITIES = {
   general: { positionEncodings: ["utf-16"] },
-  workspace: { configuration: true, workspaceFolders: true, didChangeConfiguration: { dynamicRegistration: true } },
+  workspace: {
+    configuration: true,
+    workspaceFolders: true,
+    didChangeConfiguration: { dynamicRegistration: true },
+    // Edits are applied file by file and stop at the first failure (no rollback).
+    workspaceEdit: { documentChanges: true, resourceOperations: ["create", "rename", "delete"], failureHandling: "abort" },
+    applyEdit: true,
+    executeCommand: {},
+  },
   textDocument: {
     synchronization: { didSave: true, dynamicRegistration: false },
     completion: {
@@ -394,6 +479,23 @@ const CLIENT_CAPABILITIES = {
     },
     hover: { contentFormat: ["markdown", "plaintext"] },
     definition: { linkSupport: true },
+    typeDefinition: { linkSupport: true },
+    implementation: { linkSupport: true },
+    references: {},
+    // prepareSupportDefaultBehavior 1: a server may answer prepareRename with
+    // { defaultBehavior: true }, meaning "rename the word at the cursor".
+    rename: { prepareSupport: true, prepareSupportDefaultBehavior: 1 },
+    formatting: {},
+    rangeFormatting: {},
+    codeAction: {
+      codeActionLiteralSupport: {
+        codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] },
+      },
+      isPreferredSupport: true,
+      disabledSupport: true,
+      dataSupport: true,
+      resolveSupport: { properties: ["edit"] },
+    },
     publishDiagnostics: { relatedInformation: false, tagSupport: { valueSet: [1, 2] } },
   },
   window: { workDoneProgress: true },

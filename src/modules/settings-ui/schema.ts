@@ -1,0 +1,269 @@
+// What the Settings screen shows: the sections in its left rail and the plain
+// settings in each (one row per key). Keyboard shortcuts, language servers and
+// modules are lists built from live data, so they live in SettingsView.tsx;
+// this file is pure so the search and "modified" logic can be unit-tested.
+
+import { DEFAULT_SETTINGS, type Settings } from "../../settings";
+
+export type SectionId = "appearance" | "editor" | "terminal" | "tools" | "languages" | "keyboard" | "modules";
+
+export const SECTIONS: { id: SectionId; title: string }[] = [
+  { id: "appearance", title: "Appearance" },
+  { id: "editor", title: "Editor" },
+  { id: "terminal", title: "Terminal" },
+  { id: "tools", title: "Git & Claude" },
+  { id: "languages", title: "Language servers" },
+  { id: "keyboard", title: "Keyboard shortcuts" },
+  { id: "modules", title: "Modules" },
+];
+
+export type Control =
+  | { kind: "bool" }
+  | { kind: "number"; min: number; max: number; step?: number }
+  | { kind: "text"; placeholder?: string; mono?: boolean }
+  | { kind: "select"; options: [value: string | boolean, label: string][] }
+  | { kind: "numberList"; placeholder?: string }
+  | { kind: "theme"; dark?: boolean };
+
+export interface SettingDef {
+  /** Where it lives in settings.json, e.g. ["terminal", "fontSize"]. */
+  path: string[];
+  section: SectionId;
+  label: string;
+  description: string;
+  control: Control;
+  /** Only shown when this returns true (the light/dark pair needs autoTheme). */
+  when?: (s: Settings) => boolean;
+}
+
+export const SETTINGS: SettingDef[] = [
+  {
+    path: ["theme"],
+    section: "appearance",
+    label: "Color theme",
+    description: "Click a theme to use it. With “Follow system appearance” on, it becomes the light or dark half of the pair.",
+    control: { kind: "theme" },
+  },
+  {
+    path: ["autoTheme"],
+    section: "appearance",
+    label: "Follow system appearance",
+    description: "Switch between a light and a dark theme when macOS does.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["lightTheme"],
+    section: "appearance",
+    label: "Light theme",
+    description: "Used while macOS is in light mode.",
+    control: { kind: "theme", dark: false },
+    when: (s) => s.autoTheme,
+  },
+  {
+    path: ["darkTheme"],
+    section: "appearance",
+    label: "Dark theme",
+    description: "Used while macOS is in dark mode.",
+    control: { kind: "theme", dark: true },
+    when: (s) => s.autoTheme,
+  },
+  {
+    path: ["uiFontSize"],
+    section: "appearance",
+    label: "Interface font size",
+    description: "Text size of the sidebar, tabs, status bar and menus, in pixels.",
+    control: { kind: "number", min: 9, max: 24 },
+  },
+  {
+    path: ["fontFamily"],
+    section: "appearance",
+    label: "Editor font",
+    description: "A CSS font list; the first one installed is used.",
+    control: { kind: "text", mono: true },
+  },
+  {
+    path: ["fontSize"],
+    section: "appearance",
+    label: "Editor font size",
+    description: "In pixels.",
+    control: { kind: "number", min: 8, max: 40 },
+  },
+  {
+    path: ["lineHeight"],
+    section: "appearance",
+    label: "Editor line height",
+    description: "A multiple of the font size.",
+    control: { kind: "number", min: 1, max: 3, step: 0.1 },
+  },
+  {
+    path: ["tabSize"],
+    section: "editor",
+    label: "Tab size",
+    description: "How many columns a tab takes up, and how far Tab indents.",
+    control: { kind: "number", min: 1, max: 16 },
+  },
+  {
+    path: ["insertSpaces"],
+    section: "editor",
+    label: "Indent with",
+    description: "What Tab and auto-indent insert.",
+    control: {
+      kind: "select",
+      options: [
+        [true, "Spaces"],
+        [false, "Tabs"],
+      ],
+    },
+  },
+  {
+    path: ["wordWrap"],
+    section: "editor",
+    label: "Word wrap",
+    description: "Wrap long lines at the edge of the editor instead of scrolling sideways.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["lineNumbers"],
+    section: "editor",
+    label: "Line numbers",
+    description: "Show line numbers in the gutter.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["rulers"],
+    section: "editor",
+    label: "Rulers",
+    description: "Vertical guide lines at these columns, separated by commas.",
+    control: { kind: "numberList", placeholder: "e.g. 80, 100" },
+  },
+  {
+    path: ["trimTrailingWhitespace"],
+    section: "editor",
+    label: "Trim trailing whitespace",
+    description: "Remove spaces and tabs at the ends of lines when saving.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["autoSave"],
+    section: "editor",
+    label: "Auto save",
+    description: "Save changed files automatically.",
+    control: {
+      kind: "select",
+      options: [
+        ["off", "Off"],
+        ["onFocusChange", "When Loom loses focus"],
+      ],
+    },
+  },
+  {
+    path: ["fileIcons"],
+    section: "appearance",
+    label: "File icons",
+    description: "Show a small icon for each file type in the explorer, tabs, quick open and search.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["formatOnSave"],
+    section: "editor",
+    label: "Format on save",
+    description: "Ask the language server to format the file each time you save. Per language in settings.json: \"[python]\": { \"formatOnSave\": true }.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["gitLineBlame"],
+    section: "tools",
+    label: "Current line blame",
+    description: "Show who last changed the cursor's line, and when, at the end of the line. The full blame gutter is ⌘⇧P → Git: Toggle Blame.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["claude", "command"],
+    section: "tools",
+    label: "Claude command",
+    description: "The Claude Code CLI Loom runs (with your subscription login, never an API key).",
+    control: { kind: "text", placeholder: "claude", mono: true },
+  },
+  {
+    path: ["claude", "quickModel"],
+    section: "tools",
+    label: "Quick explain model",
+    description: "The model for Quick Explain popovers (⌥⌘E). A small model keeps them fast and light on your usage.",
+    control: {
+      kind: "select",
+      options: [
+        ["haiku", "Haiku (fastest)"],
+        ["sonnet", "Sonnet"],
+        ["opus", "Opus (most capable)"],
+      ],
+    },
+  },
+  {
+    path: ["terminal", "fontSize"],
+    section: "terminal",
+    label: "Font size",
+    description: "Terminal text size, in pixels.",
+    control: { kind: "number", min: 8, max: 40 },
+  },
+  {
+    path: ["terminal", "shell"],
+    section: "terminal",
+    label: "Shell",
+    description: "The program new terminals run. Empty means your login shell ($SHELL).",
+    control: { kind: "text", placeholder: "/bin/zsh", mono: true },
+  },
+];
+
+export function getPath(obj: unknown, path: string[]): unknown {
+  let v = obj;
+  for (const k of path) {
+    if (typeof v !== "object" || v === null) return undefined;
+    v = (v as Record<string, unknown>)[k];
+  }
+  return v;
+}
+
+export function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Whether a setting's current value differs from Loom's default. */
+export function isModified(s: Settings, path: string[]): boolean {
+  return !sameValue(getPath(s, path), getPath(DEFAULT_SETTINGS, path));
+}
+
+/**
+ * Search: every word of the query has to appear somewhere in the texts
+ * (label, description, key, section…), in any order, ignoring case.
+ */
+export function matchesQuery(query: string, ...texts: (string | undefined)[]): boolean {
+  const hay = texts.filter(Boolean).join(" ").toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => hay.includes(w));
+}
+
+export function settingMatches(def: SettingDef, query: string): boolean {
+  const section = SECTIONS.find((x) => x.id === def.section)!.title;
+  return matchesQuery(query, def.label, def.description, def.path.join("."), section);
+}
+
+/** "80, 100" → [80, 100]; null if any part isn't a whole number. */
+export function parseNumberList(text: string): number[] | null {
+  const parts = text.split(/[\s,]+/).filter(Boolean);
+  const nums = parts.map(Number);
+  return nums.every((n) => Number.isInteger(n) && n > 0) ? nums : null;
+}
+
+/** Keybinding strings, chords included ("Mod-k Mod-t"), compared loosely. */
+export function sameBinding(a: string, b: string, normalize: (k: string) => string): boolean {
+  if (!a || !b) return false;
+  try {
+    const n = (k: string) => k.trim().split(/\s+/).map(normalize).join(" ");
+    return n(a) === n(b);
+  } catch {
+    return a === b;
+  }
+}

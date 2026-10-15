@@ -253,7 +253,7 @@ pub struct Versions {
     pub note: Option<String>,
 }
 
-fn blob(top: &Path, spec: &str) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn blob(top: &Path, spec: &str) -> Result<Option<Vec<u8>>, String> {
     // A missing object (a new file has nothing in HEAD) is an empty side, not an error.
     match git(top, &["cat-file", "-e", spec], false, None) {
         Err(_) => Ok(None),
@@ -261,7 +261,7 @@ fn blob(top: &Path, spec: &str) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-fn as_text(bytes: Option<Vec<u8>>) -> Result<String, &'static str> {
+pub(crate) fn as_text(bytes: Option<Vec<u8>>) -> Result<String, &'static str> {
     let Some(b) = bytes else { return Ok(String::new()) };
     if b.len() > MAX_DIFF_BYTES {
         return Err("too big to diff");
