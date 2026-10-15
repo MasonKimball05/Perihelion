@@ -73,6 +73,12 @@ and every shortcut can be changed in Settings (⌘,).
   "Fix This Problem" and "Write Tests for This"; ⌘L adds the selection to
   the prompt; ⌥⌘E explains the selection in a popover. Uses the `claude`
   CLI and your Claude subscription (no API key)
+- **Local AI**: a chat with a model running in [Ollama](https://ollama.com)
+  (Qwen, gpt-oss, Llama…) on this computer or another one, e.g. your
+  desktop's GPU over Tailscale. It can list, read and search the open
+  folder, and edit files, showing each change as a diff for you to apply or
+  reject first. Right-click in the editor for Ask / Explain / Fix with it.
+  See [Local AI](#local-ai) below
 
 ### Git
 
@@ -405,6 +411,59 @@ Settings:
 If `claude` isn't found or isn't logged in (`claude auth status`), the view
 says so and offers to open a terminal running `claude` so you can sign in
 there. Loom never sees or stores credentials.
+
+## Local AI
+
+The Local AI view (the chip in the activity bar) chats with a model served by
+**Ollama**, so nothing leaves your machines. `src-tauri/src/ollama.rs` does
+the HTTP (the page itself may only talk to Loom, per its security policy):
+`ollama_models` lists what's pulled, and `ollama_chat` streams one
+`/api/chat` request, each line of Ollama's answer becoming an `ollama-line`
+event. Everything else is TypeScript in `src/modules/local-ai/`.
+
+**The tool loop** (`agent.ts`) is the same one Claude Code or Cline runs:
+send the conversation plus a list of tools, stream the answer, and if the
+model asked for tools, run them, send the results back and go again (at most
+30 times per message you send). The tools (`tools.ts`):
+
+| Tool | Does | Asks you first |
+|---|---|---|
+| `list_files` | files in the folder, optionally filtered (`*.py`, `src/`) | no |
+| `read_file` | a file with line numbers, or a range of lines | no |
+| `search` | text search across the folder | no |
+| `edit_file` | replace one exact, unique piece of a file | **yes**, with a diff |
+| `write_file` | create a file or replace a whole one | **yes**, with a diff |
+
+Paths are relative to the open folder; anything that would leave it
+(`..`, absolute paths, another drive) is refused before a file is touched,
+and a file with unsaved edits in the editor is never overwritten. "Apply all
+in this chat" stops asking for the rest of that conversation;
+`"autoApproveEdits": true` stops asking at all. Edits keep a file's CRLF
+line endings. There is no "run a command" tool yet: the model tells you
+what to run.
+
+A model without tool support (Ollama says "does not support tools") gets
+the same chat without file access, and the view says so. For file access use
+a model that has tools: `qwen3-coder:30b`, `gpt-oss:20b`, `qwen3`.
+
+Settings:
+
+```jsonc
+"localAi": {
+  "host": "http://localhost:11434",   // or another machine: http://desktop:11434
+  "model": "qwen3-coder:30b",          // the dropdown in the view overrides it per window
+  "contextLength": 0,                  // Ollama's num_ctx; 0 = the server's own setting
+  "autoApproveEdits": false
+}
+```
+
+**Using your desktop's GPU from a laptop.** On the machine with the GPU,
+make Ollama listen on the network (Windows: `setx OLLAMA_HOST 0.0.0.0`, then
+quit and reopen Ollama; macOS: `launchctl setenv OLLAMA_HOST 0.0.0.0`), and
+allow port 11434 through its firewall for your Tailscale network only. Then
+set `"host"` to that machine's Tailscale name or IP, e.g.
+`http://desktop:11434` or `http://100.x.y.z:11434`. Ollama has no login of
+its own, so keep it reachable only over Tailscale, never on a public network.
 
 ## Extensions
 

@@ -54,6 +54,13 @@ export interface Settings {
   terminal: { fontSize: number; shell: string };
   /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers. */
   claude: { command: string; quickModel: string };
+  /**
+   * The Local AI module: a model run by Ollama. `host` is where Ollama listens
+   * (another machine works too, e.g. over Tailscale); `contextLength` is
+   * Ollama's num_ctx (0 = the server's setting); `autoApproveEdits` writes
+   * without asking first.
+   */
+  localAi: { host: string; model: string; contextLength: number; autoApproveEdits: boolean };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
   /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
@@ -88,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   terminal: { fontSize: 13, shell: "" },
   claude: { command: "claude", quickModel: "haiku" },
+  localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits: false },
   disabledModules: [],
   gitLineBlame: false,
 };

@@ -1,0 +1,221 @@
+// The tools a local model may call, and the pure helpers behind them.
+// No DOM, no store, no Tauri: tested in local-ai.test.ts.
+//
+// The model only ever names files relative to the open folder. resolvePath()
+// turns that into a real path and refuses anything that would leave the
+// folder (absolute paths, "..", drive letters), so a confused or hostile
+// answer can't read or write outside your project.
+//
+// Reading is free; writing (write_file, edit_file) always goes through an
+// approval step in the UI first (see agent.ts).
+
+/** Ollama's tool format (the same shape OpenAI uses). */
+export interface ToolSpec {
+  type: "function";
+  function: { name: string; description: string; parameters: { type: "object"; properties: Record<string, unknown>; required: string[] } };
+}
+
+const str = (description: string) => ({ type: "string", description });
+const int = (description: string) => ({ type: "integer", description });
+
+export const TOOLS: ToolSpec[] = [
+  {
+    type: "function",
+    function: {
+      name: "list_files",
+      description: "List files in the project (paths relative to the project folder). Optionally filter by a substring or glob such as *.py.",
+      parameters: { type: "object", properties: { filter: str("Optional substring or glob, e.g. 'src/' or '*.lisp'") }, required: [] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_file",
+      description: "Read a text file from the project, with line numbers. Read a file before editing it.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: str("Path relative to the project folder"),
+          start_line: int("Optional first line to read (1-based)"),
+          end_line: int("Optional last line to read (inclusive)"),
+        },
+        required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "search",
+      description: "Search the text of every file in the project. Returns matching lines as path:line: text.",
+      parameters: {
+        type: "object",
+        properties: { query: str("Text to look for"), regex: { type: "boolean", description: "Treat query as a regular expression" } },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_file",
+      description: "Create a new file, or replace a whole file, with the given content. The user approves each write. Prefer edit_file for small changes to existing files.",
+      parameters: { type: "object", properties: { path: str("Path relative to the project folder"), content: str("The complete new file content") }, required: ["path", "content"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "edit_file",
+      description:
+        "Replace one exact piece of text in an existing file. old_text must match the file exactly (including indentation) and appear only once; include a few surrounding lines to make it unique. The user approves each edit.",
+      parameters: {
+        type: "object",
+        properties: { path: str("Path relative to the project folder"), old_text: str("Exact text to replace"), new_text: str("Text to put in its place") },
+        required: ["path", "old_text", "new_text"],
+      },
+    },
+  },
+];
+
+export const WRITE_TOOLS = new Set(["write_file", "edit_file"]);
+
+/**
+ * A model-supplied relative path → an absolute path inside `root`, or an
+ * error. Separators may be / or \ (Windows); the result uses the root's own
+ * style for the join.
+ */
+export function resolvePath(root: string, rel: unknown): { ok: true; path: string; rel: string } | { ok: false; error: string } {
+  if (typeof rel !== "string" || !rel.trim()) return { ok: false, error: "path is required" };
+  let p = rel.trim().replace(/\\/g, "/");
+  const r = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  // Accept an absolute path only when it's inside the folder (models sometimes echo the full path).
+  if (p.startsWith(r + "/")) p = p.slice(r.length + 1);
+  if (p.startsWith("/") || /^[a-zA-Z]:/.test(p) || p.startsWith("~")) return { ok: false, error: `${rel} is outside the project; use a path relative to the project folder` };
+  const parts: string[] = [];
+  for (const seg of p.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") return { ok: false, error: `${rel} goes outside the project ("..")` };
+    parts.push(seg);
+  }
+  if (!parts.length) return { ok: false, error: "path is required" };
+  const relClean = parts.join("/");
+  const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
+  const base = root.replace(/[\\/]+$/, "");
+  return { ok: true, path: base + sep + parts.join(sep), rel: relClean };
+}
+
+/** Ollama sends arguments as an object; some models send a JSON string. */
+export function parseArgs(args: unknown): Record<string, unknown> {
+  if (typeof args === "string") {
+    try {
+      const v = JSON.parse(args);
+      return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
+    }
+  }
+  return args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+}
+
+/** File text with line numbers, as read_file returns it, limited to `max` lines. */
+export function numberLines(text: string, start = 1, end?: number, max = 800): string {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const from = Math.max(1, Math.floor(start) || 1);
+  const to = Math.min(lines.length, end ? Math.floor(end) : lines.length, from + max - 1);
+  const width = String(to).length;
+  const body = lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(width)}| ${l}`);
+  let note = "";
+  // Say there's more only when we stopped early, not when the caller asked for a range.
+  const wanted = Math.min(lines.length, end ? Math.floor(end) : lines.length);
+  if (to < wanted) note = `\n… (${lines.length} lines in all; ask for start_line=${to + 1} to read more)`;
+  if (!lines.length || (lines.length === 1 && lines[0] === "")) return "(empty file)";
+  return body.join("\n") + note;
+}
+
+/** A glob like *.py or src/**\/*.ts → a test; anything else is a substring match. */
+export function fileFilter(filter: unknown): (path: string) => boolean {
+  if (typeof filter !== "string" || !filter.trim()) return () => true;
+  const f = filter.trim().replace(/\\/g, "/");
+  if (!/[*?]/.test(f)) return (p) => p.replace(/\\/g, "/").toLowerCase().includes(f.toLowerCase());
+  const re = new RegExp(
+    "^" +
+      f
+        .split(/(\*\*\/?|\*|\?)/)
+        .map((t) => (t === "**/" || t === "**" ? ".*" : t === "*" ? "[^/]*" : t === "?" ? "[^/]" : t.replace(/[.+^${}()|[\]\\]/g, "\\$&")))
+        .join("") +
+      "$",
+    "i",
+  );
+  // A bare "*.py" matches at any depth.
+  const anyDepth = !f.includes("/");
+  return (p) => {
+    const n = p.replace(/\\/g, "/");
+    return re.test(n) || (anyDepth && re.test(n.slice(n.lastIndexOf("/") + 1)));
+  };
+}
+
+/** edit_file: the new text, or why it can't be applied. */
+export function applyEdit(text: string, oldText: unknown, newText: unknown): { ok: true; text: string } | { ok: false; error: string } {
+  if (typeof oldText !== "string" || oldText === "") return { ok: false, error: "old_text is required (use write_file to create a file)" };
+  if (typeof newText !== "string") return { ok: false, error: "new_text is required" };
+  // Files on Windows may use CRLF while the model writes LF: match on LF, keep the file's style.
+  const crlf = text.includes("\r\n");
+  const doc = crlf ? text.replace(/\r\n/g, "\n") : text;
+  const find = oldText.replace(/\r\n/g, "\n");
+  const first = doc.indexOf(find);
+  if (first === -1) return { ok: false, error: "old_text was not found in the file. Read the file again and copy the text exactly, including indentation." };
+  if (doc.indexOf(find, first + 1) !== -1) return { ok: false, error: "old_text appears more than once. Include more surrounding lines so it is unique." };
+  const out = doc.slice(0, first) + newText.replace(/\r\n/g, "\n") + doc.slice(first + find.length);
+  return { ok: true, text: crlf ? out.replace(/\n/g, "\r\n") : out };
+}
+
+export type DiffLine = { kind: "same" | "add" | "del"; text: string };
+
+/**
+ * A line diff for showing a proposed change: common lines at the start and end
+ * are trimmed to `context` lines, and the middle is diffed with LCS when it's
+ * small enough (else shown as removed-then-added).
+ */
+export function lineDiff(before: string, after: string, context = 3): DiffLine[] {
+  const a = before.replace(/\r\n?/g, "\n").split("\n");
+  const b = after.replace(/\r\n?/g, "\n").split("\n");
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const am = a.slice(pre, a.length - suf);
+  const bm = b.slice(pre, b.length - suf);
+  const out: DiffLine[] = a.slice(Math.max(0, pre - context), pre).map((text) => ({ kind: "same", text }));
+  if (am.length * bm.length <= 250_000) {
+    const n = am.length;
+    const m = bm.length;
+    const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = am[i] === bm[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    let i = 0;
+    let j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && am[i] === bm[j]) {
+        out.push({ kind: "same", text: am[i] });
+        i++;
+        j++;
+      } else if (i < n && (j === m || dp[i + 1][j] >= dp[i][j + 1])) out.push({ kind: "del", text: am[i++] });
+      else out.push({ kind: "add", text: bm[j++] });
+    }
+  } else {
+    out.push(...am.map((text) => ({ kind: "del" as const, text })), ...bm.map((text) => ({ kind: "add" as const, text })));
+  }
+  out.push(...a.slice(a.length - suf, Math.min(a.length, a.length - suf + context)).map((text) => ({ kind: "same" as const, text })));
+  return out;
+}
+
+/** "+3 −1" for a change summary. */
+export function diffStat(diff: DiffLine[]): { added: number; removed: number } {
+  return { added: diff.filter((d) => d.kind === "add").length, removed: diff.filter((d) => d.kind === "del").length };
+}
+
+/** Caps a tool result so one huge file or search can't fill the model's context. */
+export function clip(text: string, max = 24_000): string {
+  return text.length <= max ? text : text.slice(0, max) + `\n… (cut off: ${text.length - max} more characters)`;
+}

@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+import { Conversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
+import { applyEdit, fileFilter, lineDiff, numberLines, parseArgs, resolvePath } from "./tools";
+import { localPrompt } from "./prompts";
+
+describe("resolvePath", () => {
+  it("keeps paths inside the folder", () => {
+    expect(resolvePath("/Users/m/proj", "src/a.py")).toEqual({ ok: true, path: "/Users/m/proj/src/a.py", rel: "src/a.py" });
+    expect(resolvePath("/Users/m/proj/", "./src//a.py")).toMatchObject({ ok: true, path: "/Users/m/proj/src/a.py" });
+    expect(resolvePath("/Users/m/proj", "/Users/m/proj/x.lisp")).toMatchObject({ ok: true, rel: "x.lisp" });
+  });
+  it("refuses to leave it", () => {
+    for (const p of ["../secret", "src/../../x", "/etc/passwd", "~/x", "C:\\Windows\\x", "", "  ", 3, null]) {
+      expect(resolvePath("/Users/m/proj", p).ok, String(p)).toBe(false);
+    }
+  });
+  it("works with Windows folders", () => {
+    expect(resolvePath("C:\\Users\\Admin\\Lisp-Project", "src\\main.lisp")).toEqual({
+      ok: true,
+      path: "C:\\Users\\Admin\\Lisp-Project\\src\\main.lisp",
+      rel: "src/main.lisp",
+    });
+    expect(resolvePath("C:\\Users\\Admin\\Lisp-Project", "C:\\Users\\Admin\\Lisp-Project\\a.lisp")).toMatchObject({ ok: true, rel: "a.lisp" });
+    expect(resolvePath("C:\\Users\\Admin\\Lisp-Project", "D:\\x").ok).toBe(false);
+  });
+});
+
+describe("tools helpers", () => {
+  it("parses arguments given as an object or a JSON string", () => {
+    expect(parseArgs({ path: "a" })).toEqual({ path: "a" });
+    expect(parseArgs('{"path":"a"}')).toEqual({ path: "a" });
+    expect(parseArgs("nope")).toEqual({});
+    expect(parseArgs(["x"])).toEqual({});
+  });
+
+  it("numbers lines and says when there's more", () => {
+    expect(numberLines("a\nb\n")).toBe("1| a\n2| b");
+    expect(numberLines("a\nb\nc", 2, 2)).toBe("2| b");
+    expect(numberLines("1\n2\n3\n4", 1, undefined, 2)).toContain("start_line=3");
+    expect(numberLines("")).toBe("(empty file)");
+  });
+
+  it("filters files by substring or glob", () => {
+    const files = ["src/a.py", "src/b.ts", "tests/test_a.py", "README.md"];
+    expect(files.filter(fileFilter("*.py"))).toEqual(["src/a.py", "tests/test_a.py"]);
+    expect(files.filter(fileFilter("src/"))).toEqual(["src/a.py", "src/b.ts"]);
+    expect(files.filter(fileFilter("src/**/*.ts"))).toEqual(["src/b.ts"]);
+    expect(files.filter(fileFilter(undefined))).toHaveLength(4);
+  });
+
+  it("applies an edit only when the text is found once", () => {
+    expect(applyEdit("a\nb\nc\n", "b", "B")).toEqual({ ok: true, text: "a\nB\nc\n" });
+    expect(applyEdit("x x", "x", "y")).toMatchObject({ ok: false, error: expect.stringContaining("more than once") });
+    expect(applyEdit("abc", "zzz", "y")).toMatchObject({ ok: false, error: expect.stringContaining("not found") });
+    expect(applyEdit("abc", "", "y").ok).toBe(false);
+  });
+
+  it("keeps a file's CRLF line endings", () => {
+    expect(applyEdit("(defun f ()\r\n  1)\r\n", "  1)\n", "  2)\n")).toEqual({ ok: true, text: "(defun f ()\r\n  2)\r\n" });
+  });
+
+  it("diffs lines with context", () => {
+    const d = lineDiff("1\n2\n3\n4\n5\n6\n7\n8", "1\n2\n3\n4\nFIVE\n6\n7\n8", 1);
+    expect(d).toEqual([
+      { kind: "same", text: "4" },
+      { kind: "del", text: "5" },
+      { kind: "add", text: "FIVE" },
+      { kind: "same", text: "6" },
+    ]);
+    expect(lineDiff("", "new").filter((x) => x.kind === "add")).toEqual([{ kind: "add", text: "new" }]);
+  });
+});
+
+describe("prompts", () => {
+  const ctx = { root: "/p", path: "/p/src/main.lisp", fromLine: 3, toLine: 4, text: "(defun f ()\n  1)", language: "commonlisp" };
+  it("puts the code inline for a local model", () => {
+    const p = localPrompt("explain", ctx);
+    expect(p).toContain("src/main.lisp (lines 3-4)");
+    expect(p).toContain("```commonlisp\n(defun f ()\n  1)\n```");
+  });
+  it("lists problems for fix", () => {
+    const p = localPrompt("fix", { ...ctx, diagnostics: [{ line: 3, col: 1, severity: "error", message: "unbalanced parens" }] });
+    expect(p).toContain("Fix this problem");
+    expect(p).toContain("error at line 3:1: unbalanced parens");
+  });
+  it("leaves ask open for a question", () => {
+    expect(localPrompt("ask", ctx).endsWith("\n\n")).toBe(true);
+  });
+});
+
+// ---------------- the conversation loop, with a fake Ollama ----------------
+
+/** A fake ChatFn: each call answers with the next scripted reply. */
+function script(...replies: (ChatChunk[] | Error)[]) {
+  const requests: ChatRequest[] = [];
+  const chat: ChatFn = (req, onChunk) => {
+    requests.push(JSON.parse(JSON.stringify(req)));
+    const reply = replies.shift();
+    return {
+      done: (async () => {
+        if (!reply) throw new Error("no more scripted replies");
+        if (reply instanceof Error) throw reply;
+        for (const c of reply) onChunk(c);
+      })(),
+      cancel: () => {},
+    };
+  };
+  return { chat, requests };
+}
+
+const say = (text: string): ChatChunk[] => [{ message: { content: text } }, { done: true, eval_count: 10, eval_duration: 1e9 }];
+const call = (name: string, args: Record<string, unknown>): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name, arguments: args } }] } }, { done: true }];
+
+function fakeHost(files: Record<string, string>, opts: { dirty?: string[] } = {}) {
+  const written: string[] = [];
+  const host: ToolHost = {
+    root: "/proj",
+    listFiles: async () => Object.keys(files).map((p) => p.slice("/proj/".length)),
+    readText: async (p) => files[p] ?? null,
+    search: async (q) =>
+      Object.entries(files).flatMap(([p, t]) =>
+        t.split("\n").flatMap((line, i) => (line.includes(q) ? [{ path: p.slice(6), line: i + 1, text: line }] : [])),
+      ),
+    writeText: async (p, t) => {
+      files[p] = t;
+      written.push(p);
+    },
+    hasUnsavedEdits: (p) => !!opts.dirty?.includes(p),
+    afterWrite: () => {},
+  };
+  return { host, files, written };
+}
+
+const settings = (autoApproveEdits = false) => () => ({ model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits });
+const kinds = (items: Item[]) => items.map((i) => (i.kind === "tool" ? `tool:${i.name}:${i.status}` : i.kind));
+
+describe("Conversation", () => {
+  it("streams a plain answer", async () => {
+    const { chat, requests } = script(say("Hello!"));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    await c.send("hi");
+    expect(kinds(c.items)).toEqual(["user", "assistant"]);
+    const a = c.items[1] as Extract<Item, { kind: "assistant" }>;
+    expect(a.text).toBe("Hello!");
+    expect(a.stats).toBe("10 tokens · 10.0 tok/s");
+    expect(requests[0].tools?.length).toBe(5);
+    expect(requests[0].messages[0].role).toBe("system");
+    expect(c.busy).toBe(false);
+  });
+
+  it("reads, then edits after approval, then answers", async () => {
+    const { host, files } = fakeHost({ "/proj/main.lisp": "(print \"hi\")\n" });
+    const { chat, requests } = script(
+      call("read_file", { path: "main.lisp" }),
+      call("edit_file", { path: "main.lisp", old_text: '"hi"', new_text: '"Hello, World!"' }),
+      say("Done: it now prints Hello, World!"),
+    );
+    const c = new Conversation(chat, () => host, settings());
+    const sent = c.send("make it print hello world");
+    // Wait for the edit to ask for approval.
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    const waiting = c.items.find((i) => i.kind === "tool" && i.status === "waiting")!;
+    expect(files["/proj/main.lisp"]).toBe('(print "hi")\n'); // nothing written yet
+    c.answer(waiting.id, true);
+    await sent;
+    expect(files["/proj/main.lisp"]).toBe('(print "Hello, World!")\n');
+    expect(kinds(c.items)).toEqual(["user", "tool:read_file:done", "tool:edit_file:done", "assistant"]);
+    // The read result went back to the model with line numbers.
+    expect(last(requests[1].messages)).toMatchObject({ role: "tool", tool_name: "read_file", content: '1| (print "hi")' });
+    expect(last(requests[2].messages)).toMatchObject({ role: "tool", content: "Edited main.lisp." });
+  });
+
+  it("writes nothing when an edit is rejected", async () => {
+    const { host, written } = fakeHost({ "/proj/a.txt": "one" });
+    const { chat, requests } = script(call("write_file", { path: "a.txt", content: "two" }), say("OK, left it alone."));
+    const c = new Conversation(chat, () => host, settings());
+    const sent = c.send("change it");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    c.answer(c.items.find((i) => i.kind === "tool")!.id, false);
+    await sent;
+    expect(written).toEqual([]);
+    expect(last(requests[1].messages)?.content).toContain("rejected");
+  });
+
+  it("applies without asking when auto-approve is on", async () => {
+    const { host, files } = fakeHost({});
+    const { chat } = script(call("write_file", { path: "src/new.py", content: "print(1)\n" }), say("Created."));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("make a file");
+    expect(files["/proj/src/new.py"]).toBe("print(1)\n");
+  });
+
+  it("refuses paths outside the folder and files with unsaved edits", async () => {
+    const { host, written } = fakeHost({ "/proj/open.py": "x" }, { dirty: ["/proj/open.py"] });
+    const { chat, requests } = script(
+      call("read_file", { path: "../../etc/passwd" }),
+      call("write_file", { path: "open.py", content: "y" }),
+      say("Sorry."),
+    );
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("go");
+    expect(written).toEqual([]);
+    expect(last(requests[1].messages)?.content).toMatch(/^Error: .*outside the project/);
+    expect(last(requests[2].messages)?.content).toMatch(/unsaved changes/);
+  });
+
+  it("falls back to plain chat when the model has no tools", async () => {
+    const { chat, requests } = script(new Error('registry.ollama.ai/library/gemma:2b does not support tools'), say("Plain answer"));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    await c.send("hi");
+    expect(c.toolsOff).toBe(true);
+    expect(requests[1].tools).toBeUndefined();
+    expect(kinds(c.items)).toEqual(["user", "note", "assistant"]);
+  });
+
+  it("shows Ollama's errors", async () => {
+    const { chat } = script(new Error('model "nope" not found, try pulling it first'));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    await c.send("hi");
+    expect(last(c.items)).toMatchObject({ kind: "error", text: expect.stringContaining("try pulling it") });
+    expect(c.busy).toBe(false);
+  });
+
+  it("stop rejects a waiting edit", async () => {
+    const { host, written } = fakeHost({});
+    const { chat } = script(call("write_file", { path: "a.txt", content: "x" }));
+    const c = new Conversation(chat, () => host, settings());
+    const sent = c.send("go");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    c.stop();
+    await sent;
+    expect(written).toEqual([]);
+    expect(c.busy).toBe(false);
+  });
+
+  it("works as a plain chat with no folder open", async () => {
+    const { chat, requests } = script(say("No files here."));
+    const c = new Conversation(chat, () => null, settings());
+    await c.send("hi");
+    expect(requests[0].tools).toBeUndefined();
+    expect(requests[0].messages[0].content).toContain("can't open files");
+  });
+
+  it("sends num_ctx when a context length is set", async () => {
+    const { chat, requests } = script(say("ok"));
+    const c = new Conversation(chat, () => null, () => ({ model: "m", contextLength: 32768, autoApproveEdits: false }));
+    await c.send("hi");
+    expect(requests[0].options).toEqual({ num_ctx: 32768 });
+  });
+});
+
+async function until(cond: () => boolean, ms = 1000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+function last<T>(a: T[]): T | undefined {
+  return a[a.length - 1];
+}

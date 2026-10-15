@@ -1,0 +1,93 @@
+// Ollama as seen from TypeScript. The HTTP happens in Rust
+// (src-tauri/src/ollama.rs) because the page may only talk to Loom itself;
+// these wrap those commands and turn the streamed lines back into objects.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getState } from "../../store";
+import type { ChatChunk, ChatFn, ChatRequest, ChatRun, Settings } from "./agent";
+
+export interface LocalAiSettings extends Settings {
+  /** Where Ollama listens: this machine, or another one (http://desktop:11434 over Tailscale). */
+  host: string;
+}
+
+export const DEFAULTS: LocalAiSettings = { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits: false };
+
+export function localAiSettings(): LocalAiSettings {
+  return { ...DEFAULTS, ...(getState().settings.localAi ?? {}) };
+}
+
+export interface OllamaModel {
+  name: string;
+  size: number;
+  parameterSize: string | null;
+  quantization: string | null;
+  family: string | null;
+}
+
+export const ollamaVersion = (host = localAiSettings().host) => invoke<string>("ollama_version", { host });
+export const ollamaModels = (host = localAiSettings().host) => invoke<OllamaModel[]>("ollama_models", { host });
+
+/** Streams one /api/chat request. */
+export const ollamaChat: ChatFn = (req: ChatRequest, onChunk: (c: ChatChunk) => void): ChatRun => {
+  let id: number | null = null;
+  let cancelled = false;
+  const unlisten: UnlistenFn[] = [];
+  const cleanup = () => unlisten.splice(0).forEach((u) => u());
+  // Events can arrive before ollama_chat returns the id: hold them until then.
+  type Ev = { id: number; line?: string; done?: { error: string | null; cancelled: boolean } };
+  const held: Ev[] = [];
+  let finish!: (err: string | null) => void;
+  const done = new Promise<void>((resolve, reject) => {
+    finish = (err) => {
+      cleanup();
+      if (err) reject(new Error(err));
+      else resolve();
+    };
+  });
+  const deliver = (e: Ev) => {
+    if (e.line !== undefined && !cancelled) {
+      try {
+        onChunk(JSON.parse(e.line) as ChatChunk);
+      } catch {
+        // Not JSON: ignore the line.
+      }
+    }
+    if (e.done) finish(e.done.error);
+  };
+
+  (async () => {
+    unlisten.push(
+      await listen<{ id: number; line: string }>("ollama-line", (e) => {
+        if (id === null) held.push({ id: e.payload.id, line: e.payload.line });
+        else if (e.payload.id === id) deliver({ id, line: e.payload.line });
+      }),
+      await listen<{ id: number; error: string | null; cancelled: boolean }>("ollama-done", (e) => {
+        const d = { error: e.payload.error, cancelled: e.payload.cancelled };
+        if (id === null) held.push({ id: e.payload.id, done: d });
+        else if (e.payload.id === id) deliver({ id, done: d });
+      }),
+    );
+    id = await invoke<number>("ollama_chat", { host: localAiSettings().host, request: req });
+    if (cancelled) invoke("ollama_cancel", { id }).catch(() => {});
+    held.splice(0).filter((e) => e.id === id).forEach(deliver);
+  })().catch((e) => finish(e instanceof Error ? e.message : String(e)));
+
+  return {
+    done,
+    cancel: () => {
+      cancelled = true;
+      if (id !== null) invoke("ollama_cancel", { id }).catch(() => {});
+      // Don't wait for Rust to notice: the conversation can move on now.
+      finish(null);
+    },
+  };
+};
+
+/** "18.6 GB" */
+export function formatSize(bytes: number): string {
+  if (!bytes) return "";
+  const gb = bytes / 1e9;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+}

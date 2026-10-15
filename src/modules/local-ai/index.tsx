@@ -1,0 +1,98 @@
+// The Local AI module: chat with a model running in Ollama (Qwen, gpt-oss,
+// Llama…) on this computer or another one, without the cloud. It can read and
+// search the open folder, and edit files after you approve each change.
+//
+//   panel.tsx    the sidebar view: model picker, transcript, approvals, input
+//   agent.ts     the conversation and its tool loop (pure, tested)
+//   tools.ts     the tools, path checks, edits and diffs (pure, tested)
+//   prompts.ts   what the editor actions ask (pure, tested)
+//   state.ts     the window's conversation, wired to real files and Ollama
+//   client.ts    the Rust calls (src-tauri/src/ollama.rs) and streaming
+//
+// Settings: "localAi": { "host", "model", "contextLength", "autoApproveEdits" }.
+
+import { registerCommand } from "../../commands";
+import { registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerEditorMenuItems } from "../../editor/contextMenu";
+import { activeEditorReady } from "../../editor/registry";
+import { pick } from "../../ui/Palette";
+import { getState, subscribe, toast } from "../../store";
+import { codeContext } from "../claude/context";
+import { formatSize } from "./client";
+import { LocalAiView, LOCAL_AI_ICON, showLocalAi } from "./panel";
+import { localPrompt, type LocalPromptKind } from "./prompts";
+import { checkServer, conversation, currentModel, setDraft, setModel } from "./state";
+import "./local-ai.css";
+
+async function fromEditor(kind: LocalPromptKind) {
+  const ctx = codeContext(await activeEditorReady());
+  if (!ctx) return toast("Open a file and select some code first.");
+  showLocalAi();
+  const text = localPrompt(kind, ctx);
+  if (kind === "ask") return setDraft(text);
+  if (conversation.busy) return toast("The local model is still answering. Stop it first, or wait.");
+  const server = await checkServer();
+  if (server.phase !== "ok") return; // the panel explains what's wrong
+  void conversation.send(text);
+}
+
+async function pickModel() {
+  const server = await checkServer();
+  if (server.phase !== "ok") return showLocalAi();
+  if (!server.models.length) return toast("Ollama has no models yet. Pull one first, e.g. ollama pull qwen3-coder:30b");
+  const current = currentModel();
+  pick(
+    "Model for the local AI",
+    server.models.map((m) => ({
+      label: m.name,
+      detail: [m.parameterSize, m.quantization, formatSize(m.size), m.name === current ? "current" : ""].filter(Boolean).join(" · "),
+      run: () => setModel(m.name),
+    })),
+    { selected: Math.max(0, server.models.findIndex((m) => m.name === current)) },
+  );
+}
+
+export const localAiModule: LoomModule = {
+  id: "local-ai",
+  name: "Local AI",
+  description: "Chat with a model running in Ollama (e.g. Qwen) on this computer or another one. It can read the open folder and, with your approval, edit files.",
+  activate() {
+    registerSidebarView({ id: "local-ai", title: "Local AI", icon: LOCAL_AI_ICON, order: 26, component: LocalAiView });
+
+    const cmds: Parameters<typeof registerCommand>[0][] = [
+      { id: "localAi.focus", title: "Show Local AI", run: showLocalAi },
+      { id: "localAi.new", title: "New Conversation", run: () => (conversation.reset(), showLocalAi()) },
+      { id: "localAi.stop", title: "Stop", run: () => conversation.stop() },
+      { id: "localAi.pickModel", title: "Choose Model…", run: () => void pickModel() },
+      { id: "localAi.check", title: "Check Ollama Connection", run: async () => {
+        const s = await checkServer();
+        if (s.phase === "ok") toast(`Ollama ${s.version} is answering, with ${s.models.length} model${s.models.length === 1 ? "" : "s"}.`);
+        else showLocalAi();
+      } },
+      { id: "localAi.ask", title: "Ask Local AI About This", run: () => void fromEditor("ask") },
+      { id: "localAi.explain", title: "Explain This (Local AI)", run: () => void fromEditor("explain") },
+      { id: "localAi.fix", title: "Fix This Problem (Local AI)", run: () => void fromEditor("fix") },
+      { id: "localAi.tests", title: "Write Tests for This (Local AI)", run: () => void fromEditor("tests") },
+    ];
+    for (const c of cmds) registerCommand({ category: "Local AI", ...c });
+
+    registerEditorMenuItems("local-ai", 11, () => {
+      const hasProblem = (codeContext()?.diagnostics?.length ?? 0) > 0;
+      return [
+        { label: "Ask Local AI About This", command: "localAi.ask" },
+        { label: "Explain with Local AI", command: "localAi.explain" },
+        ...(hasProblem ? [{ label: "Fix with Local AI", command: "localAi.fix" }] : []),
+      ];
+    });
+
+    // A new host in settings: look again.
+    let host = getState().settings.localAi?.host;
+    subscribe(() => {
+      const next = getState().settings.localAi?.host;
+      if (next !== host) {
+        host = next;
+        checkServer();
+      }
+    });
+  },
+};

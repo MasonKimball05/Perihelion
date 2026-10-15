@@ -7,6 +7,7 @@
 //! things (terminal output, language-server messages) come back as events.
 
 mod claude;
+mod ollama;
 pub mod dap;
 pub mod user_modules;
 pub mod extensions;
@@ -232,12 +233,14 @@ fn session_reset(
     servers: State<lsp::Servers>,
     watchers: State<watcher::Watchers>,
     runs: State<claude::Runs>,
+    chats: State<ollama::Chats>,
     adapters: State<dap::Adapters>,
 ) {
     terms.close_owned_by(window.label());
     servers.stop_owned_by(window.label());
     watchers.stop(window.label());
     runs.cancel_owned_by(window.label());
+    chats.cancel_owned_by(window.label());
     adapters.stop_owned_by(window.label());
 }
 
@@ -343,6 +346,7 @@ pub fn run() {
         .manage(lsp::Servers::default())
         .manage(watcher::Watchers::default())
         .manage(claude::Runs::default())
+        .manage(ollama::Chats::default())
         .manage(dap::Adapters::default())
         .invoke_handler(tauri::generate_handler![
             list_dir,
@@ -441,6 +445,10 @@ pub fn run() {
             claude::claude_status,
             claude::claude_ask,
             claude::claude_cancel,
+            ollama::ollama_version,
+            ollama::ollama_models,
+            ollama::ollama_chat,
+            ollama::ollama_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Loom")
@@ -451,6 +459,7 @@ pub fn run() {
                 app.state::<lsp::Servers>().stop_owned_by(&label);
                 app.state::<watcher::Watchers>().stop(&label);
                 app.state::<claude::Runs>().cancel_owned_by(&label);
+                app.state::<ollama::Chats>().cancel_owned_by(&label);
                 app.state::<dap::Adapters>().stop_owned_by(&label);
             }
             // Don't leave orphaned shells and language servers behind on quit.
@@ -458,6 +467,7 @@ pub fn run() {
                 app.state::<pty::Terminals>().close_all();
                 app.state::<lsp::Servers>().stop_all();
                 app.state::<claude::Runs>().cancel_all();
+                app.state::<ollama::Chats>().cancel_all();
                 app.state::<dap::Adapters>().stop_all();
             }
             _ => {}
