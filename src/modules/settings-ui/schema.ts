@@ -202,7 +202,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["localAi", "host"],
     section: "tools",
     label: "Local model server",
-    description: "Where Ollama listens. Another computer works too, e.g. your desktop over Tailscale: http://desktop:11434 (start Ollama there with OLLAMA_HOST=0.0.0.0).",
+    description: "Where Ollama listens. Another computer works too, over Tailscale: through homebase (http://my-pc:8090/ollama) or straight to Ollama (http://my-pc:11434, with OLLAMA_HOST=0.0.0.0 set there).",
     control: { kind: "text", placeholder: "http://localhost:11434", mono: true },
   },
   {

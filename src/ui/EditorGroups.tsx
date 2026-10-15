@@ -15,6 +15,10 @@ import { closeTab } from "../workspace";
 import { Icon } from "./Icon";
 import { FileIcon } from "./FileIcon";
 import "./editorGroups.css";
+import { keyFor } from "../commands";
+import { displayBinding } from "../keys";
+
+const key = (id: string) => displayBinding(keyFor(id));
 
 export function EditorGroups() {
   const groups = useStore((s) => s.groups);
@@ -202,10 +206,11 @@ export function EmptyEditor() {
   return (
     <div className="empty-editor">
       <div className="hints">
-        <div><kbd>⌘P</kbd> Go to file</div>
-        <div><kbd>⌘⇧P</kbd> All commands</div>
-        <div><kbd>⌘⇧F</kbd> Search in files</div>
-        <div><kbd>⌃`</kbd> Terminal</div>
+        {/* The real bindings (yours if you changed them), in this OS's notation: ⌘P on a Mac, Ctrl+P on Windows. */}
+        <div><kbd>{key("palette.files")}</kbd> Go to file</div>
+        <div><kbd>{key("palette.commands")}</kbd> All commands</div>
+        <div><kbd>{key("view.search")}</kbd> Search in files</div>
+        <div><kbd>{key("terminal.toggle")}</kbd> Terminal</div>
       </div>
     </div>
   );

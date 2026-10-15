@@ -16,8 +16,11 @@
 //! what to run, asking you first before anything is written.
 //!
 //! The host can be another machine (your desktop over Tailscale, say), so it
-//! is checked: http or https, a host and optional port, nothing else. The
-//! endpoint paths are always ours.
+//! is checked: http or https, a host and optional port, and optionally a path
+//! prefix for a proxy in front of Ollama, such as homebase's
+//! `http://desktop:8090/ollama`. The endpoint paths after it are always ours.
+//! Requests carry `X-Homebase: 1`, which homebase asks for before passing a
+//! chat on (its CSRF check); Ollama itself ignores it.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -29,7 +32,7 @@ use tauri::{AppHandle, Emitter};
 
 pub const DEFAULT_HOST: &str = "http://localhost:11434";
 
-/// `http(s)://host[:port]`, trailing slash dropped. Empty means the default.
+/// `http(s)://host[:port][/prefix]`, trailing slash dropped. Empty means the default.
 pub fn check_host(host: &str) -> Result<String, String> {
     let h = host.trim().trim_end_matches('/');
     if h.is_empty() {
@@ -39,9 +42,13 @@ pub fn check_host(host: &str) -> Result<String, String> {
         .strip_prefix("http://")
         .or_else(|| h.strip_prefix("https://"))
         .ok_or_else(|| format!("the Ollama host must start with http:// or https://, not `{h}`"))?;
-    let ok = !rest.is_empty()
-        && !rest.starts_with(':')
-        && rest.chars().all(|c| c.is_ascii_alphanumeric() || "-.:[]_".contains(c));
+    let (authority, prefix) = match rest.split_once('/') {
+        Some((a, p)) => (a, Some(p)),
+        None => (rest, None),
+    };
+    let authority_ok = !authority.is_empty() && !authority.starts_with(':') && authority.chars().all(|c| c.is_ascii_alphanumeric() || "-.:[]_".contains(c));
+    let segment_ok = |seg: &str| !seg.is_empty() && seg != "." && seg != ".." && seg.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c));
+    let ok = authority_ok && prefix.is_none_or(|p| p.split('/').all(segment_ok));
     if ok {
         Ok(h.to_string())
     } else {
@@ -83,7 +90,7 @@ fn connect_error(host: &str, e: impl std::fmt::Display) -> String {
 }
 
 fn get_json(host: &str, path: &str) -> Result<serde_json::Value, String> {
-    let mut resp = agent(4).get(&format!("{host}{path}")).call().map_err(|e| connect_error(host, e))?;
+    let mut resp = agent(4).get(&format!("{host}{path}")).header("X-Homebase", "1").call().map_err(|e| connect_error(host, e))?;
     let status = resp.status().as_u16();
     let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
     if status != 200 {
@@ -227,6 +234,7 @@ fn stream(host: &str, request: &serde_json::Value, cancelled: &AtomicBool, mut o
     let mut resp = agent(5)
         .post(&format!("{host}/api/chat"))
         .header("content-type", "application/json")
+        .header("X-Homebase", "1")
         .send(&body[..])
         .map_err(|e| connect_error(host, e))?;
     let status = resp.status().as_u16();
@@ -294,7 +302,11 @@ mod tests {
         assert_eq!(check_host("http://[::1]:11434").unwrap(), "http://[::1]:11434");
         assert!(check_host("localhost:11434").is_err());
         assert!(check_host("file:///etc/passwd").is_err());
+        assert_eq!(check_host("http://my-pc:8090/ollama/").unwrap(), "http://my-pc:8090/ollama");
         assert!(check_host("http://evil.com/api/chat?x=").is_err());
+        assert!(check_host("http://host/../x").is_err());
+        assert!(check_host("http://host//x").is_err());
+        assert!(check_host("http://host/a b").is_err());
         assert!(check_host("http://user:pw@host").is_err());
         assert!(check_host("http://").is_err());
     }
@@ -372,6 +384,7 @@ mod tests {
         let sent = server.join().unwrap();
         assert!(sent.starts_with("POST /api/chat "));
         assert!(sent.contains("\"stream\":true"));
+        assert!(sent.to_ascii_lowercase().contains("x-homebase: 1"));
     }
 
     #[test]

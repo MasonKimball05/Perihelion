@@ -158,6 +158,9 @@ and every shortcut can be changed in Settings (⌘,).
 
 ## Run it
 
+On Windows, see [docs/WINDOWS.md](docs/WINDOWS.md) first (Rust, and where
+build output goes).
+
 ```bash
 npm install
 ```
@@ -457,13 +460,22 @@ Settings:
 }
 ```
 
-**Using your desktop's GPU from a laptop.** On the machine with the GPU,
-make Ollama listen on the network (Windows: `setx OLLAMA_HOST 0.0.0.0`, then
-quit and reopen Ollama; macOS: `launchctl setenv OLLAMA_HOST 0.0.0.0`), and
-allow port 11434 through its firewall for your Tailscale network only. Then
-set `"host"` to that machine's Tailscale name or IP, e.g.
-`http://desktop:11434` or `http://100.x.y.z:11434`. Ollama has no login of
-its own, so keep it reachable only over Tailscale, never on a public network.
+**Using your desktop's GPU from a laptop.** Two ways:
+
+- **Through homebase** (simplest if the desktop runs it): homebase passes
+  Ollama's chat and model-list endpoints on under `/ollama/`, behind its
+  Tailscale-only firewall rule, while Ollama itself stays on 127.0.0.1. Set
+  `"host": "http://my-pc:8090/ollama"`. Loom sends the `X-Homebase`
+  header homebase asks for. homebase also has its own chat page for the
+  browser or phone (`/chat.html`).
+- **Straight to Ollama**: on the desktop, make Ollama listen on the network
+  (Windows: `setx OLLAMA_HOST 0.0.0.0`, then quit and reopen Ollama), allow
+  port 11434 through its firewall for Tailscale addresses (`100.64.0.0/10`)
+  only, and set `"host": "http://my-pc:11434"`. Ollama has no login of
+  its own, so never leave it reachable on a public network.
+
+Either way the model runs on the desktop's GPU; reading and editing files
+happens on the machine Loom runs on.
 
 ## Extensions
 
