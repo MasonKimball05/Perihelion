@@ -5,6 +5,7 @@ import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { emit } from "@tauri-apps/api/event";
 import * as api from "./api";
 import { basename } from "./api";
+import { toWebPath } from "./platform";
 import { activeTab, getState, toast, update, type Tab } from "./store";
 import type { EditorView } from "@codemirror/view";
 import { editors, revealPosition } from "./editor/registry";
@@ -81,7 +82,7 @@ async function loadUserCss() {
 
 async function pickFolder(): Promise<string | null> {
   const picked = await openDialog({ directory: true, multiple: false, title: "Open Folder" });
-  return typeof picked === "string" ? picked : null;
+  return typeof picked === "string" ? toWebPath(picked) : null;
 }
 
 /** Opens a folder in a new window (asking which one if none is given). */

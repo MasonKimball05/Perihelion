@@ -8,6 +8,7 @@
 
 mod claude;
 mod ollama;
+mod platform;
 pub mod dap;
 pub mod user_modules;
 pub mod extensions;
@@ -154,7 +155,7 @@ fn paths() -> Paths {
         .cloned()
         .or_else(|| initial_file.as_ref().and_then(|f| f.parent().map(PathBuf::from)));
     let commands = std::env::args().filter_map(|a| a.strip_prefix("--command=").map(String::from)).collect();
-    let s = |p: PathBuf| p.to_string_lossy().into_owned();
+    let s = |p: PathBuf| platform::web_path(p);
     Paths {
         config_dir: s(home.join(".loom")),
         repos_root: s(home.join("Documents/GitHub")),

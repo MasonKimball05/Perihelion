@@ -25,11 +25,18 @@ export function fromLsp(doc: Text, p: LspPosition): number {
 }
 
 export function pathToUri(path: string): string {
+  // Windows: C:/Users/me/a.py → file:///c%3A/Users/me/a.py (the drive letter
+  // lower-cased and its colon encoded, as VS Code sends it).
+  const drive = /^([a-zA-Z]):\//.exec(path);
+  if (drive) return "file:///" + drive[1].toLowerCase() + "%3A/" + path.slice(3).split("/").map(encodeURIComponent).join("/");
   return "file://" + path.split("/").map(encodeURIComponent).join("/");
 }
 
 export function uriToPath(uri: string): string {
-  return decodeURIComponent(uri.replace(/^file:\/\//, ""));
+  const p = decodeURIComponent(uri.replace(/^file:\/\//, ""));
+  // file:///c:/Users/me → C:/Users/me (we use upper-case drive letters, like the folder picker).
+  const drive = /^\/([a-zA-Z]):\//.exec(p);
+  return drive ? drive[1].toUpperCase() + p.slice(2) : p;
 }
 
 /** LSP snippets say ${1:name} and $0; CodeMirror's say ${name} and ${}. */

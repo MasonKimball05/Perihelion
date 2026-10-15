@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { WorkspaceGit } from "./store";
+import { isWindows } from "./platform";
 
 export interface Entry {
   name: string;
@@ -79,8 +80,12 @@ export const on = {
   lspExit: (f: (id: number) => void): Promise<UnlistenFn> => listen("lsp-exit", (e) => f(e.payload as number)),
 };
 
-// Path helpers (macOS paths only use "/").
-export const basename = (p: string) => p.slice(p.replace(/\/+$/, "").lastIndexOf("/") + 1);
+// Path helpers. Paths in the UI always use "/", Windows ones too
+// (src-tauri/src/platform.rs converts them); on Windows basename also accepts "\\".
+export const basename = (p: string) => {
+  const t = p.replace(isWindows ? /[\\/]+$/ : /\/+$/, "");
+  return t.slice(Math.max(t.lastIndexOf("/"), isWindows ? t.lastIndexOf("\\") : -1) + 1);
+};
 export const dirname = (p: string) => p.slice(0, p.replace(/\/+$/, "").lastIndexOf("/")) || "/";
 export const joinPath = (a: string, b: string) => (a.endsWith("/") ? a + b : `${a}/${b}`);
 export function relativePath(root: string | null, p: string) {

@@ -174,7 +174,7 @@ pub fn status(folder: &Path) -> Result<Option<Status>, String> {
     let Some(top) = toplevel(folder) else { return Ok(None) };
     let raw = read(&top, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"])?;
     let mut st = parse_status(&raw);
-    st.top = top.to_string_lossy().into_owned();
+    st.top = crate::platform::web_path(&top);
     st.operation = crate::git_ops::operation(&top);
     Ok(Some(st))
 }

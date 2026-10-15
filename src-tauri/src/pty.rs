@@ -77,9 +77,10 @@ impl Terminals {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        // macOS: a login shell, so your ~/.zprofile and PATH apply. Windows: PowerShell.
+        let (shell, args) = crate::platform::default_shell();
         let mut cmd = CommandBuilder::new(&shell);
-        cmd.arg("-l"); // a login shell, so your ~/.zprofile and PATH apply
+        cmd.args(&args);
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");

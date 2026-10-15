@@ -16,6 +16,7 @@ import { resolveTheme } from "../../settings";
 import { attachPty, listenOnce } from "../terminal/TerminalPanel";
 import { claudeCommand } from "./cli";
 import { bracketedPaste, launchCommand } from "./prompts";
+import { isWindows } from "../../platform";
 import { refreshAfterClaude } from "./refresh";
 
 export type Phase = "idle" | "starting" | "running" | "exited";
@@ -131,7 +132,7 @@ export async function start(resume: boolean) {
     detach = attachPty(id, onOutput, onExit);
     // A login shell first (so PATH and your shell setup apply), which then
     // becomes Claude Code: `exec` means quitting Claude ends this terminal.
-    await api.pty.write(id, launchCommand(claudeCommand(), resume) + "\r");
+    await api.pty.write(id, launchCommand(claudeCommand(), resume, isWindows) + "\r");
     set({ phase: "running" });
   } catch (e) {
     t.write(`\r\nCouldn't start a terminal: ${e}\r\n`);

@@ -110,7 +110,7 @@ impl Watchers {
                 let paths: Vec<String> = batch
                     .into_iter()
                     .filter(|p| should_report(&real, p))
-                    .map(|p| shown.join(p.strip_prefix(&real).unwrap_or(&p)).to_string_lossy().trim_end_matches('/').to_string())
+                    .map(|p| crate::platform::web_path(shown.join(p.strip_prefix(&real).unwrap_or(&p))).trim_end_matches('/').to_string())
                     .collect();
                 if !paths.is_empty() {
                     let _ = app.emit_to(target.as_str(), "fs-changed", FsChanged { root: root_s.clone(), paths });

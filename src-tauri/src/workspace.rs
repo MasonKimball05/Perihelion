@@ -39,7 +39,7 @@ pub fn list_dir(dir: &Path) -> Result<Vec<Entry>, String> {
         // file_type() doesn't follow symlinks; metadata() does, so a symlinked
         // folder still expands like a folder.
         let is_dir = fs::metadata(item.path()).map(|m| m.is_dir()).unwrap_or(false);
-        out.push(Entry { name, path: item.path().to_string_lossy().into_owned(), is_dir });
+        out.push(Entry { name, path: crate::platform::web_path(item.path()), is_dir });
     }
     out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     Ok(out)
@@ -122,7 +122,7 @@ pub fn list_files(root: &Path) -> Vec<String> {
     for entry in walker(root).flatten() {
         if entry.file_type().is_some_and(|t| t.is_file()) {
             if let Ok(rel) = entry.path().strip_prefix(root) {
-                out.push(rel.to_string_lossy().into_owned());
+                out.push(crate::platform::web_path(rel));
             }
         }
         if out.len() >= MAX_QUICK_OPEN {
@@ -196,7 +196,7 @@ pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn
                 let clip = line.len().min(400);
                 let clip = (0..=clip).rev().find(|&c| line.is_char_boundary(c)).unwrap_or(0);
                 hits.push(Hit {
-                    path: rel.to_string_lossy().into_owned(),
+                    path: crate::platform::web_path(&rel),
                     line: i + 1,
                     start: m.start().min(clip),
                     end: m.end().min(clip),

@@ -7,6 +7,14 @@ use std::process::Command;
 const MARKER: &str = "__LOOM_PATH__";
 
 pub fn adopt_login_path() {
+    if cfg!(windows) {
+        // Windows apps get the full PATH already; just add Loom's bundled tools.
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let bundled = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../node_modules/.bin"));
+        let joined = std::env::join_paths(std::env::split_paths(&path).chain([bundled])).unwrap_or(path);
+        std::env::set_var("PATH", joined);
+        return;
+    }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     // Markers around the value, because a login shell may print a banner or
     // other noise from your dotfiles before or after it.

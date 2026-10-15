@@ -348,10 +348,17 @@ fn head_mode(top: &Path, path: &str) -> Option<String> {
     read(top, &["ls-tree", "HEAD", "--", path]).ok()?.split(' ').next().map(String::from).filter(|m| !m.is_empty())
 }
 
+#[cfg(unix)]
 fn work_mode(top: &Path, path: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let exec = std::fs::metadata(top.join(path)).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
     if exec { "100755" } else { "100644" }.into()
+}
+
+/// Windows has no executable bit (git sets core.fileMode=false there): keep what git has.
+#[cfg(not(unix))]
+fn work_mode(top: &Path, path: &str) -> String {
+    index_mode(top, path).or_else(|| head_mode(top, path)).unwrap_or_else(|| "100644".into())
 }
 
 fn text(top: &Path, spec: &str) -> Result<Option<String>, String> {

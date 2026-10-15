@@ -1,0 +1,61 @@
+//! The few things that differ between macOS and Windows, in one place.
+//!
+//! Loom started as a Mac app. On Windows the main differences are paths
+//! (`C:\Users\me\proj`) and the shell (PowerShell instead of zsh). The
+//! frontend joins and compares paths with "/", so every path Rust hands to
+//! the webview goes through `web_path`, which uses "/" on Windows too.
+//! Windows itself accepts "/" in paths, so they work when they come back.
+//! See docs/WINDOWS.md.
+
+use std::path::Path;
+
+/// A path as the webview should see it: "/" separators, and no `\\?\`
+/// prefix (which `canonicalize` adds on Windows).
+pub fn web_path(p: impl AsRef<Path>) -> String {
+    let s = p.as_ref().to_string_lossy();
+    normalize(&s)
+}
+
+pub fn normalize(s: &str) -> String {
+    if cfg!(windows) {
+        let s = s.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| s.strip_prefix(r"\\?\").unwrap_or(s).to_string());
+        s.replace('\\', "/")
+    } else {
+        s.to_string()
+    }
+}
+
+/// The shell new terminals run, and its arguments.
+/// macOS/Linux: your login shell (`$SHELL -l`, so ~/.zprofile applies).
+/// Windows: PowerShell 7 (`pwsh`) if it's installed, else Windows PowerShell.
+pub fn default_shell() -> (String, Vec<String>) {
+    if cfg!(windows) {
+        let pwsh = which("pwsh.exe");
+        let shell = pwsh.unwrap_or_else(|| "powershell.exe".into());
+        (shell, vec!["-NoLogo".into()])
+    } else {
+        (std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()), vec!["-l".into()])
+    }
+}
+
+/// The first `name` on PATH.
+pub fn which(name: &str) -> Option<String> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn web_paths_use_forward_slashes() {
+        if cfg!(windows) {
+            assert_eq!(normalize(r"C:\Users\me\proj\a.py"), "C:/Users/me/proj/a.py");
+            assert_eq!(normalize(r"\\?\C:\Users\me"), "C:/Users/me");
+            assert_eq!(normalize(r"\\?\UNC\server\share\x"), "//server/share/x");
+        } else {
+            assert_eq!(normalize("/Users/me/a\\b.py"), "/Users/me/a\\b.py"); // a backslash is a legal file-name character on Unix
+        }
+    }
+}

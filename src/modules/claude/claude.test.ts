@@ -109,6 +109,8 @@ describe("claude prompts: typing into the terminal", () => {
     expect(launchCommand("/opt/homebrew/bin/claude", true)).toBe("exec /opt/homebrew/bin/claude --continue");
     expect(launchCommand("/Users/me/My Tools/claude", false)).toBe("exec '/Users/me/My Tools/claude'");
     expect(launchCommand("", false)).toBe("exec claude");
+    expect(launchCommand("claude", true, true)).toBe("& 'claude' --continue; exit");
+    expect(launchCommand("C:/Users/O'Neil/claude.cmd", false, true)).toBe("& 'C:/Users/O''Neil/claude.cmd'; exit");
   });
 });
 

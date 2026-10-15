@@ -104,9 +104,9 @@ pub async fn workspace_git(root: String) -> Result<WorkspaceGit, String> {
         let raw = git::run_lenient(dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
         let changes = parse_porcelain_z(&raw)
             .into_iter()
-            .map(|(code, rel)| (top.join(rel).to_string_lossy().into_owned(), code))
+            .map(|(code, rel)| (crate::platform::web_path(top.join(rel)), code))
             .collect();
-        Ok(WorkspaceGit { top: Some(top.to_string_lossy().into_owned()), branch: Some(branch), changes })
+        Ok(WorkspaceGit { top: Some(crate::platform::web_path(&top)), branch: Some(branch), changes })
     })
     .await
 }

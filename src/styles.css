@@ -68,6 +68,8 @@ button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding: 0 10px 0 86px; /* room for the traffic lights */
   user-select: none; -webkit-user-select: none;
 }
+/* Windows keeps its own title bar above the window, so no traffic-light gap. */
+html[data-os="windows"] .titlebar { padding-left: 10px; }
 .crumbs { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
 .crumb { overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 .crumb + .crumb::before { content: "/"; margin: 0 6px; opacity: 0.45; }

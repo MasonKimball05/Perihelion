@@ -82,6 +82,11 @@ pub async fn session_save(folder: String, data: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn pty_cwd(terms: State<'_, Terminals>, id: u32) -> Result<Option<String>, String> {
     let Some(pid) = terms.pid(id) else { return Ok(None) };
+    // Windows has no lsof: a restored terminal opens in the folder it started in.
+    if cfg!(windows) {
+        let _ = pid;
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let out = std::process::Command::new("lsof")
             .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])

@@ -129,6 +129,8 @@ export function shellQuote(s: string): string {
 }
 
 /** What the panel types into its shell to start Claude Code. `exec` so quitting Claude ends the tab. */
-export function launchCommand(command: string, resume: boolean): string {
+export function launchCommand(command: string, resume: boolean, windows = false): string {
+  // PowerShell has no `exec`; `claude; exit` ends the tab when Claude quits, the same way.
+  if (windows) return `& '${(command || "claude").replace(/'/g, "''")}'${resume ? " --continue" : ""}; exit`;
   return `exec ${shellQuote(command || "claude")}${resume ? " --continue" : ""}`;
 }
