@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Conversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
 import { applyEdit, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
+import { clock, tokens } from "./usage";
 
 describe("resolvePath", () => {
   it("keeps paths inside the folder", () => {
@@ -338,5 +339,175 @@ describe("path safety", () => {
     expect(writeRule(".loom/run.json")).toBe("ask");
     expect(writeRule(".github/workflows/ci.yml")).toBe("ask");
     expect(writeRule("src/.gitignore")).toBe("ok");
+  });
+});
+
+import { machineView } from "./machine";
+
+describe("the PC's load", () => {
+  const GB = 1e9;
+  const res = {
+    cpu_percent: 41.2,
+    mem_used_bytes: 21.3 * GB,
+    mem_total_bytes: 31.9 * GB,
+    gpus: [{ name: "NVIDIA GeForce RTX 5070", util_percent: 97, mem_used_bytes: 11.6 * GB, mem_total_bytes: 12 * GB, temperature_c: 74 }],
+  };
+  it("shows the GPU, memory and how the model is split", () => {
+    const v = machineView({ resources: res, loaded: [{ name: "qwen3-coder:30b", size: 25.4 * GB, size_vram: 10.5 * GB }] })!;
+    expect(v.meters.map((m) => `${m.label} ${m.value} ${m.level}`)).toEqual([
+      "GPU 97% ok", // busy is normal while it answers
+      "VRAM 11.6/12.0 GB bad",
+      "RAM 21.3/31.9 GB ok",
+      "CPU 41% ok",
+    ]);
+    expect(v.notes).toEqual([{ text: "74°C", level: "ok" }]);
+    expect(v.models[0]).toMatchObject({ text: "qwen3-coder:30b · 41% on GPU", level: "warn" });
+    expect(v.models[0].title).toContain("14.9 GB in system RAM");
+  });
+  it("works without homebase (plain Ollama) and hides when there's nothing", () => {
+    const v = machineView({ resources: null, loaded: [{ name: "qwen2.5-coder:14b", size: 9 * GB, size_vram: 9 * GB }] })!;
+    expect(v.meters).toEqual([]);
+    expect(v.models[0]).toMatchObject({ text: "qwen2.5-coder:14b · all on GPU", level: "ok" });
+    expect(machineView({ resources: null, loaded: [] })).toBeNull();
+    expect(machineView(null)).toBeNull();
+  });
+});
+
+describe("queued messages", () => {
+  it("sends queued messages in order once each answer finishes", async () => {
+    const { chat, requests } = script(say("First answer."), say("Second answer."), say("Third answer."));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    const first = c.send("one");
+    c.enqueue("two");
+    c.enqueue("three");
+    expect(c.queued).toEqual(["two", "three"]);
+    await first;
+    await until(() => requests.length === 3 && !c.busy);
+    expect(c.items.filter((i) => i.kind === "user").map((i) => (i as { text: string }).text)).toEqual(["one", "two", "three"]);
+    expect(c.queued).toEqual([]);
+  });
+
+  it("sends at once when the model isn't busy, and lets you drop one", () => {
+    const { chat, requests } = script(say("Hi."));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    c.enqueue("hello");
+    expect(c.busy).toBe(true);
+    expect(requests.length).toBe(1);
+    c.enqueue("a");
+    c.enqueue("b");
+    c.unqueue(0);
+    expect(c.queued).toEqual(["b"]);
+  });
+
+  it("Stop leaves the queue for you instead of sending it", async () => {
+    const { chat, requests } = script(say("Started."), say("never sent"));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    const first = c.send("one");
+    c.enqueue("two");
+    c.stop();
+    await first;
+    expect(requests.length).toBe(1);
+    expect(c.takeQueued()).toEqual(["two"]);
+    expect(c.queued).toEqual([]);
+  });
+});
+
+describe("queued messages after a failure", () => {
+  it("doesn't send the next one into the same error", async () => {
+    const { chat, requests } = script(new Error("model not found"), say("never sent"));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    const first = c.send("one");
+    c.enqueue("two");
+    await first;
+    expect(requests.length).toBe(1);
+    expect(c.queued).toEqual(["two"]);
+    expect(c.items.some((i) => i.kind === "note" && i.text.includes("waiting"))).toBe(true);
+  });
+});
+
+describe("the activity record", () => {
+  it("keeps each tool call's inputs and exactly what the model got back", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\ny = 2\n" });
+    const { chat } = script(call("read_file", { path: "a.py", start_line: 2 }), say("Done."));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("read it");
+    const tool = c.items.find((i) => i.kind === "tool") as Extract<Item, { kind: "tool" }>;
+    expect(tool.args).toEqual({ path: "a.py", start_line: 2 });
+    expect(tool.output).toBe("2| y = 2");
+  });
+});
+
+describe("time and tokens", () => {
+  it("adds up each request's tokens and times each message", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const read: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "read_file", arguments: { path: "a.py" } } }] } }, { done: true, prompt_eval_count: 500, eval_count: 20 }];
+    const done: ChatChunk[] = [{ message: { content: "Done" } }, { done: true, prompt_eval_count: 540, eval_count: 3 }];
+    const { chat } = script(read, done, say("Again"));
+    let t = 1000;
+    const c = new Conversation(chat, () => host, settings(), () => t);
+    const sending = c.send("read it");
+    expect(c.usage.since).toBe(1000);
+    t = 4000;
+    await sending;
+    expect(c.usage).toMatchObject({ input: 1040, output: 23, requests: 2, workMs: 3000, since: 0, turn: { input: 1040, output: 23, ms: 3000 } });
+
+    t = 5000;
+    const next = c.send("again");
+    t = 6000;
+    await next;
+    // say() reports no prompt count, and 10 written.
+    expect(c.usage).toMatchObject({ input: 1040, output: 33, requests: 3, workMs: 4000, turn: { input: 0, output: 10, ms: 1000 } });
+    c.reset();
+    expect(c.usage.requests).toBe(0);
+  });
+
+  it("counts streamed pieces when Ollama never sends a final count", async () => {
+    const { chat } = script([{ message: { content: "a" } }, { message: { content: "b" } }, { message: { thinking: "c" } }, { done: true }]);
+    const c = new Conversation(chat, () => null, settings());
+    await c.send("hi");
+    expect(c.usage.output).toBe(3);
+  });
+});
+
+describe("usage formatting", () => {
+  it("formats the clock and token counts", () => {
+    expect([clock(0), clock(65_000), clock(3_723_000)]).toEqual(["0:00", "1:05", "1:02:03"]);
+    expect([tokens(950), tokens(1234), tokens(12_400), tokens(1_300_000)]).toEqual(["950", "1.2k", "12k", "1.3M"]);
+  });
+});
+
+describe("Stop when something hangs", () => {
+  it("goes idle at once, even if the stuck step never answers, and the next message works", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    // The file read never comes back.
+    host.readText = () => new Promise(() => {});
+    const { chat } = script(call("read_file", { path: "a.py" }), say("Fresh answer"));
+    const c = new Conversation(chat, () => host, settings());
+    void c.send("read it");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(c.busy).toBe(true);
+    c.stop();
+    expect(c.busy).toBe(false);
+    expect(c.usage.since).toBe(0);
+    await c.send("try again");
+    expect(c.busy).toBe(false);
+    expect(c.items[c.items.length - 1]).toMatchObject({ kind: "assistant", text: "Fresh answer" });
+  });
+
+  it("a stopped stream that ends late doesn't touch the new message", async () => {
+    let release!: () => void;
+    const slow: ChatFn = (_req, onChunk) => ({
+      done: new Promise<void>((r) => (release = () => (onChunk({ message: { content: "late" } }), r()))),
+      cancel: () => {},
+    });
+    const c = new Conversation(slow, () => null, settings());
+    void c.send("one");
+    await new Promise((r) => setTimeout(r, 0));
+    c.stop();
+    const before = c.messages.length;
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.busy).toBe(false);
+    expect(c.messages.length).toBe(before + 1); // its partial text, kept as the answer so far
   });
 });

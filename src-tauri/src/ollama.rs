@@ -266,6 +266,46 @@ fn read_lines(reader: impl Read, cancelled: &AtomicBool, on_line: &mut impl FnMu
     Ok(())
 }
 
+// ---------------- the machine's load ----------------
+
+/// The PC's load while a model runs: homebase's readings (CPU, memory, the
+/// GPU) when the host is homebase's proxy (`http://desktop:8090/ollama`;
+/// homebase is then at `http://desktop:8090`), and Ollama's /api/ps (which
+/// models are loaded, and how much of each sits in VRAM) in any case.
+#[derive(Serialize, Debug, Default)]
+pub struct Machine {
+    /// homebase's "resources" (see homebase's internal/resources), as is.
+    resources: Option<serde_json::Value>,
+    /// Ollama's /api/ps "models".
+    loaded: Vec<serde_json::Value>,
+}
+
+/// homebase's own address for a host that is its Ollama proxy.
+pub fn homebase_of(host: &str) -> Option<&str> {
+    host.strip_suffix("/ollama")
+}
+
+pub fn machine(host: &str) -> Result<Machine, String> {
+    let host = check_host(host)?;
+    let loaded = get_json(&host, "/api/ps")
+        .ok()
+        .and_then(|v| v.get("models").and_then(|m| m.as_array()).cloned())
+        .unwrap_or_default();
+    let resources = homebase_of(&host)
+        .and_then(|base| get_json(base, "/api/status").ok())
+        .and_then(|v| v.get("resources").cloned())
+        .filter(|r| !r.is_null())
+        .map(|mut r| {
+            // The panel only needs the current numbers: not five minutes of history or per-app usage.
+            if let Some(o) = r.as_object_mut() {
+                o.remove("history");
+                o.remove("apps");
+            }
+            r
+        });
+    Ok(Machine { resources, loaded })
+}
+
 // ---------------- commands ----------------
 
 #[tauri::command]
@@ -276,6 +316,11 @@ pub async fn ollama_version(host: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn ollama_models(host: String) -> Result<Vec<Model>, String> {
     tauri::async_runtime::spawn_blocking(move || models(&host)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn ollama_machine(host: String) -> Result<Machine, String> {
+    tauri::async_runtime::spawn_blocking(move || machine(&host)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -292,6 +337,12 @@ pub fn ollama_cancel(chats: tauri::State<Chats>, id: u32) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn finds_homebase_behind_its_proxy() {
+        assert_eq!(homebase_of("http://my-pc:8090/ollama"), Some("http://my-pc:8090"));
+        assert_eq!(homebase_of("http://localhost:11434"), None);
+    }
 
     #[test]
     fn hosts() {

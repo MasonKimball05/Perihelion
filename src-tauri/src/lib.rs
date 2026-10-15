@@ -454,6 +454,7 @@ pub fn run() {
             claude::claude_cancel,
             ollama::ollama_version,
             ollama::ollama_models,
+            ollama::ollama_machine,
             ollama::ollama_chat,
             ollama::ollama_cancel,
         ])

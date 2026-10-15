@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getState } from "../../store";
 import type { ChatChunk, ChatFn, ChatRequest, ChatRun, Settings } from "./agent";
+import type { MachineStats } from "./machine";
 
 export interface LocalAiSettings extends Settings {
   /** Where Ollama listens: this machine, or another one (http://desktop:11434 over Tailscale). */
@@ -28,6 +29,8 @@ export interface OllamaModel {
 
 export const ollamaVersion = (host = localAiSettings().host) => invoke<string>("ollama_version", { host });
 export const ollamaModels = (host = localAiSettings().host) => invoke<OllamaModel[]>("ollama_models", { host });
+/** The PC's load and what's loaded (see machine.ts). */
+export const ollamaMachine = (host = localAiSettings().host) => invoke<MachineStats>("ollama_machine", { host });
 
 /** Streams one /api/chat request. */
 export const ollamaChat: ChatFn = (req: ChatRequest, onChunk: (c: ChatChunk) => void): ChatRun => {

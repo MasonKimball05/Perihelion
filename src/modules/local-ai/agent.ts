@@ -93,8 +93,13 @@ export type Item =
       /** "Read src/a.py", "Edit main.lisp". */
       label: string;
       status: "running" | "waiting" | "done" | "error" | "rejected";
+      /** A short summary for the panel: "120 lines", "+3 −1". */
       result?: string;
       change?: ProposedChange;
+      /** What the model asked for (path, lines, query…), for the full activity view. */
+      args?: Record<string, unknown>;
+      /** Exactly what went back to the model, as it saw it. */
+      output?: string;
     }
   | { id: number; kind: "note" | "error"; text: string };
 
@@ -135,6 +140,24 @@ function label(name: string, args: Record<string, unknown>): string {
   }
 }
 
+/** Time and tokens, so you can see what a conversation costs the PC. */
+export interface Usage {
+  /** Prompt tokens Ollama read, summed over every request (a tool loop re-sends the conversation each step). */
+  input: number;
+  /** Tokens the model wrote, thinking included. While it streams this counts pieces as they arrive. */
+  output: number;
+  /** Requests to the model. */
+  requests: number;
+  /** Time spent on finished messages, in ms. */
+  workMs: number;
+  /** When the current message started (Date.now()), or 0 while idle. */
+  since: number;
+  /** The current (or last) message alone. */
+  turn: { input: number; output: number; ms: number };
+}
+
+const noUsage = (): Usage => ({ input: 0, output: 0, requests: 0, workMs: 0, since: 0, turn: { input: 0, output: 0, ms: 0 } });
+
 export class Conversation {
   items: Item[] = [];
   messages: ChatMessage[] = [];
@@ -143,10 +166,20 @@ export class Conversation {
   toolsOff = false;
   /** "Allow edits for this conversation". */
   allowEdits = false;
+  /** Messages typed while the model was busy, sent in order as each answer finishes. */
+  queued: string[] = [];
+  /** Replaced (not mutated) on every change. */
+  usage: Usage = noUsage();
 
   private nextId = 1;
   private run: ChatRun | null = null;
   private stopped = false;
+  /** Bumped by every message and every Stop: a run that wakes up after it was abandoned sees it's stale and quietly ends. */
+  private gen = 0;
+  /** The last answer failed: the queue waits rather than sending into the same error. */
+  private failed = false;
+  /** The tool row runTool just made, so its output can be recorded. */
+  private lastTool = 0;
   private waiting = new Map<number, (yes: boolean) => void>();
   private listeners = new Set<() => void>();
 
@@ -154,6 +187,7 @@ export class Conversation {
     private chat: ChatFn,
     private host: () => ToolHost | null,
     private settings: () => Settings,
+    private now: () => number = Date.now,
   ) {}
 
   subscribe(l: () => void): () => void {
@@ -183,8 +217,32 @@ export class Conversation {
     this.stop();
     this.items = [];
     this.messages = [];
+    this.queued = [];
     this.allowEdits = false;
+    this.usage = noUsage();
     this.changed();
+  }
+
+  /** Sends now, or (while the model is busy) queues it for when it's done. */
+  enqueue(text: string) {
+    if (!text.trim()) return;
+    if (!this.busy) return void this.send(text.trim());
+    this.queued = [...this.queued, text.trim()];
+    this.changed();
+  }
+
+  /** Drops one queued message. */
+  unqueue(index: number) {
+    this.queued = this.queued.filter((_, i) => i !== index);
+    this.changed();
+  }
+
+  /** Empties the queue and returns what was in it (Stop puts it back in the input box). */
+  takeQueued(): string[] {
+    const q = this.queued;
+    this.queued = [];
+    this.changed();
+    return q;
   }
 
   stop() {
@@ -192,6 +250,25 @@ export class Conversation {
     this.run?.cancel();
     for (const resolve of this.waiting.values()) resolve(false);
     this.waiting.clear();
+    // Idle right away, even if whatever it was waiting on never answers.
+    if (this.busy) {
+      this.gen++;
+      this.finishTurn();
+    }
+  }
+
+  private finishTurn() {
+    this.busy = false;
+    this.run = null;
+    const ms = Math.max(0, this.now() - this.usage.since);
+    this.usage = { ...this.usage, since: 0, workMs: this.usage.workMs + ms, turn: { ...this.usage.turn, ms } };
+    for (const it of this.items) if (it.kind === "assistant" && it.streaming) this.patch(it.id, { streaming: false });
+    this.changed();
+  }
+
+  /** Stopped, or overtaken by a newer message. */
+  private halted(gen: number) {
+    return this.stopped || gen !== this.gen;
   }
 
   /** The user's answer to a proposed write. */
@@ -209,39 +286,52 @@ export class Conversation {
     this.messages.push({ role: "user", content: text });
     this.busy = true;
     this.stopped = false;
+    this.failed = false;
+    const gen = ++this.gen;
+    this.usage = { ...this.usage, since: this.now(), turn: { input: 0, output: 0, ms: 0 } };
     this.changed();
     try {
-      await this.loop();
+      await this.loop(gen);
     } finally {
-      this.busy = false;
-      this.run = null;
-      this.changed();
+      if (gen === this.gen) this.finishTurn();
+    }
+    if (gen !== this.gen) return; // Stop already ended this turn
+    // Next in line, unless you pressed Stop or the answer failed (then the queue waits for you).
+    if (this.failed && this.queued.length) {
+      this.add({ kind: "note", text: `That failed, so ${this.queued.length === 1 ? "the queued message is" : `the ${this.queued.length} queued messages are`} waiting. Send another message to carry on.` });
+    }
+    if (!this.stopped && !this.failed && this.queued.length) {
+      const [next, ...rest] = this.queued;
+      this.queued = rest;
+      await this.send(next);
     }
   }
 
-  private async loop() {
+  private async loop(gen: number) {
     // Counts tool calls, not replies: one reply can ask for several.
     let calls = 0;
     for (;;) {
-      if (this.stopped) return;
-      const reply = await this.ask();
+      if (this.halted(gen)) return;
+      const reply = await this.ask(gen);
       if (!reply) return;
       if (!reply.tool_calls?.length) return;
       for (const call of reply.tool_calls) {
-        if (this.stopped) return;
+        if (this.halted(gen)) return;
         if (calls >= MAX_STEPS) {
           this.add({ kind: "note", text: `Stopped after ${MAX_STEPS} tool calls. Send a message to let it continue.` });
           return;
         }
         calls++;
         const content = await this.runTool(call);
+        if (gen !== this.gen && this.busy) return; // a newer message has taken over
+        this.patch(this.lastTool, { output: content });
         this.messages.push({ role: "tool", tool_name: call.function?.name ?? "", content });
       }
     }
   }
 
   /** One request to the model. Returns its message, or null if it failed or was stopped. */
-  private async ask(): Promise<ChatMessage | null> {
+  private async ask(gen: number): Promise<ChatMessage | null> {
     const s = this.settings();
     const host = this.host();
     const useTools = !!host && !this.toolsOff;
@@ -251,6 +341,19 @@ export class Conversation {
     const calls: ToolCall[] = [];
     let stats: string | undefined;
     let frame = 0;
+    // Output pieces seen so far (about one token each); Ollama's exact counts replace them at the end.
+    let pieces = 0;
+    let exact: { input: number; output: number } | null = null;
+    const base = this.usage;
+    const count = (input: number, output: number) => {
+      this.usage = {
+        ...this.usage,
+        input: base.input + input,
+        output: base.output + output,
+        turn: { ...this.usage.turn, input: base.turn.input + input, output: base.turn.output + output },
+      };
+    };
+    this.usage = { ...this.usage, requests: this.usage.requests + 1 };
     const flush = () => {
       frame = 0;
       this.patch(item.id, { text, thinking });
@@ -266,6 +369,10 @@ export class Conversation {
         if (c.message?.content) text += c.message.content;
         if (c.message?.thinking) thinking += c.message.thinking;
         if (c.message?.tool_calls) calls.push(...c.message.tool_calls);
+        if (c.message?.content || c.message?.thinking) pieces++;
+        if (c.done) exact = { input: c.prompt_eval_count ?? 0, output: c.eval_count ?? pieces };
+        if (exact) count(exact.input, exact.output);
+        else count(0, pieces);
         if (c.done && c.eval_count && c.eval_duration) stats = `${c.eval_count} tokens · ${(c.eval_count / (c.eval_duration / 1e9)).toFixed(1)} tok/s`;
         // Batch redraws: tokens can arrive faster than frames.
         if (!frame) frame = (typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16) as unknown as number)(flush);
@@ -274,6 +381,7 @@ export class Conversation {
     try {
       await this.run.done;
     } catch (e) {
+      if (gen !== this.gen) return null; // abandoned by Stop: its failure is old news
       const msg = e instanceof Error ? e.message : String(e);
       this.patch(item.id, { text, thinking, streaming: false });
       if (useTools && /does not support tools/i.test(msg)) {
@@ -282,10 +390,11 @@ export class Conversation {
         this.items = this.items.filter((x) => x.id !== item.id);
         this.add({ kind: "note", text: `${s.model} can't use tools, so it can't open or edit files. Continuing as a plain chat; try qwen3-coder or gpt-oss for file access.` });
         if (this.messages[0]?.role === "system") this.messages[0] = { role: "system", content: systemPrompt(host ? basename(host.root) : "", false) };
-        return this.ask();
+        return this.ask(gen);
       }
       if (!text && !calls.length) this.items = this.items.filter((x) => x.id !== item.id);
       this.add({ kind: "error", text: msg });
+      this.failed = true;
       return null;
     }
     this.patch(item.id, { text, thinking, streaming: false, stats });
@@ -294,8 +403,8 @@ export class Conversation {
       this.items = this.items.filter((x) => x.id !== item.id);
       this.changed();
     }
-    if (this.stopped) {
-      if (text) this.messages.push({ role: "assistant", content: text });
+    if (this.halted(gen)) {
+      if (text && !this.busy) this.messages.push({ role: "assistant", content: text });
       return null;
     }
     const msg: ChatMessage = { role: "assistant", content: text, ...(calls.length ? { tool_calls: calls } : {}) };
@@ -306,7 +415,8 @@ export class Conversation {
   private async runTool(call: ToolCall): Promise<string> {
     const name = call.function?.name ?? "";
     const args = parseArgs(call.function?.arguments);
-    const item = this.add<Extract<Item, { kind: "tool" }>>({ kind: "tool", name, label: label(name, args), status: "running" });
+    const item = this.add<Extract<Item, { kind: "tool" }>>({ kind: "tool", name, label: label(name, args), status: "running", args });
+    this.lastTool = item.id;
     const host = this.host();
     const fail = (error: string) => {
       this.patch(item.id, { status: "error", result: error });

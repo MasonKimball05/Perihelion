@@ -104,7 +104,7 @@ export function useConversation() {
     (l) => conversation.subscribe(l),
     () => conversation.items,
   );
-  return { items, busy: conversation.busy, toolsOff: conversation.toolsOff, allowEdits: conversation.allowEdits };
+  return { items, busy: conversation.busy, toolsOff: conversation.toolsOff, allowEdits: conversation.allowEdits, queued: conversation.queued, usage: conversation.usage };
 }
 
 // Text the editor actions leave in the input box ("Ask About This").

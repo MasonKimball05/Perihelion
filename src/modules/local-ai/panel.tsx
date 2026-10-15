@@ -1,14 +1,17 @@
 // The Local AI sidebar view: a chat with a model running in Ollama, which can
 // read your project and (after you approve each change) edit it.
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { basename } from "../../api";
 import { runInTerminal, update, useStore } from "../../store";
 import { openFile } from "../../workspace";
 import { Icon, ICONS } from "../../ui/Icon";
 import { renderMarkdown } from "../claude/markdown";
 import type { Item } from "./agent";
-import { formatSize, localAiSettings } from "./client";
+import { formatSize, localAiSettings, ollamaMachine } from "./client";
+import { machineView, type MachineView } from "./machine";
+import { showActivity } from "./activity";
+import { UsageLine } from "./usage";
 import { checkServer, conversation, onDraft, setModel, takeDraft, useConversation, useModel, useServer } from "./state";
 
 /** A chip, for the activity bar. */
@@ -27,7 +30,7 @@ export function showLocalAi() {
 export function LocalAiView() {
   const server = useServer();
   const model = useModel();
-  const { items, busy } = useConversation();
+  const { items, busy, queued, usage } = useConversation();
   const root = useStore((s) => s.root);
   const visible = useStore((s) => s.sidebarVisible && s.sidebar === "local-ai");
 
@@ -51,6 +54,9 @@ export function LocalAiView() {
         <span className="root-name" title={localAiSettings().host}>
           Local AI{root ? ` · ${basename(root)}` : ""}
         </span>
+        <button className="icon-btn" title="Show everything it did: every step, input and edit" onClick={() => showActivity()}>
+          <Icon d={ICONS.expand} size={14} />
+        </button>
         <button className="icon-btn" title="New conversation" onClick={() => conversation.reset()} disabled={!items.length}>
           <Icon d={ICONS.plus} size={15} />
         </button>
@@ -68,8 +74,10 @@ export function LocalAiView() {
       ) : (
         <>
           <ModelBar model={model} pulled={pulled} />
+          <MachineBox visible={visible} />
           <Transcript items={items} />
-          <Composer busy={busy} disabled={server.phase !== "ok" || !pulled} />
+          <UsageLine usage={usage} busy={busy} />
+          <Composer busy={busy} queued={queued} disabled={server.phase !== "ok" || !pulled} />
         </>
       )}
     </div>
@@ -136,13 +144,41 @@ function Setup({ error }: { error?: string }) {
   );
 }
 
+/**
+ * The conversation. It follows new text while you're at the bottom; scroll
+ * up and it stays where you are, with a "Jump to latest" button once more
+ * arrives. Following works off the content itself (a MutationObserver), not
+ * React renders: replies are drawn as Markdown after the render, so a scroll
+ * done at render time lands short of the newest line.
+ */
 function Transcript({ items }: { items: Item[] }) {
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  useLayoutEffect(() => {
-    if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
-  });
-  if (!items.length) {
+  const [behind, setBehind] = useState(false);
+  const toBottom = () => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+  const any = items.length > 0;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    toBottom();
+    const watch = new MutationObserver(() => {
+      if (stick.current) toBottom();
+      else setBehind(true);
+    });
+    watch.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [any]);
+  // Sending a message always brings you back down.
+  const sent = items.filter((i) => i.kind === "user").length;
+  useEffect(() => {
+    stick.current = true;
+    setBehind(false);
+    toBottom();
+  }, [sent]);
+  if (!any) {
     return (
       <div className="lai-transcript lai-empty muted">
         <p>Ask about your code, or ask for a change. The model can read and search the open folder; every edit is shown to you first.</p>
@@ -151,17 +187,81 @@ function Transcript({ items }: { items: Item[] }) {
     );
   }
   return (
-    <div
-      className="lai-transcript"
-      ref={box}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-      }}
-    >
-      {items.map((it) => (
-        <Row key={it.id} item={it} />
+    <div className="lai-transcript-wrap">
+      <div
+        className="lai-transcript"
+        ref={box}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          if (stick.current) setBehind(false);
+        }}
+      >
+        {items.map((it) => (
+          <Row key={it.id} item={it} />
+        ))}
+      </div>
+      {behind && (
+        <button
+          className="lai-jump"
+          onClick={() => {
+            stick.current = true;
+            setBehind(false);
+            toBottom();
+          }}
+        >
+          Jump to latest ↓
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The PC's load, while the panel is open (see machine.ts). */
+function MachineBox({ visible }: { visible: boolean }) {
+  const [view, setView] = useState<MachineView | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    const tick = () => {
+      if (document.hidden) return; // nobody's looking
+      ollamaMachine()
+        .then((s) => alive && setView(machineView(s)))
+        .catch(() => alive && setView(null));
+    };
+    tick();
+    const t = setInterval(tick, 3000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [visible]);
+  if (!view) return null;
+  return (
+    <div className="lai-machine" aria-label="The PC's load">
+      {view.meters.map((m) => (
+        <div key={m.label} className={`lai-meter lai-${m.level}`} title={m.title}>
+          <span className="lai-meter-label">{m.label}</span>
+          <span className="lai-bar">
+            <span style={{ width: `${Math.max(0, Math.min(100, m.percent))}%` }} />
+          </span>
+          <span className="lai-meter-value">{m.value}</span>
+        </div>
       ))}
+      {(view.notes.length > 0 || view.models.length > 0) && (
+        <div className="lai-machine-notes">
+          {view.notes.map((n) => (
+            <span key={n.text} className={`lai-${n.level}`}>
+              {n.text}
+            </span>
+          ))}
+          {view.models.map((m) => (
+            <span key={m.text} className={`lai-${m.level}`} title={m.title}>
+              {m.text}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -250,7 +350,7 @@ function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   );
 }
 
-function Composer({ busy, disabled }: { busy: boolean; disabled: boolean }) {
+function Composer({ busy, queued, disabled }: { busy: boolean; queued: string[]; disabled: boolean }) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -269,10 +369,17 @@ function Composer({ busy, disabled }: { busy: boolean; disabled: boolean }) {
     return onDraft(take);
   }, []);
 
+  // While the model is answering, Enter queues the message for when it's done.
   const send = () => {
-    if (busy || disabled || !text.trim()) return;
-    void conversation.send(text.trim());
+    if (disabled || !text.trim()) return;
+    conversation.enqueue(text.trim());
     setText("");
+  };
+  // Stop halts the answer and hands queued messages back, so nothing is sent you didn't mean to.
+  const stop = () => {
+    conversation.stop();
+    const back = conversation.takeQueued();
+    if (back.length) setText((t) => [t.trim(), ...back].filter(Boolean).join("\n\n"));
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -282,23 +389,39 @@ function Composer({ busy, disabled }: { busy: boolean; disabled: boolean }) {
   };
   return (
     <div className="lai-composer">
+      {queued.length > 0 && (
+        <ul className="lai-queue" aria-label="Queued messages">
+          {queued.map((q, i) => (
+            <li key={`${i}:${q}`}>
+              <span className="lai-queue-n">{i + 1}</span>
+              <span className="lai-queue-text" title={q}>
+                {q}
+              </span>
+              <button className="icon-btn" title="Don't send this one" onClick={() => conversation.unqueue(i)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea
         ref={ref}
         value={text}
         rows={3}
-        placeholder={disabled ? "Waiting for Ollama…" : "Ask the local model… (Enter sends, Shift+Enter for a new line)"}
+        placeholder={
+          disabled ? "Waiting for Ollama…" : busy ? "Type your next message: Enter queues it for when this answer is done" : "Ask the local model… (Enter sends, Shift+Enter for a new line)"
+        }
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
       />
       <div className="lai-composer-foot">
-        <span className="muted small">{busy ? "Working…" : ""}</span>
-        {busy ? (
-          <button onClick={() => conversation.stop()}>Stop</button>
-        ) : (
+        <span className="muted small">{busy ? (queued.length ? `Working… ${queued.length} queued` : "Working…") : ""}</span>
+        <span className="lai-composer-buttons">
+          {busy && <button onClick={stop}>Stop</button>}
           <button className="primary" onClick={send} disabled={disabled || !text.trim()}>
-            Send
+            {busy ? "Queue" : "Send"}
           </button>
-        )}
+        </span>
       </div>
     </div>
   );

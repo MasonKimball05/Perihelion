@@ -48,3 +48,6 @@
 .editor-menu kbd { color: var(--muted); font-family: var(--ui-font); font-size: 11.5px; }
 .editor-menu .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 .claude-screen .xterm-viewport { background: var(--panel) !important; }
+
+/* Under the terminal while a session runs: how to queue a message. */
+.claude-hint { margin: 0; padding: 4px 10px 6px; font-size: 11px; line-height: 1.4; border-top: 1px solid var(--hairline); }

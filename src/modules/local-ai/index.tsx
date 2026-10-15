@@ -12,7 +12,8 @@
 // Settings: "localAi": { "host", "model", "contextLength", "autoApproveEdits" }.
 
 import { registerCommand } from "../../commands";
-import { registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerSidePane, registerSidebarView, type LoomModule } from "../../moduleApi";
+import { ActivityWindow, showActivity } from "./activity";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import { activeEditorReady } from "../../editor/registry";
 import { pick } from "../../ui/Palette";
@@ -30,10 +31,14 @@ async function fromEditor(kind: LocalPromptKind) {
   showLocalAi();
   const text = localPrompt(kind, ctx);
   if (kind === "ask") return setDraft(text);
-  if (conversation.busy) return toast("The local model is still answering. Stop it first, or wait.");
+  if (conversation.busy) {
+    // It's still answering: this goes after it (the panel shows the queue).
+    conversation.enqueue(text);
+    return toast("Queued: the local model will get to it after the current answer.");
+  }
   const server = await checkServer();
   if (server.phase !== "ok") return; // the panel explains what's wrong
-  void conversation.send(text);
+  conversation.enqueue(text);
 }
 
 async function pickModel() {
@@ -58,9 +63,12 @@ export const localAiModule: LoomModule = {
   description: "Chat with a model running in Ollama (e.g. Qwen) on this computer or another one. It can read the open folder and, with your approval, edit files.",
   activate() {
     registerSidebarView({ id: "local-ai", title: "Local AI", icon: LOCAL_AI_ICON, order: 26, component: LocalAiView });
+    // The full activity window: always mounted, so it survives switching the sidebar.
+    registerSidePane({ id: "local-ai-activity", order: 999, component: ActivityWindow });
 
     const cmds: Parameters<typeof registerCommand>[0][] = [
       { id: "localAi.focus", title: "Show Local AI", run: showLocalAi },
+      { id: "localAi.activity", title: "Show Full Activity (every step, input and edit)", run: () => showActivity() },
       { id: "localAi.new", title: "New Conversation", run: () => (conversation.reset(), showLocalAi()) },
       { id: "localAi.stop", title: "Stop", run: () => conversation.stop() },
       { id: "localAi.pickModel", title: "Choose Model…", run: () => void pickModel() },

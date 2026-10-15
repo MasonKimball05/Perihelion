@@ -82,6 +82,11 @@ export function ClaudeView() {
       </div>
       {!live && <Intro where={where} exited={session.phase === "exited"} />}
       <div className="claude-host" ref={host} style={{ display: session.phase === "idle" ? "none" : "block" }} />
+      {live && (
+        <p className="claude-hint muted">
+          While Claude works, type your next message and press Enter to queue it: Claude Code sends it when it's done. Esc interrupts.
+        </p>
+      )}
     </div>
   );
 }
@@ -142,6 +147,7 @@ function Intro({ where, exited }: { where: string; exited: boolean }) {
             Select code and press <kbd>{key("claude.addSelection")}</kbd> to add it to the prompt.
           </li>
           <li>Right-click in the editor for Explain, Fix and Write Tests.</li>
+          <li>While Claude is working, you can type your next message and press Enter: it waits in a queue until Claude is done.</li>
           <li>
             <kbd>{key("claude.quickExplain")}</kbd> explains the selection in a popover, without starting a conversation.
           </li>
