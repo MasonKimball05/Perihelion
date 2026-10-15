@@ -7,6 +7,7 @@
 //! things (terminal output, language-server messages) come back as events.
 
 mod claude;
+mod menu;
 mod ollama;
 mod platform;
 pub mod dap;
@@ -354,6 +355,7 @@ pub fn run() {
         .manage(claude::Runs::default())
         .manage(ollama::Chats::default())
         .manage(dap::Adapters::default())
+        .on_menu_event(|app, event| menu::on_event(app, event))
         .invoke_handler(tauri::generate_handler![
             list_dir,
             real_path,
@@ -448,6 +450,8 @@ pub fn run() {
             watcher::watch_stop,
             sessions::session_load,
             sessions::session_save,
+            sessions::local_ai_load,
+            sessions::local_ai_save,
             sessions::pty_cwd,
             claude::claude_status,
             claude::claude_ask,
@@ -457,6 +461,8 @@ pub fn run() {
             ollama::ollama_machine,
             ollama::ollama_chat,
             ollama::ollama_cancel,
+            menu::set_menu,
+            menu::window_toggle_fullscreen,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Loom")

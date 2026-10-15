@@ -59,6 +59,7 @@ about 20 seconds. Remove `CARGO_TARGET_DIR` again with
 | `src/modules/claude/prompts.ts`, `session.ts` | Claude Code starts with `& 'claude'; exit` in PowerShell instead of `exec claude` | PowerShell has no `exec` |
 | `src/main.tsx`, `src/styles.css` | `data-os="windows"` on `<html>`; no traffic-light gap in the title bar | Windows draws its own title bar |
 | `src/ui/EditorGroups.tsx` | The empty-editor hints show the real bindings (`Ctrl+P` on Windows) | They were hard-coded as `⌘P` |
+| `src/menuSpec.ts`, `src/menu.ts`, `src-tauri/src/menu.rs` (2026-10-15) | The menu bar has a Windows layout: no app menu, Exit and Preferences under File, About under Help, and the shortcut shown after a tab (`Save\tCtrl+S`) instead of a native accelerator, so Loom's key handler stays the only thing that runs it. Full Screen is a Loom command. **Not yet tried on Windows** | Windows puts the menu bar in the window, and has no About/Services/Hide/Full Screen system items |
 | Tests (`git_ops`, `scm`, `rebase`) | Test repos set `core.autocrlf=false` | Git for Windows turns autocrlf on, and the tests compare exact bytes |
 | Tests (`extensions`, `language_servers`, `dap`) | Executable-bit, `/bin/ps` and `which("sh")` tests run on Unix only; a Windows test checks `ruff.exe` | They test Unix behaviour |
 

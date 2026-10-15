@@ -54,8 +54,12 @@ pub fn load_from(dir: &Path, folder: &str) -> Result<Option<String>, String> {
 }
 
 pub fn save_to(dir: &Path, folder: &str, data: &str) -> Result<(), String> {
-    if data.len() > MAX_BYTES {
-        return Err("session is too large".into());
+    save_limited(dir, folder, data, MAX_BYTES)
+}
+
+fn save_limited(dir: &Path, folder: &str, data: &str, max: usize) -> Result<(), String> {
+    if data.len() > max {
+        return Err("too large to save".into());
     }
     serde_json::from_str::<serde_json::Value>(data).map_err(|e| format!("not JSON: {e}"))?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -74,6 +78,25 @@ pub async fn session_load(folder: String) -> Result<Option<String>, String> {
 #[tauri::command]
 pub async fn session_save(folder: String, data: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || save_to(&sessions_dir(), &folder, &data)).await.map_err(|e| e.to_string())?
+}
+
+/// The Local AI conversation for each folder, in ~/.loom/local-ai/ (same file
+/// names as the sessions). Separate from the session file because it's much
+/// bigger (the model's whole history) and changes at a different pace.
+const LOCAL_AI_MAX_BYTES: usize = 24 * 1024 * 1024;
+
+fn local_ai_dir() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/local-ai")
+}
+
+#[tauri::command]
+pub async fn local_ai_load(folder: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || load_from(&local_ai_dir(), &folder)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn local_ai_save(folder: String, data: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || save_limited(&local_ai_dir(), &folder, &data, LOCAL_AI_MAX_BYTES)).await.map_err(|e| e.to_string())?
 }
 
 /// The folder a terminal's shell is in right now (after any `cd`), so a

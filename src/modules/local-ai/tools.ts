@@ -131,10 +131,59 @@ export function insideRoot(root: string, real: string, caseless = true): boolean
  *              editor or CI run commands (.loom/run.json, .vscode, .github)
  *   "ok"       the usual rules
  */
+/**
+ * When a change goes ahead without being shown to you first (settings.json →
+ * localAi.approve / askFor / skipFor):
+ *
+ *   approve  "ask"    every change waits for Apply           (the default)
+ *            "edits"  changes to existing files apply; new files wait
+ *            "all"    everything applies
+ *   askFor   patterns that always wait, whatever `approve` says
+ *   skipFor  patterns that never wait (unless askFor also matches)
+ *
+ * Folders that can run things (.github, .vscode, .loom, .idea) and the model's own
+ * instructions (AGENTS.md, QWEN.md, CLAUDE.md at the top) always wait,
+ * and .git is never written. Patterns: "*.md", "docs/**", "src/gen/", "package.json"
+ * (one without a "/" matches the file name in any folder).
+ */
+export type ApproveMode = "ask" | "edits" | "all";
+export interface ApprovalRules {
+  approve: ApproveMode;
+  askFor: string;
+  skipFor: string;
+}
+
+export function skipsApproval(rel: string, isNew: boolean, rules: ApprovalRules, allowRest = false): boolean {
+  if (writeRule(rel) !== "ok") return false;
+  if (matchesAny(rel, rules.askFor)) return false;
+  if (allowRest || matchesAny(rel, rules.skipFor)) return true;
+  return rules.approve === "all" || (rules.approve === "edits" && !isNew);
+}
+
+/** "*.md, docs/**" (commas, spaces or new lines between patterns). */
+export function matchesAny(rel: string, patterns: string | undefined): boolean {
+  return (patterns ?? "").split(/[\s,]+/).some((p) => p && globMatch(rel, p));
+}
+
+export function globMatch(rel: string, pattern: string): boolean {
+  let p = pattern.trim().replace(/\\/g, "/").replace(/^\.?\//, "");
+  if (!p) return false;
+  if (p.endsWith("/")) p += "**";
+  const re = p
+    .split(/(\*\*\/|\*\*|\*|\?)/)
+    .map((part) => (part === "**/" ? "(?:.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part === "?" ? "[^/]" : part.replace(/[.+^${}()|[\]\\]/g, "\\$&")))
+    .join("");
+  const path = rel.replace(/\\/g, "/");
+  // No "/" in the pattern: it's about the file name, in any folder.
+  return new RegExp(`^${re}$`, "i").test(p.includes("/") ? path : path.slice(path.lastIndexOf("/") + 1));
+}
+
 export function writeRule(rel: string): "blocked" | "ask" | "ok" {
   const parts = rel.toLowerCase().split("/");
   if (parts.includes(".git")) return "blocked";
   if (parts[0] === ".loom" || parts[0] === ".vscode" || parts[0] === ".github" || parts[0] === ".idea") return "ask";
+  // The instructions the model itself follows (agent.ts, projectRules): never changed without you seeing it.
+  if (parts.length === 1 && (parts[0] === "agents.md" || parts[0] === "qwen.md" || parts[0] === "claude.md")) return "ask";
   return "ok";
 }
 

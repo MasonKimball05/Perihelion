@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as api from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { installKeyHandler, runCommand } from "./commands";
+import { installMenu } from "./menu";
 import { activateModules } from "./moduleApi";
 import { MODULES } from "./modules/index";
 import { loadUserModules, registerUserModuleCommands } from "./userModules";
@@ -29,6 +30,8 @@ async function start() {
   registerUserModuleCommands();
   await loadUserModules().catch((e) => console.error("Couldn't load your modules", e));
   installKeyHandler();
+  // The menu bar, from the commands that now exist (src/menu.ts).
+  void installMenu();
   // A module may have added themes (Extensions does), including the one in settings.
   applySettingsToCss(getState().settings);
 

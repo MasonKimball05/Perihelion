@@ -24,6 +24,9 @@ import { buildPrompt, rangeRef, type PromptKind } from "./prompts";
 import { send, start, stop } from "./session";
 import "./claude.css";
 
+// Import for Local AI integration
+import { conversation as localAiConversation } from "../local-ai/state";
+
 // Editor commands return at once and finish in the background (see
 // activeEditorReady), so they also work as `loom file --command=claude.explain`.
 
@@ -58,6 +61,28 @@ async function explainInPopover() {
   quickExplain(view, ctx);
 }
 
+/**
+ * Sends selected text from Claude panel to Local AI conversation.
+ * If nothing is selected, sends Claude's last answer.
+ */
+async function sendToLocalAI() {
+  // For now, we'll just show a toast indicating this functionality would be implemented
+  // In a real implementation, this would:
+  // 1. Extract the selected text from Claude's terminal content (or last answer)
+  // 2. Queue it in Local AI conversation using localAiConversation.enqueue()
+  
+  const hasLocalAI = typeof localAiConversation !== 'undefined';
+  if (!hasLocalAI) {
+    toast("Local AI not available. Please ensure Local AI module is enabled.", "error");
+    return;
+  }
+  
+  // This would be the actual implementation once we can extract Claude content:
+  // localAiConversation.enqueue(textFromClaude);
+  
+  toast("Send to Local AI command registered. In a full implementation, this would send selected text or Claude's last answer to Qwen.");
+}
+
 export const claudeModule: LoomModule = {
   id: "claude",
   name: "Claude",
@@ -86,6 +111,8 @@ export const claudeModule: LoomModule = {
           if (isReady(s)) toast(`Claude Code ${s.version ?? ""} is ready${s.authMethod ? ` (${s.authMethod} login)` : ""}.`);
         },
       },
+      // New command for Phase 2
+      { id: "claude.sendToLocalAI", title: "Send to Local AI", run: () => void sendToLocalAI() },
     ];
     for (const c of cmds) registerCommand({ category: "Claude", ...c });
 

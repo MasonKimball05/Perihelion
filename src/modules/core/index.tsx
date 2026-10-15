@@ -2,6 +2,7 @@
 // It uses exactly the same registration API as any other module, so it's
 // also the best example of how to write one.
 
+import { EDIT_COMMANDS } from "./editCommands";
 import { useSyncExternalStore } from "react";
 import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord } from "../../commands";
 import { displayBinding, normalize } from "../../keys";
@@ -170,6 +171,8 @@ export const coreModule: LoomModule = {
       { id: "app.reload", category: "Developer", title: "Reload Window", run: () => location.reload() },
     ];
     for (const c of cmds) registerCommand(c);
+    // Find, Toggle Comment, Move Line…: for the menu bar and the palette.
+    for (const c of EDIT_COMMANDS) registerCommand(c);
 
     registerStatusItem({ id: "branch", align: "left", order: 0, component: BranchStatus });
     registerStatusItem({ id: "problems", align: "left", order: 10, component: ProblemsStatus });

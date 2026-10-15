@@ -57,10 +57,11 @@ export interface Settings {
   /**
    * The Local AI module: a model run by Ollama. `host` is where Ollama listens
    * (another machine works too, e.g. over Tailscale); `contextLength` is
-   * Ollama's num_ctx (0 = the server's setting); `autoApproveEdits` writes
-   * without asking first.
+   * Ollama's num_ctx (0 = the server's setting). `approve`, `askFor` and
+   * `skipFor` decide which changes wait for you (local-ai/tools.ts, skipsApproval);
+   * `maxToolCalls` is how many tool calls one message may make before it pauses.
    */
-  localAi: { host: string; model: string; contextLength: number; autoApproveEdits: boolean };
+  localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
   /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
@@ -95,7 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   terminal: { fontSize: 13, shell: "" },
   claude: { command: "claude", quickModel: "haiku" },
-  localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits: false },
+  localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30 },
   disabledModules: [],
   gitLineBlame: false,
 };

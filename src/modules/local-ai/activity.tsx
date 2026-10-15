@@ -17,6 +17,7 @@ import { renderMarkdown } from "../claude/markdown";
 import type { Item } from "./agent";
 import { conversation, useConversation, useModel } from "./state";
 import { UsageDetail } from "./usage";
+import { ClaudeButtons, ReviewBox } from "./ReviewBox";
 
 // Open or closed, for the whole window.
 let isOpen = false;
@@ -229,12 +230,14 @@ function ToolStep({ item, n }: { item: ToolItem; n: number }) {
             ))}
             {c.diff.length > 3000 && <div className="same">… {c.diff.length - 3000} more lines</div>}
           </pre>
+          {item.review && <ReviewBox review={item.review} />}
           {item.status === "waiting" && (
             <div className="lai-approve">
               <button className="primary" onClick={() => conversation.answer(item.id, true)}>
                 Apply
               </button>
               <button onClick={() => conversation.answer(item.id, false)}>Reject</button>
+              <ClaudeButtons item={item} />
             </div>
           )}
         </div>

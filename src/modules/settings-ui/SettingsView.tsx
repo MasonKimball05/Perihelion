@@ -34,9 +34,12 @@ const RESET_ICON = "M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5";
 // ---------- navigation from commands ("Open Keyboard Shortcuts") ----------
 
 let pendingSection: SectionId | null = null;
+let pendingSearch = "";
 const revealListeners = new Set<() => void>();
-export function revealSection(id: SectionId) {
+/** Scrolls to a section, or (with `search`) shows only the settings matching it. */
+export function revealSection(id: SectionId, search = "") {
   pendingSection = id;
+  pendingSearch = search;
   revealListeners.forEach((f) => f());
 }
 
@@ -108,8 +111,9 @@ export function SettingsView({ active }: { active: boolean }) {
       if (!pendingSection) return;
       const id = pendingSection;
       pendingSection = null;
-      setQuery("");
-      requestAnimationFrame(() => scrollTo(id, "instant"));
+      setQuery(pendingSearch);
+      if (!pendingSearch) requestAnimationFrame(() => scrollTo(id, "instant"));
+      pendingSearch = "";
     };
     go();
     revealListeners.add(go);

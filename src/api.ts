@@ -56,6 +56,8 @@ export const watchStart = (root: string) => invoke<void>("watch_start", { root }
 /** A folder's saved session (tabs, layout, terminals) as JSON, or null if there's none yet. */
 export const sessionLoad = (folder: string) => invoke<string | null>("session_load", { folder });
 export const sessionSave = (folder: string, data: string) => invoke<void>("session_save", { folder, data });
+export const localAiLoad = (folder: string) => invoke<string | null>("local_ai_load", { folder });
+export const localAiSave = (folder: string, data: string) => invoke<void>("local_ai_save", { folder, data });
 
 export const pty = {
   open: (cwd: string, cols: number, rows: number, env?: Record<string, string>) => invoke<number>("pty_open", { cwd, cols, rows, env }),

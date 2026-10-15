@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { basename } from "../../api";
 import { runInTerminal, update, useStore } from "../../store";
+import { runCommand } from "../../commands";
 import { openFile } from "../../workspace";
 import { Icon, ICONS } from "../../ui/Icon";
 import { renderMarkdown } from "../claude/markdown";
@@ -11,6 +12,7 @@ import type { Item } from "./agent";
 import { formatSize, localAiSettings, ollamaMachine } from "./client";
 import { machineView, type MachineView } from "./machine";
 import { showActivity } from "./activity";
+import { ClaudeButtons, ReviewBox } from "./ReviewBox";
 import { UsageLine } from "./usage";
 import { checkServer, conversation, onDraft, setModel, takeDraft, useConversation, useModel, useServer } from "./state";
 
@@ -38,13 +40,6 @@ export function LocalAiView() {
     if (visible && server.phase !== "ok") checkServer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
-
-  // A different folder starts a fresh conversation (the model's file access is per folder).
-  const lastRoot = useRef(root);
-  useEffect(() => {
-    if (lastRoot.current !== root) conversation.reset();
-    lastRoot.current = root;
-  }, [root]);
 
   const pulled = server.models.some((m) => m.name === model || m.name === `${model}:latest`);
 
@@ -76,6 +71,7 @@ export function LocalAiView() {
           <ModelBar model={model} pulled={pulled} />
           <MachineBox visible={visible} />
           <Transcript items={items} />
+          <WaitingBar items={items} />
           <UsageLine usage={usage} busy={busy} />
           <Composer busy={busy} queued={queued} disabled={server.phase !== "ok" || !pulled} />
         </>
@@ -169,7 +165,13 @@ function Transcript({ items }: { items: Item[] }) {
       else setBehind(true);
     });
     watch.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => watch.disconnect();
+    // The panel getting shorter (the stats box arriving, the queue growing) shouldn't lose the bottom either.
+    const resize = new ResizeObserver(() => stick.current && toBottom());
+    resize.observe(el);
+    return () => {
+      watch.disconnect();
+      resize.disconnect();
+    };
   }, [any]);
   // Sending a message always brings you back down.
   const sent = items.filter((i) => i.kind === "user").length;
@@ -302,12 +304,66 @@ function Markdown({ text }: { text: string }) {
 
 const STATUS: Record<string, string> = { running: "…", waiting: "Waiting for you", done: "", error: "Failed", rejected: "Rejected" };
 
+/** Pinned above the input while a change waits for you, so it can't get lost in the transcript. */
+function WaitingBar({ items }: { items: Item[] }) {
+  const waiting = items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool" && i.status === "waiting");
+  if (!waiting.length) return null;
+  const w = waiting[0];
+  const c = w.change;
+  return (
+    <div className="lai-waiting" role="alert">
+      <div className="lai-waiting-head">
+        <span className="lai-waiting-dot" />
+        <span className="lai-waiting-text">
+          <b>Waiting for you:</b> {c?.before === null ? "create" : "change"} <code>{c?.rel ?? w.label}</code>
+          {c && (
+            <span className="muted">
+              {" "}
+              <span className="add">+{c.added}</span> <span className="del">−{c.removed}</span>
+            </span>
+          )}
+        </span>
+      </div>
+      {w.review && <ReviewBox review={w.review} />}
+      <div className="lai-approve">
+        <button className="primary" onClick={() => conversation.answer(w.id, true)}>
+          Apply
+        </button>
+        <button onClick={() => conversation.answer(w.id, false)}>Reject</button>
+        <ClaudeButtons item={w} />
+        <button
+          className="link"
+          title="Scroll to the change in the chat"
+          onClick={() => document.querySelector(`[data-lai-item="${w.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })}
+        >
+          Show
+        </button>
+        <span className="lai-waiting-spacer" />
+        <button className="link muted" title="Choose which changes skip this step" onClick={() => void runCommand("preferences.localAi")}>
+          Approval settings
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** On the Local AI icon in the activity bar: something waits for you. */
+export function WaitingBadge() {
+  const { items } = useConversation();
+  const n = items.filter((i) => i.kind === "tool" && i.status === "waiting").length;
+  return n ? (
+    <span className="activity-badge" title="A change is waiting for you to Apply or Reject">
+      {n}
+    </span>
+  ) : null;
+}
+
 function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const [open, setOpen] = useState(false);
   const waiting = item.status === "waiting";
   const c = item.change;
   return (
-    <div className={`lai-tool ${item.status}`}>
+    <div className={`lai-tool ${item.status}`} data-lai-item={item.id}>
       <div className="lai-tool-head" onClick={() => c && setOpen(!open)}>
         <span className="lai-tool-dot" />
         <span className="lai-tool-label">{item.label}</span>
@@ -333,12 +389,14 @@ function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
             ))}
             {c.diff.length > 400 && <div className="same">… {c.diff.length - 400} more lines</div>}
           </pre>
+          {item.review && <ReviewBox review={item.review} />}
           {waiting && (
             <div className="lai-approve">
               <button className="primary" onClick={() => conversation.answer(item.id, true)}>
                 Apply
               </button>
               <button onClick={() => conversation.answer(item.id, false)}>Reject</button>
+              <ClaudeButtons item={item} />
               <button className="link" onClick={() => conversation.answer(item.id, true, true)} title="Apply this and every later edit in this conversation without asking">
                 Apply all in this chat
               </button>

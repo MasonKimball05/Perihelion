@@ -3,10 +3,10 @@
 
 import { useSyncExternalStore } from "react";
 import * as api from "../../api";
-import { getState } from "../../store";
+import { getState, subscribe as subscribeStore } from "../../store";
 import { refreshAfterClaude } from "../claude/refresh";
-import { Conversation, type ToolHost } from "./agent";
-import { localAiSettings, ollamaChat, ollamaModels, ollamaVersion, type OllamaModel } from "./client";
+import { Conversation, type SavedConversation, type ToolHost } from "./agent";
+import { approvalRules, localAiSettings, ollamaChat, ollamaModels, ollamaVersion, type OllamaModel } from "./client";
 
 const samePath = (a: string, b: string) => a.replace(/\\/g, "/") === b.replace(/\\/g, "/");
 
@@ -43,7 +43,7 @@ function host(): ToolHost | null {
 
 export const conversation = new Conversation(ollamaChat, host, () => {
   const s = localAiSettings();
-  return { model: modelOverride ?? s.model, contextLength: s.contextLength, autoApproveEdits: s.autoApproveEdits };
+  return { model: modelOverride ?? s.model, contextLength: s.contextLength, approval: approvalRules(s), maxToolCalls: s.maxToolCalls };
 });
 
 // The model picked in the panel for this window (settings.json keeps the default).
@@ -122,4 +122,76 @@ export function takeDraft(): string {
 export function onDraft(l: () => void): () => void {
   draftListeners.add(l);
   return () => draftListeners.delete(l);
+}
+
+// Saving: each folder's conversation lives in ~/.loom/local-ai/ and comes back
+// when the folder opens again (also after quitting Loom). Saved a moment after
+// it changes (at most every 1.5 s while the model streams) and right away when
+// an answer finishes. "New conversation" saves the empty one.
+
+let savedRoot: string | null = null; // the folder the conversation belongs to
+let loading = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let lastBody = "";
+
+function saveNow() {
+  clearTimeout(timer);
+  timer = undefined;
+  if (!savedRoot || loading) return;
+  const data = { ...conversation.snapshot(), ...(modelOverride ? { model: modelOverride } : {}) };
+  const body = JSON.stringify(data);
+  if (body === lastBody) return;
+  lastBody = body;
+  const full: SavedConversation = { ...data, savedAt: Date.now() };
+  api.localAiSave(savedRoot, JSON.stringify(full)).catch((e) => console.warn(`Couldn't save the Local AI conversation: ${e}`));
+}
+
+async function openFolder(root: string | null) {
+  saveNow(); // the folder being left
+  savedRoot = root;
+  lastBody = "";
+  loading = true;
+  conversation.reset();
+  try {
+    const text = root ? await api.localAiLoad(root).catch(() => null) : null;
+    // Still the same folder, and you haven't started something new meanwhile.
+    if (text && savedRoot === root && !conversation.items.length) {
+      const saved = JSON.parse(text) as SavedConversation;
+      if (conversation.restore(saved)) {
+        modelOverride = typeof saved.model === "string" ? saved.model : null;
+        notify();
+        lastBody = JSON.stringify({ ...conversation.snapshot(), ...(modelOverride ? { model: modelOverride } : {}) });
+      }
+    }
+  } catch (e) {
+    console.warn(`Couldn't restore the Local AI conversation: ${e}`);
+  } finally {
+    if (savedRoot === root) loading = false;
+  }
+}
+
+let installed = false;
+/** Call once (the module's activate). */
+export function installSaving() {
+  if (installed) return;
+  installed = true;
+  let busy = conversation.busy;
+  conversation.subscribe(() => {
+    const finished = busy && !conversation.busy;
+    busy = conversation.busy;
+    if (finished) saveNow();
+    else if (!timer) timer = setTimeout(saveNow, 1500);
+  });
+  let root = getState().root;
+  if (root) void openFolder(root);
+  subscribeStore(() => {
+    const next = getState().root;
+    if (next === root) return;
+    root = next;
+    void openFolder(next);
+  });
+  // The picked model is part of what's saved.
+  listeners.add(() => {
+    if (!timer) timer = setTimeout(saveNow, 1500);
+  });
 }

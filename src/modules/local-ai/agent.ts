@@ -9,7 +9,8 @@
 // operations are passed in (ChatFn, ToolHost), so local-ai.test.ts drives it
 // with fakes. state.ts wires it to the real ones.
 
-import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, TOOLS, WRITE_TOOLS, writeRule, type DiffLine } from "./tools";
+import type { Review } from "./review";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -69,7 +70,10 @@ export interface Settings {
   model: string;
   /** Ollama's num_ctx; 0 leaves the server's own setting. */
   contextLength: number;
-  autoApproveEdits: boolean;
+  /** When changes skip the Apply step (tools.ts, skipsApproval). */
+  approval: ApprovalRules;
+  /** Tool calls allowed per message before it pauses for you (MAX_STEPS when unset). */
+  maxToolCalls?: number;
 }
 
 export interface ProposedChange {
@@ -100,24 +104,79 @@ export type Item =
       args?: Record<string, unknown>;
       /** Exactly what went back to the model, as it saw it. */
       output?: string;
+      /** Claude's second opinion on the change, when you asked for one (review.ts). */
+      review?: Review;
     }
   | { id: number; kind: "note" | "error"; text: string };
 
 /** Tool calls per message you send, so a model stuck in a loop stops on its own. */
 export const MAX_STEPS = 30;
+/** Writes to one file within one message before it's taken as going in circles. */
+export const MAX_WRITES_PER_FILE = 3;
 
-export function systemPrompt(folderName: string, tools: boolean): string {
+/** Two replies that say essentially the same thing (most of the same words, similar length). */
+export function similarText(a: string, b: string): boolean {
+  const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9_]+/g) ?? []);
+  const x = words(a);
+  const y = words(b);
+  if (x.size < 25 || y.size < 25) return false; // short replies ("Reading a.ts.") repeat naturally
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  return both / (x.size + y.size - both) >= 0.8;
+}
+
+const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
+
+/** The setting, kept to something sane: 1 to 500, MAX_STEPS when unset or not a number. */
+export function toolCallLimit(setting: number | undefined): number {
+  return typeof setting === "number" && Number.isFinite(setting) ? Math.min(500, Math.max(1, Math.round(setting))) : MAX_STEPS;
+}
+
+/**
+ * The project's instructions for the model, read at the start of each
+ * conversation: AGENTS.md (for any coding agent) and QWEN.md (for the local
+ * model only), at the top of the folder. Both are optional.
+ */
+export const RULE_FILES = ["AGENTS.md", "QWEN.md"];
+const MAX_RULES_CHARS = 16_000;
+
+export async function projectRules(host: ToolHost): Promise<{ name: string; text: string }[]> {
+  const out: { name: string; text: string }[] = [];
+  const root = host.root.replace(/[\\/]+$/, "");
+  for (const name of RULE_FILES) {
+    try {
+      const path = `${root}/${name}`;
+      const [rootReal, real] = await Promise.all([host.realPath(root), host.realPath(path)]);
+      if (!insideRoot(rootReal, real)) continue;
+      const text = (await host.readText(real))?.trim();
+      if (text) out.push({ name, text: text.length > MAX_RULES_CHARS ? text.slice(0, MAX_RULES_CHARS) + "\n… (cut off)" : text });
+    } catch {
+      // Unreadable: carry on without it.
+    }
+  }
+  return out;
+}
+
+export function systemPrompt(folderName: string, tools: boolean, rules: { name: string; text: string }[] = []): string {
   const base =
     `You are a coding assistant inside Loom, an IDE, working in the project folder "${folderName}". ` +
     `Be concise and practical. Use Markdown, with fenced code blocks for code.`;
-  if (!tools) return base + ` You can't open files yourself; ask the user to paste what you need.`;
+  const project = rules.length
+    ? `\n\nThe project's own instructions follow. Follow them; where they conflict with the user's latest message, ask before going ahead.\n` +
+      rules.map((r) => `\n----- ${r.name} -----\n${r.text}`).join("\n")
+    : "";
+  if (!tools) return base + ` You can't open files yourself; ask the user to paste what you need.` + project;
+  return withTools(base) + project;
+}
+
+function withTools(base: string): string {
   return (
     base +
     `\n\nYou can look at and change the project with tools:\n` +
     `- list_files, read_file and search to look around. Paths are relative to the project folder.\n` +
     `- edit_file to change part of a file (old_text must match exactly and appear once), write_file to create a file or replace one.\n` +
     `Read a file before editing it. Make the change the user asked for rather than describing it, then say briefly what you changed. ` +
-    `The user approves every write; if one is rejected, don't retry it unchanged, ask what they'd like instead. ` +
+    `The user may need to approve a write before it happens; if one is rejected, don't retry it unchanged, ask what they'd like instead. ` +
     `You can't run programs: when something needs running, tell the user the command.`
   );
 }
@@ -156,6 +215,22 @@ export interface Usage {
   turn: { input: number; output: number; ms: number };
 }
 
+/** A conversation as saved on disk (~/.loom/local-ai/, one file per folder; see state.ts). */
+export interface SavedConversation {
+  version: 1;
+  savedAt: number;
+  /** The model picked in the panel, if not the default. */
+  model?: string;
+  items: Item[];
+  messages: ChatMessage[];
+  queued: string[];
+  toolsOff: boolean;
+  usage: Usage;
+}
+
+/** Diff lines kept per change on disk (the views show 3000 at most). */
+const SAVED_DIFF_LINES = 3000;
+
 const noUsage = (): Usage => ({ input: 0, output: 0, requests: 0, workMs: 0, since: 0, turn: { input: 0, output: 0, ms: 0 } });
 
 export class Conversation {
@@ -174,6 +249,8 @@ export class Conversation {
   private nextId = 1;
   private run: ChatRun | null = null;
   private stopped = false;
+  /** AGENTS.md / QWEN.md as read when this conversation started. */
+  private rules: { name: string; text: string }[] = [];
   /** Bumped by every message and every Stop: a run that wakes up after it was abandoned sees it's stale and quietly ends. */
   private gen = 0;
   /** The last answer failed: the queue waits rather than sending into the same error. */
@@ -181,6 +258,8 @@ export class Conversation {
   /** The tool row runTool just made, so its output can be recorded. */
   private lastTool = 0;
   private waiting = new Map<number, (yes: boolean) => void>();
+  /** Why you rejected a change (Claude's notes), passed on to the model. */
+  private reasons = new Map<number, string>();
   private listeners = new Set<() => void>();
 
   constructor(
@@ -220,7 +299,71 @@ export class Conversation {
     this.queued = [];
     this.allowEdits = false;
     this.usage = noUsage();
+    this.rules = [];
     this.changed();
+  }
+
+  /** Everything needed to carry on later. Whole file contents of edits are left out (the diff stays). */
+  snapshot(): Omit<SavedConversation, "savedAt" | "model"> {
+    return {
+      version: 1,
+      items: this.items.map((it) =>
+        it.kind === "tool" && it.change
+          ? { ...it, change: { ...it.change, before: it.change.before === null ? null : "", after: "", diff: it.change.diff.slice(0, SAVED_DIFF_LINES) } }
+          : it,
+      ),
+      messages: this.messages,
+      queued: this.queued,
+      toolsOff: this.toolsOff,
+      usage: this.usage.since ? this.usageSoFar() : this.usage,
+    };
+  }
+
+  /** The usage as if the current message ended now. */
+  private usageSoFar(): Usage {
+    const ms = Math.max(0, this.now() - this.usage.since);
+    return { ...this.usage, since: 0, workMs: this.usage.workMs + ms, turn: { ...this.usage.turn, ms } };
+  }
+
+  /**
+   * Picks a saved conversation back up. Anything that was mid-way when it was
+   * saved (a reply streaming, a tool running, an edit waiting for you) is marked
+   * interrupted, and the model is told so; edits are never re-proposed or applied.
+   * Returns false (and changes nothing) if it's busy or the data isn't usable.
+   */
+  restore(saved: unknown): boolean {
+    if (this.busy) return false;
+    const s = saved as Partial<SavedConversation> | null;
+    if (!s || s.version !== 1 || !Array.isArray(s.items) || !Array.isArray(s.messages)) return false;
+    let interrupted = 0;
+    const items = s.items.map((it): Item => {
+      if (it.kind === "assistant" && it.streaming) return { ...it, streaming: false };
+      if (it.kind === "tool" && (it.status === "running" || it.status === "waiting")) {
+        interrupted++;
+        return { ...it, status: "error", result: "Interrupted: Loom closed first", ...(it.review?.status === "running" ? { review: { ...it.review, status: "error" as const, error: "Interrupted" } } : {}) };
+      }
+      return it;
+    });
+    // Every tool call the model made needs an answer in its history, or it gets confused.
+    const messages = [...s.messages];
+    const lastCall = messages.map((m) => m.role === "assistant" && !!m.tool_calls?.length).lastIndexOf(true);
+    if (lastCall >= 0) {
+      const calls = messages[lastCall].tool_calls ?? [];
+      const answered = messages.slice(lastCall + 1).filter((m) => m.role === "tool").length;
+      for (const call of calls.slice(answered)) {
+        messages.push({ role: "tool", tool_name: call.function?.name ?? "", content: "Not run: Loom was closed before this finished. Nothing was changed; ask again if it's still needed." });
+      }
+    }
+    this.items = items;
+    this.messages = messages;
+    this.queued = Array.isArray(s.queued) ? s.queued.filter((q) => typeof q === "string") : [];
+    this.toolsOff = !!s.toolsOff;
+    this.allowEdits = false; // "allow edits" is never carried over
+    this.usage = { ...noUsage(), ...(s.usage ?? {}), since: 0 };
+    this.nextId = items.reduce((m, it) => Math.max(m, it.id), 0) + 1;
+    if (interrupted) this.add({ kind: "note", text: `Loom closed while ${interrupted === 1 ? "a step was" : `${interrupted} steps were`} in progress, so ${interrupted === 1 ? "it was" : "they were"} stopped. Send a message to carry on.` });
+    this.changed();
+    return true;
   }
 
   /** Sends now, or (while the model is busy) queues it for when it's done. */
@@ -260,8 +403,7 @@ export class Conversation {
   private finishTurn() {
     this.busy = false;
     this.run = null;
-    const ms = Math.max(0, this.now() - this.usage.since);
-    this.usage = { ...this.usage, since: 0, workMs: this.usage.workMs + ms, turn: { ...this.usage.turn, ms } };
+    this.usage = this.usageSoFar();
     for (const it of this.items) if (it.kind === "assistant" && it.streaming) this.patch(it.id, { streaming: false });
     this.changed();
   }
@@ -271,9 +413,15 @@ export class Conversation {
     return this.stopped || gen !== this.gen;
   }
 
+  /** Records Claude's review of a change (claudeReview.ts streams into this). */
+  setReview(itemId: number, review: Review) {
+    if (this.items.some((i) => i.id === itemId && i.kind === "tool")) this.patch(itemId, { review });
+  }
+
   /** The user's answer to a proposed write. */
-  answer(itemId: number, yes: boolean, allowRest = false) {
+  answer(itemId: number, yes: boolean, allowRest = false, reason?: string) {
     if (yes && allowRest) this.allowEdits = true;
+    if (!yes && reason && this.waiting.has(itemId)) this.reasons.set(itemId, reason);
     this.waiting.get(itemId)?.(yes);
     this.waiting.delete(itemId);
   }
@@ -281,9 +429,7 @@ export class Conversation {
   async send(text: string): Promise<void> {
     if (this.busy || !text.trim()) return;
     const host = this.host();
-    if (!this.messages.length) this.messages.push({ role: "system", content: systemPrompt(host ? basename(host.root) : "(no folder open)", !!host && !this.toolsOff) });
     this.add({ kind: "user", text });
-    this.messages.push({ role: "user", content: text });
     this.busy = true;
     this.stopped = false;
     this.failed = false;
@@ -291,6 +437,15 @@ export class Conversation {
     this.usage = { ...this.usage, since: this.now(), turn: { input: 0, output: 0, ms: 0 } };
     this.changed();
     try {
+      if (!this.messages.length) {
+        // A new conversation: the project's own instructions go in with Loom's.
+        const rules = host ? await projectRules(host) : [];
+        if (gen !== this.gen) return;
+        this.rules = rules;
+        this.messages.push({ role: "system", content: systemPrompt(host ? basename(host.root) : "(no folder open)", !!host && !this.toolsOff, rules) });
+        if (rules.length) this.add({ kind: "note", text: `Following the project's instructions in ${rules.map((r) => r.name).join(" and ")}.` });
+      }
+      this.messages.push({ role: "user", content: text });
       await this.loop(gen);
     } finally {
       if (gen === this.gen) this.finishTurn();
@@ -310,15 +465,35 @@ export class Conversation {
   private async loop(gen: number) {
     // Counts tool calls, not replies: one reply can ask for several.
     let calls = 0;
+    // Going in circles: the same reply again, or the same file written over and over.
+    let lastText = "";
+    const writes = new Map<string, number>();
+    const pause = (why: string) => this.add({ kind: "note", text: `Paused: ${why} Send a message to steer it, or "continue" if it was on track.` });
     for (;;) {
       if (this.halted(gen)) return;
       const reply = await this.ask(gen);
       if (!reply) return;
       if (!reply.tool_calls?.length) return;
+      if (lastText && similarText(lastText, reply.content ?? "")) {
+        this.answerUnrun(reply, "Not run: you were repeating your previous reply. Stop and wait for the user.");
+        return pause("it repeated its previous reply almost word for word.");
+      }
+      lastText = reply.content ?? "";
       for (const call of reply.tool_calls) {
         if (this.halted(gen)) return;
-        if (calls >= MAX_STEPS) {
-          this.add({ kind: "note", text: `Stopped after ${MAX_STEPS} tool calls. Send a message to let it continue.` });
+        const name = call.function?.name ?? "";
+        if (WRITE_TOOLS.has(name)) {
+          const path = String(parseArgs(call.function?.arguments).path ?? "");
+          const n = (writes.get(path) ?? 0) + 1;
+          writes.set(path, n);
+          if (n > MAX_WRITES_PER_FILE) {
+            this.answerUnrun(reply, `Not run: you've already written ${path} ${MAX_WRITES_PER_FILE} times for this message. Stop and wait for the user.`);
+            return pause(`it tried to write ${path} a ${ordinal(n)} time for the same message.`);
+          }
+        }
+        const limit = toolCallLimit(this.settings().maxToolCalls);
+        if (calls >= limit) {
+          this.add({ kind: "note", text: `Paused after ${limit} tool calls (the limit per message, in Settings → Git & AI). Send "continue" to let it carry on.` });
           return;
         }
         calls++;
@@ -328,6 +503,12 @@ export class Conversation {
         this.messages.push({ role: "tool", tool_name: call.function?.name ?? "", content });
       }
     }
+  }
+
+  /** Answers a reply's tool calls without running them, so the model's history stays well-formed. */
+  private answerUnrun(reply: ChatMessage, why: string) {
+    const answered = this.messages.slice(this.messages.lastIndexOf(reply) + 1).filter((m) => m.role === "tool").length;
+    for (const call of (reply.tool_calls ?? []).slice(answered)) this.messages.push({ role: "tool", tool_name: call.function?.name ?? "", content: why });
   }
 
   /** One request to the model. Returns its message, or null if it failed or was stopped. */
@@ -389,7 +570,7 @@ export class Conversation {
         this.toolsOff = true;
         this.items = this.items.filter((x) => x.id !== item.id);
         this.add({ kind: "note", text: `${s.model} can't use tools, so it can't open or edit files. Continuing as a plain chat; try qwen3-coder or gpt-oss for file access.` });
-        if (this.messages[0]?.role === "system") this.messages[0] = { role: "system", content: systemPrompt(host ? basename(host.root) : "", false) };
+        if (this.messages[0]?.role === "system") this.messages[0] = { role: "system", content: systemPrompt(host ? basename(host.root) : "", false, this.rules) };
         return this.ask(gen);
       }
       if (!text && !calls.length) this.items = this.items.filter((x) => x.id !== item.id);
@@ -476,11 +657,14 @@ export class Conversation {
       const diff = lineDiff(before ?? "", after);
       const change: ProposedChange = { rel: where.rel, path: where.path, before, after, diff, ...(({ added, removed }) => ({ added, removed }))(diffStat(diff)) };
       // Files that can run commands are always shown first, whatever the settings say.
-      const preApproved = rule === "ok" && (this.allowEdits || this.settings().autoApproveEdits);
+      const preApproved = skipsApproval(where.rel, before === null, this.settings().approval, this.allowEdits);
       const yes = preApproved || (await this.askApproval(item.id, change));
       if (!yes) {
         this.patch(item.id, { status: "rejected", change });
-        return this.stopped ? "The user stopped the conversation." : "The user rejected this change. Nothing was written.";
+        const reason = this.reasons.get(item.id);
+        this.reasons.delete(item.id);
+        if (this.stopped) return "The user stopped the conversation.";
+        return reason ? `The user rejected this change. Nothing was written.\n\n${reason}` : "The user rejected this change. Nothing was written.";
       }
       // While the change waited for approval, the file may have changed: never write over that.
       if (host.hasUnsavedEdits(where.path) || (await host.readText(real)) !== before) {

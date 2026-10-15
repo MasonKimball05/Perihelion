@@ -9,7 +9,7 @@
 //   state.ts     the window's conversation, wired to real files and Ollama
 //   client.ts    the Rust calls (src-tauri/src/ollama.rs) and streaming
 //
-// Settings: "localAi": { "host", "model", "contextLength", "autoApproveEdits" }.
+// Settings: "localAi": { "host", "model", "contextLength", "approve", "askFor", "skipFor" }.
 
 import { registerCommand } from "../../commands";
 import { registerSidePane, registerSidebarView, type LoomModule } from "../../moduleApi";
@@ -20,9 +20,9 @@ import { pick } from "../../ui/Palette";
 import { getState, subscribe, toast } from "../../store";
 import { codeContext } from "../claude/context";
 import { formatSize } from "./client";
-import { LocalAiView, LOCAL_AI_ICON, showLocalAi } from "./panel";
+import { LocalAiView, LOCAL_AI_ICON, showLocalAi, WaitingBadge } from "./panel";
 import { localPrompt, type LocalPromptKind } from "./prompts";
-import { checkServer, conversation, currentModel, setDraft, setModel } from "./state";
+import { checkServer, conversation, currentModel, installSaving, setDraft, setModel } from "./state";
 import "./local-ai.css";
 
 async function fromEditor(kind: LocalPromptKind) {
@@ -62,7 +62,9 @@ export const localAiModule: LoomModule = {
   name: "Local AI",
   description: "Chat with a model running in Ollama (e.g. Qwen) on this computer or another one. It can read the open folder and, with your approval, edit files.",
   activate() {
-    registerSidebarView({ id: "local-ai", title: "Local AI", icon: LOCAL_AI_ICON, order: 26, component: LocalAiView });
+    // Each folder's conversation is saved and comes back when the folder opens again.
+    installSaving();
+    registerSidebarView({ id: "local-ai", title: "Local AI", icon: LOCAL_AI_ICON, order: 26, component: LocalAiView, badge: WaitingBadge });
     // The full activity window: always mounted, so it survives switching the sidebar.
     registerSidePane({ id: "local-ai-activity", order: 999, component: ActivityWindow });
 

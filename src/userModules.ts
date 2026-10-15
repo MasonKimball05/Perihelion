@@ -32,6 +32,7 @@ import { registerSessionPart } from "./sessionParts";
 import { pick } from "./ui/Palette";
 import { openDialog } from "./ui/Dialog";
 import { ICONS } from "./ui/Icon";
+import { refreshMenu } from "./menu";
 
 /**
  * A view from plain DOM: `render(el)` fills the element (and may return a
@@ -114,6 +115,7 @@ export async function loadUserModules(announce = false) {
   status = results;
   // The shell reads the registry when it renders: nudge it to pick up new views.
   update((s) => ({ layout: { ...s.layout } }));
+  refreshMenu(); // their commands can appear in the menu bar
   if (announce) {
     const ok = results.filter((r) => !r.error).length;
     toast(files.length ? `Loaded ${ok} of ${files.length} module${files.length === 1 ? "" : "s"} from ~/.loom/modules.` : "No modules in ~/.loom/modules yet.");

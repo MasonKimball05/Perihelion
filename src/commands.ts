@@ -6,7 +6,7 @@
 // called from anywhere.
 
 import { getState } from "./store";
-import { CHORD_TIMEOUT_MS, MODIFIER_KEYS, chordStep, chordTimeout, eventToBinding, normalize } from "./keys";
+import { CHORD_TIMEOUT_MS, MODIFIER_KEYS, chordStep, chordTimeout, eventToBinding, isMac, normalize } from "./keys";
 
 export interface Command {
   id: string;
@@ -18,6 +18,11 @@ export interface Command {
   run: () => void | Promise<void>;
   /** Hide from the palette (still runnable by key). */
   hidden?: boolean;
+  /**
+   * A key something else handles (the editor's own Mod-f, Mod-/), shown in
+   * menus only. Loom's key handler ignores it. Per platform when they differ.
+   */
+  hint?: string | { mac: string; other: string };
 }
 
 const commands = new Map<string, Command>();
@@ -34,6 +39,14 @@ export async function runCommand(id: string) {
   const c = commands.get(id);
   if (!c) throw new Error(`No command "${id}"`);
   await c.run();
+}
+
+/** The key to show for a command in menus: its binding, or else its hint. */
+export function shownKey(id: string, mac = isMac): string {
+  const bound = keyFor(id);
+  if (bound) return bound;
+  const h = commands.get(id)?.hint;
+  return !h ? "" : typeof h === "string" ? h : mac ? h.mac : h.other;
 }
 
 /** The key a command is bound to after applying the user's overrides. */
@@ -95,8 +108,18 @@ function setPending(keys: string | null) {
 }
 
 function runSafely(id: string) {
+  lastByKey = { id, at: Date.now() };
   runCommand(id).catch((err) => console.error(err));
 }
+
+// For the menu bar (menu.ts): a native menu shortcut can fire for a key Loom
+// just handled itself, or for a key meant for the terminal.
+let lastByKey = { id: "", at: 0 };
+let lastStroke = { stroke: "", at: 0 };
+/** The command the key handler ran in the last `ms`, if any. */
+export const ranByKeyWithin = (id: string, ms: number) => lastByKey.id === id && Date.now() - lastByKey.at < ms;
+/** The last key pressed (as a binding), if it was in the last `ms`. */
+export const strokeWithin = (ms: number) => (Date.now() - lastStroke.at < ms ? lastStroke.stroke : "");
 
 /**
  * Global shortcut handling. It listens in the capture phase so it sees keys
@@ -109,7 +132,9 @@ export function installKeyHandler() {
     "keydown",
     (e) => {
       if (e.isComposing || MODIFIER_KEYS.has(e.key)) return;
-      const step = chordStep(keymap(), pending, eventToBinding(e));
+      const stroke = eventToBinding(e);
+      lastStroke = { stroke, at: Date.now() };
+      const step = chordStep(keymap(), pending, stroke);
       if (step.pending !== pending) setPending(step.pending);
       if (step.unbound) setUnbound(step.unbound);
       if (!step.consume) return;

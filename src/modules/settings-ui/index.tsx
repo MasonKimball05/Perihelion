@@ -14,9 +14,9 @@ import { onRecordKey, rememberStartupModules, revealSection, SettingsView } from
 import type { SectionId } from "./schema";
 import "./settings-ui.css";
 
-function openSettings(section?: SectionId) {
+function openSettings(section?: SectionId, search?: string) {
   openView("settings", "Settings");
-  if (section) revealSection(section);
+  if (section) revealSection(section, search);
 }
 
 export const settingsUiModule: LoomModule = {
@@ -32,6 +32,12 @@ export const settingsUiModule: LoomModule = {
       category: "Preferences",
       title: "Open Keyboard Shortcuts",
       run: () => openSettings("keyboard"),
+    });
+    registerCommand({
+      id: "preferences.localAi",
+      category: "Preferences",
+      title: "Open Local AI Settings (what waits for Apply)",
+      run: () => openSettings("tools", "Local model:"),
     });
     registerCommand({
       id: "preferences.languageServers",

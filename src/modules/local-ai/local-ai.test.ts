@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Conversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
-import { applyEdit, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
+import { Conversation, similarText, toolCallLimit, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
+import { applyEdit, fileFilter, globMatch, insideRoot, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
+import { parseReview, rejectionNotes, reviewContext, reviewFix, reviewPrompt, type Review } from "./review";
 
 describe("resolvePath", () => {
   it("keeps paths inside the folder", () => {
@@ -137,7 +138,7 @@ function fakeHost(files: Record<string, string>, opts: { dirty?: string[]; links
   return { host, files, written };
 }
 
-const settings = (autoApproveEdits = false) => () => ({ model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits });
+const settings = (autoApproveEdits = false) => () => ({ model: "qwen3-coder:30b", contextLength: 0, approval: { approve: autoApproveEdits ? ("all" as const) : ("ask" as const), askFor: "", skipFor: "" } });
 const kinds = (items: Item[]) => items.map((i) => (i.kind === "tool" ? `tool:${i.name}:${i.status}` : i.kind));
 
 describe("Conversation", () => {
@@ -246,6 +247,17 @@ describe("Conversation", () => {
     expect(last(c.items)).toMatchObject({ kind: "note" });
   });
 
+  it("uses the tool-call limit from settings", async () => {
+    const { host } = fakeHost({ "/proj/a.txt": "a" });
+    const many: ChatChunk[] = [{ message: { content: "", tool_calls: Array.from({ length: 8 }, () => ({ function: { name: "read_file", arguments: { path: "a.txt" } } })) } }, { done: true }];
+    const { chat } = script(many, say("never reached"));
+    const c = new Conversation(chat, () => host, () => ({ ...settings()(), maxToolCalls: 5 }));
+    await c.send("go");
+    expect(c.items.filter((i) => i.kind === "tool").length).toBe(5);
+    expect(last(c.items)).toMatchObject({ kind: "note", text: expect.stringContaining("after 5 tool calls") });
+    expect([toolCallLimit(undefined), toolCallLimit(0), toolCallLimit(9999), toolCallLimit(12.4), toolCallLimit(NaN)]).toEqual([30, 1, 500, 12, 30]);
+  });
+
   it("applies without asking when auto-approve is on", async () => {
     const { host, files } = fakeHost({});
     const { chat } = script(call("write_file", { path: "src/new.py", content: "print(1)\n" }), say("Created."));
@@ -307,7 +319,7 @@ describe("Conversation", () => {
 
   it("sends num_ctx when a context length is set", async () => {
     const { chat, requests } = script(say("ok"));
-    const c = new Conversation(chat, () => null, () => ({ model: "m", contextLength: 32768, autoApproveEdits: false }));
+    const c = new Conversation(chat, () => null, () => ({ model: "m", contextLength: 32768, approval: { approve: "ask" as const, askFor: "", skipFor: "" } }));
     await c.send("hi");
     expect(requests[0].options).toEqual({ num_ctx: 32768 });
   });
@@ -387,16 +399,17 @@ describe("queued messages", () => {
     expect(c.queued).toEqual([]);
   });
 
-  it("sends at once when the model isn't busy, and lets you drop one", () => {
+  it("sends at once when the model isn't busy, and lets you drop one", async () => {
     const { chat, requests } = script(say("Hi."));
     const c = new Conversation(chat, () => fakeHost({}).host, settings());
     c.enqueue("hello");
     expect(c.busy).toBe(true);
-    expect(requests.length).toBe(1);
     c.enqueue("a");
     c.enqueue("b");
     c.unqueue(0);
     expect(c.queued).toEqual(["b"]);
+    await until(() => requests.length >= 1);
+    expect(requests[0].messages.map((m) => m.content)).toContain("hello");
   });
 
   it("Stop leaves the queue for you instead of sending it", async () => {
@@ -406,7 +419,7 @@ describe("queued messages", () => {
     c.enqueue("two");
     c.stop();
     await first;
-    expect(requests.length).toBe(1);
+    expect(requests.length).toBeLessThanOrEqual(1); // "two" never went
     expect(c.takeQueued()).toEqual(["two"]);
     expect(c.queued).toEqual([]);
   });
@@ -480,7 +493,8 @@ describe("Stop when something hangs", () => {
   it("goes idle at once, even if the stuck step never answers, and the next message works", async () => {
     const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
     // The file read never comes back.
-    host.readText = () => new Promise(() => {});
+    const read = host.readText;
+    host.readText = (p) => (p.endsWith("a.py") ? new Promise(() => {}) : read(p));
     const { chat } = script(call("read_file", { path: "a.py" }), say("Fresh answer"));
     const c = new Conversation(chat, () => host, settings());
     void c.send("read it");
@@ -509,5 +523,211 @@ describe("Stop when something hangs", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(c.busy).toBe(false);
     expect(c.messages.length).toBe(before + 1); // its partial text, kept as the answer so far
+  });
+});
+
+describe("saving and restoring", () => {
+  it("brings a conversation back so the model can carry on", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(call("read_file", { path: "a.py" }), say("It sets x."));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("what's in a.py?");
+    const saved = JSON.parse(JSON.stringify(c.snapshot()));
+
+    const { chat: chat2, requests } = script(say("Still x = 1."));
+    const d = new Conversation(chat2, () => host, settings());
+    expect(d.restore(saved)).toBe(true);
+    expect(kinds(d.items)).toEqual(kinds(c.items));
+    expect(d.usage.requests).toBe(2);
+    await d.send("and now?");
+    // The model gets the whole earlier history.
+    expect(requests[0].messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "user"]);
+    // New items don't reuse ids.
+    expect(new Set(d.items.map((i) => i.id)).size).toBe(d.items.length);
+  });
+
+  it("marks what was mid-way as interrupted and answers the model's unanswered tool call", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }));
+    const c = new Conversation(chat, () => host, settings());
+    void c.send("change it");
+    await new Promise((r) => setTimeout(r, 10));
+    const waiting = c.items.find((i) => i.kind === "tool") as Extract<Item, { kind: "tool" }>;
+    expect(waiting.status).toBe("waiting");
+    const saved = JSON.parse(JSON.stringify(c.snapshot()));
+    expect(saved.usage.since).toBe(0);
+    // Whole file contents aren't saved, the diff is.
+    expect(saved.items.find((i: Item) => i.kind === "tool").change).toMatchObject({ before: "", after: "" });
+
+    const d = new Conversation(script().chat, () => host, settings());
+    expect(d.restore(saved)).toBe(true);
+    const tool = d.items.find((i) => i.kind === "tool") as Extract<Item, { kind: "tool" }>;
+    expect(tool.status).toBe("error");
+    expect(d.items[d.items.length - 1].kind).toBe("note");
+    expect(d.messages[d.messages.length - 1]).toMatchObject({ role: "tool", tool_name: "edit_file" });
+    expect(d.busy).toBe(false);
+    expect(d.allowEdits).toBe(false);
+  });
+
+  it("refuses junk", () => {
+    const c = new Conversation(script().chat, () => null, settings());
+    expect(c.restore(null)).toBe(false);
+    expect(c.restore({ version: 2, items: [], messages: [] })).toBe(false);
+    expect(c.restore({ version: 1 })).toBe(false);
+  });
+});
+
+describe("approval rules", () => {
+  const rules = (approve: "ask" | "edits" | "all", askFor = "", skipFor = "") => ({ approve, askFor, skipFor });
+  it("matches patterns the way people write them", () => {
+    expect(globMatch("README.md", "*.md")).toBe(true);
+    expect(globMatch("docs/guide/intro.md", "*.md")).toBe(true); // no "/": any folder
+    expect(globMatch("docs/guide/intro.md", "docs/")).toBe(true);
+    expect(globMatch("docs/guide/intro.md", "docs/**")).toBe(true);
+    expect(globMatch("src/docs/a.md", "docs/")).toBe(false);
+    expect(globMatch("src/a.ts", "src/*.ts")).toBe(true);
+    expect(globMatch("src/x/a.ts", "src/*.ts")).toBe(false);
+    expect(globMatch("src/x/a.ts", "src/**/*.ts")).toBe(true);
+    expect(globMatch("src/a.ts", "src/**/*.ts")).toBe(true);
+    expect(globMatch("web/package.json", "package.json")).toBe(true);
+    expect(globMatch("a.min.js", "a.js")).toBe(false); // dots are literal
+  });
+
+  it("decides what waits for Apply", () => {
+    expect(skipsApproval("src/a.ts", false, rules("ask"))).toBe(false);
+    expect(skipsApproval("src/a.ts", false, rules("edits"))).toBe(true);
+    expect(skipsApproval("src/new.ts", true, rules("edits"))).toBe(false);
+    expect(skipsApproval("src/new.ts", true, rules("all"))).toBe(true);
+    // skipFor beats the mode; askFor beats both, and "allow edits for this chat".
+    expect(skipsApproval("docs/a.md", true, rules("ask", "", "docs/"))).toBe(true);
+    expect(skipsApproval("package.json", false, rules("all", "package.json"))).toBe(false);
+    expect(skipsApproval("package.json", false, rules("ask", "package.json", "*.json"), true)).toBe(false);
+    // Folders that can run things always wait.
+    expect(skipsApproval(".github/workflows/ci.yml", false, rules("all", "", "**"), true)).toBe(false);
+  });
+
+  it("is what the conversation uses", async () => {
+    const { host, written } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }), say("Done."));
+    const c = new Conversation(chat, () => host, () => ({ model: "m", contextLength: 0, approval: rules("edits") }));
+    await c.send("change it");
+    expect(written).toEqual(["/proj/a.py"]);
+  });
+});
+
+describe("the project's instructions", () => {
+  it("puts AGENTS.md and QWEN.md in the system prompt and says so", async () => {
+    const { host } = fakeHost({ "/proj/AGENTS.md": "Never add dependencies.", "/proj/QWEN.md": "Small steps only." });
+    const { chat, requests } = script(say("OK"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hi");
+    const sys = requests[0].messages[0];
+    expect(sys.role).toBe("system");
+    expect(sys.content).toContain("----- AGENTS.md -----\nNever add dependencies.");
+    expect(sys.content).toContain("----- QWEN.md -----\nSmall steps only.");
+    expect(kinds(c.items)).toEqual(["user", "note", "assistant"]);
+  });
+
+  it("works without them, and skips one that leads outside the project", async () => {
+    const { host } = fakeHost({ "/elsewhere/AGENTS.md": "secret" }, { links: { "/proj/AGENTS.md": "/elsewhere/AGENTS.md" } });
+    const { chat, requests } = script(say("OK"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hi");
+    expect(requests[0].messages[0].content).not.toContain("secret");
+    expect(kinds(c.items)).toEqual(["user", "assistant"]);
+  });
+
+  it("always asks before changing them", () => {
+    const all = { approve: "all" as const, askFor: "", skipFor: "**" };
+    expect(skipsApproval("AGENTS.md", false, all, true)).toBe(false);
+    expect(skipsApproval("QWEN.md", false, all, true)).toBe(false);
+    expect(skipsApproval("docs/AGENTS.md", false, all, true)).toBe(true);
+  });
+});
+
+describe("Claude's review", () => {
+  const change = { rel: "src/a.ts", path: "/proj/src/a.ts", before: "x\n", after: "y\n", diff: [{ kind: "del" as const, text: "x" }, { kind: "add" as const, text: "y" }], added: 1, removed: 1 };
+
+  it("asks with the task, what the model said, and the diff", () => {
+    const items: Item[] = [
+      { id: 1, kind: "user", text: "old task" },
+      { id: 2, kind: "user", text: "Rename x to y" },
+      { id: 3, kind: "assistant", text: "Reading a.ts first.", thinking: "", streaming: false },
+      { id: 4, kind: "tool", name: "edit_file", label: "Edit src/a.ts", status: "waiting", change },
+    ];
+    const { task, reasoning } = reviewContext(items, 4);
+    expect(task).toBe("Rename x to y");
+    expect(reasoning).toBe("Reading a.ts first.");
+    const p = reviewPrompt(change, task, reasoning);
+    expect(p).toContain("> Rename x to y");
+    expect(p).toContain("an edit to src/a.ts (+1 −1)");
+    expect(p).toContain("- x\n+ y");
+    expect(p).toContain("VERDICT: OK");
+  });
+
+  it("reads the verdict and the problems, also from bold Markdown", () => {
+    expect(parseReview("VERDICT: OK\nLooks fine.")).toEqual({ verdict: "ok", problems: [] });
+    const r = parseReview("**VERDICT: PROBLEMS**\n- `rangeRef` isn't exported from claude/context\n- uses Preact\nFIX: import from prompts.ts");
+    expect(r.verdict).toBe("problems");
+    expect(r.problems).toEqual(["`rangeRef` isn't exported from claude/context", "uses Preact"]);
+    expect(parseReview("Let me read the file first").verdict).toBe("unclear");
+    expect(reviewFix("VERDICT: PROBLEMS\n- a\nFIX: import from prompts.ts")).toBe("import from prompts.ts");
+  });
+
+  it("passes Claude's notes to the model when you reject with them", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }), say("Fixed."));
+    const c = new Conversation(chat, () => host, settings());
+    const sending = c.send("change it");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    const tool = c.items.find((i) => i.kind === "tool")!;
+    const review: Review = { status: "done", text: "VERDICT: PROBLEMS\n- x must stay 1\nFIX: leave it", verdict: "problems", problems: ["x must stay 1"] };
+    c.setReview(tool.id, review);
+    expect((c.items.find((i) => i.id === tool.id) as Extract<Item, { kind: "tool" }>).review?.verdict).toBe("problems");
+    c.answer(tool.id, false, false, rejectionNotes(review));
+    await sending;
+    const sent = requests[1].messages[requests[1].messages.length - 1];
+    expect(sent.role).toBe("tool");
+    expect(sent.content).toContain("rejected");
+    expect(sent.content).toContain("- x must stay 1");
+    expect(sent.content).toContain("Suggested fix: leave it");
+  });
+});
+
+describe("going in circles", () => {
+  const summary = (n: number) =>
+    `Summary: I have successfully implemented the first part of Phase 2, adding the Send to Local AI command to the Claude module. ` +
+    `Files changed: src/modules/claude/index.tsx with the new command and import statements. It follows existing patterns, uses registerCommand, ` +
+    `and is ready to be extended with content extraction when the Claude session API allows it. Verification: the code compiles (${n}).`;
+  const writeDoc = (n: number): ChatChunk[] => [
+    { message: { content: summary(n), tool_calls: [{ function: { name: "write_file", arguments: { path: "docs/notes.md", content: `v${n}` } } }] } },
+    { done: true },
+  ];
+
+  it("pauses when the model repeats the same reply", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(writeDoc(1), writeDoc(2), writeDoc(3), say("never"));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("go");
+    expect(requests.length).toBe(2);
+    expect(last(c.items)).toMatchObject({ kind: "note", text: expect.stringContaining("repeated its previous reply") });
+    // The unrun call is still answered in the model's history.
+    expect(c.messages[c.messages.length - 1]).toMatchObject({ role: "tool", content: expect.stringContaining("Not run") });
+  });
+
+  it("pauses on the 4th write to the same file in one message", async () => {
+    const { host } = fakeHost({});
+    const write = (n: number): ChatChunk[] => [{ message: { content: `Version ${n}.`, tool_calls: [{ function: { name: "write_file", arguments: { path: "a.md", content: `v${n}` } } }] } }, { done: true }];
+    const { chat } = script(write(1), write(2), write(3), write(4), say("never"));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("go");
+    expect(c.items.filter((i) => i.kind === "tool").length).toBe(3);
+    expect(last(c.items)).toMatchObject({ kind: "note", text: expect.stringContaining("a 4th time") });
+  });
+
+  it("tells similar replies from different ones", () => {
+    expect(similarText(summary(1), summary(2))).toBe(true);
+    expect(similarText("Reading a.ts.", "Reading a.ts.")).toBe(false);
+    expect(similarText(summary(1), "Now I'll add the import to panel.tsx, then wire the button to the command and check that the toast wording matches the other Claude commands in index.tsx and the settings schema descriptions.")).toBe(false);
   });
 });

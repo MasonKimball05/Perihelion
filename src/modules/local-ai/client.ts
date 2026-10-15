@@ -7,13 +7,23 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getState } from "../../store";
 import type { ChatChunk, ChatFn, ChatRequest, ChatRun, Settings } from "./agent";
 import type { MachineStats } from "./machine";
+import type { ApprovalRules } from "./tools";
 
-export interface LocalAiSettings extends Settings {
+export interface LocalAiSettings extends Omit<Settings, "approval">, ApprovalRules {
   /** Where Ollama listens: this machine, or another one (http://desktop:11434 over Tailscale). */
   host: string;
+  /** Before approve existed: true meant "all". */
+  autoApproveEdits?: boolean;
 }
 
-export const DEFAULTS: LocalAiSettings = { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, autoApproveEdits: false };
+export const DEFAULTS: LocalAiSettings = { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30 };
+
+/** The approval rules in effect (an old autoApproveEdits: true still counts, unless approve was set). */
+export function approvalRules(s = localAiSettings()): ApprovalRules {
+  const user = (getState().settings.localAi ?? {}) as Partial<LocalAiSettings>;
+  const approve = user.approve ?? (user.autoApproveEdits ? "all" : s.approve);
+  return { approve: approve === "edits" || approve === "all" ? approve : "ask", askFor: s.askFor ?? "", skipFor: s.skipFor ?? "" };
+}
 
 export function localAiSettings(): LocalAiSettings {
   return { ...DEFAULTS, ...(getState().settings.localAi ?? {}) };

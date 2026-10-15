@@ -19,6 +19,8 @@
 .lai-view button:disabled { opacity: 0.5; }
 
 .lai-transcript { flex: 1; min-height: 0; overflow: auto; padding: 6px 10px 10px; display: flex; flex-direction: column; gap: 8px; user-select: text; }
+/* Rows keep their height: in a long transcript the flex column would otherwise squash tool rows (overflow: hidden) to a line. */
+.lai-transcript > * { flex-shrink: 0; }
 .lai-empty { justify-content: flex-start; line-height: 1.55; }
 .lai-empty p { margin: 4px 0; }
 .lai-user { align-self: flex-end; max-width: 92%; background: var(--raised); border-radius: 10px 10px 2px 10px; padding: 6px 10px; white-space: pre-wrap; word-break: break-word; }
@@ -89,6 +91,7 @@
 .lai-act-head p { margin: 2px 0 0; font-size: 12px; }
 .lai-act-close { font-size: 20px; line-height: 1; }
 .lai-act-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 24px; display: flex; flex-direction: column; gap: 10px; user-select: text; }
+.lai-act-body > * { flex-shrink: 0; }
 .lai-act-empty, .lai-act-foot { margin: 8px 0; }
 .lai-act .muted { color: var(--muted); }
 .lai-act .small { font-size: 11.5px; }
@@ -139,3 +142,35 @@
 .act-usage div { display: flex; gap: 6px; }
 .act-usage dt { color: var(--muted); }
 .act-usage dd { margin: 0; }
+
+/* A change waiting for you, pinned above the input */
+.lai-waiting { margin: 0 10px 6px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); flex: none; }
+.lai-waiting-head { display: flex; align-items: baseline; gap: 7px; padding: 7px 8px 0; font-size: 12px; }
+.lai-waiting-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; align-self: center; animation: lai-pulse 1.6s ease-in-out infinite; }
+.lai-waiting-text { min-width: 0; overflow-wrap: anywhere; }
+.lai-waiting-text code { font-family: var(--editor-font); font-size: 11.5px; }
+.lai-waiting-spacer { flex: 1; }
+@keyframes lai-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .lai-waiting-dot { animation: none; } }
+.lai-waiting .add { color: var(--added, #3fb950); }
+.lai-waiting .del { color: var(--error); }
+.lai-waiting-text .muted { white-space: nowrap; }
+
+/* Claude's review of a change */
+.lai-review { margin: 6px 8px 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; }
+.lai-review-head { display: flex; align-items: center; gap: 7px; }
+.lai-review-title { font-weight: 600; flex: 1; }
+.lai-review-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.lai-review.running .lai-review-dot { background: var(--accent); animation: lai-pulse 1.6s ease-in-out infinite; }
+.lai-review-ok { border-color: color-mix(in srgb, var(--added, #3fb950) 55%, var(--border)); }
+.lai-review-ok .lai-review-dot { background: var(--added, #3fb950); }
+.lai-review-problems { border-color: color-mix(in srgb, var(--error) 55%, var(--border)); }
+.lai-review-problems .lai-review-dot, .lai-review-error .lai-review-dot { background: var(--error); }
+.lai-review-body { margin-top: 4px; line-height: 1.5; overflow-wrap: anywhere; }
+.lai-review-body:empty { display: none; }
+.lai-review-body p { margin: 4px 0; }
+.lai-review-body ul { margin: 4px 0; padding-left: 18px; }
+.lai-review-error { margin: 4px 0 0; color: var(--error); }
+@media (prefers-reduced-motion: reduce) { .lai-review.running .lai-review-dot { animation: none; } }
+.act-change .lai-review { margin: 8px 0 0; }
+.lai-waiting .lai-review-body { max-height: 140px; overflow: auto; }
