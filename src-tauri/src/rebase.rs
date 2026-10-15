@@ -342,6 +342,7 @@ mod tests {
             vec!["config", "user.email", "t@example.com"],
             vec!["config", "user.name", "T"],
             vec!["config", "commit.gpgsign", "false"],
+            vec!["config", "core.autocrlf", "false"],
         ] {
             git(t.path(), &args, true, None).unwrap();
         }

@@ -92,7 +92,7 @@ impl Servers {
     /// Starts a server and returns its id. Messages it sends arrive in the
     /// webview as `lsp-message` events; its stderr (logs) as `lsp-log`.
     pub fn start(&self, app: AppHandle, owner: &str, command: &str, args: &[String], cwd: &str) -> Result<u32, String> {
-        let mut child = Command::new(command)
+        let mut child = Command::new(crate::platform::program(command))
             .args(args)
             .current_dir(cwd)
             .stdin(Stdio::piped())

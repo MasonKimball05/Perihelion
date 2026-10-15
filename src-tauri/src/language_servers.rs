@@ -295,7 +295,7 @@ pub fn describe(root: &Path) -> Vec<ServerInfo> {
                     if info.installed_version.is_some() {
                         match r.launch {
                             Launch::Binary(p) => {
-                                info.command = Some(dir.join(p).to_string_lossy().into_owned());
+                                info.command = Some(dir.join(exe(p)).to_string_lossy().into_owned());
                                 info.available = true;
                             }
                             Launch::Node(p) => match &node {
@@ -329,21 +329,37 @@ pub fn describe(root: &Path) -> Vec<ServerInfo> {
         .collect()
 }
 
+/// A binary's file name on this OS: `ruff` → `ruff.exe` on Windows.
+fn exe(p: &str) -> String {
+    if cfg!(windows) {
+        format!("{p}.exe")
+    } else {
+        p.to_string()
+    }
+}
+
 /// Pulls the server files for `recipe` out of a downloaded .vsix.
 pub fn unpack(vsix: Vec<u8>, meta: &extensions::ExtensionMeta, recipe: &Recipe) -> Result<(Manifest, Vec<ExtractedFile>), String> {
     let Source::OpenVsx { extract, .. } = recipe.source else {
         return Err(format!("{} isn't installed from Open VSX", recipe.label));
     };
     let mut vsix = Vsix::open(vsix)?;
-    let files = vsix.extract(extract, MAX_FILE, MAX_TOTAL)?;
-    // The launch target must be among them, and a binary must be executable.
+    // On Windows the server binary is `<name>.exe` in the win32 build of the extension.
     let target = match recipe.launch {
-        Launch::Binary(p) | Launch::Node(p) => p,
+        Launch::Binary(p) => exe(p),
+        Launch::Node(p) => p.to_string(),
     };
+    let wanted: Vec<String> = extract
+        .iter()
+        .map(|p| if matches!(recipe.launch, Launch::Binary(b) if b == *p) { exe(p) } else { p.to_string() })
+        .collect();
+    let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
+    let files = vsix.extract(&wanted, MAX_FILE, MAX_TOTAL)?;
+    // The launch target must be among them, and (where there's such a thing) a binary must be executable.
     let Some(main) = files.iter().find(|f| f.path == target) else {
         return Err(format!("{target} isn't in this version of {}", recipe.label));
     };
-    if matches!(recipe.launch, Launch::Binary(_)) && !main.executable {
+    if cfg!(unix) && matches!(recipe.launch, Launch::Binary(_)) && !main.executable {
         return Err(format!("{target} isn't marked executable in the .vsix"));
     }
     let mut manifest = Manifest::new(meta, &files);
@@ -430,6 +446,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // Windows binaries are .exe files, with no executable bit
     fn unpacks_only_the_server_and_keeps_it_executable() {
         let bytes = vsix(&[
             ("bundled/libs/bin/ruff", b"\x7fELF", 0o755),
@@ -482,6 +499,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn which_finds_programs_on_path() {
         assert!(which("sh").is_some());
         assert!(which("definitely-not-a-real-program-xyz").is_none());

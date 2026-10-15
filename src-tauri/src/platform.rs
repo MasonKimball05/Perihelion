@@ -38,6 +38,21 @@ pub fn default_shell() -> (String, Vec<String>) {
     }
 }
 
+/// The program to run for `name`. On Windows a bare name like
+/// `pyright-langserver` or `claude` may be an npm shim (`.cmd`), which
+/// `Command::new` won't find on its own (it only adds `.exe`), so look it up
+/// on PATH with each extension in PATHEXT. Anything else is returned as is.
+pub fn program(name: &str) -> String {
+    if !cfg!(windows) || name.contains(['/', '\\']) || Path::new(name).extension().is_some() {
+        return name.to_string();
+    }
+    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    exts.split(';')
+        .filter(|e| !e.is_empty())
+        .find_map(|e| which(&format!("{name}{}", e.to_ascii_lowercase())))
+        .unwrap_or_else(|| name.to_string())
+}
+
 /// The first `name` on PATH.
 pub fn which(name: &str) -> Option<String> {
     let path = std::env::var_os("PATH")?;

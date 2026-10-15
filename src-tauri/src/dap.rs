@@ -92,7 +92,7 @@ fn log_lines(app: AppHandle, owner: String, id: u32, src: impl Read + Send + 'st
 
 impl Adapters {
     pub fn start(&self, app: AppHandle, owner: &str, command: &str, args: &[String], cwd: &str, tcp: bool) -> Result<u32, String> {
-        let mut child = Command::new(command)
+        let mut child = Command::new(crate::platform::program(command))
             .args(args)
             .current_dir(cwd)
             .stdin(Stdio::piped())
@@ -357,6 +357,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(unix)] // uses /bin/ps; attaching to a Go process isn't supported on Windows yet
     fn parses_ps_lines() {
         assert_eq!(
             parse_ps_line("  4242 /Users/me/go/bin/api /Users/me/go/bin/api --port 8080"),

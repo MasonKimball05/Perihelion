@@ -353,6 +353,8 @@ mod tests {
             vec!["config", "user.email", "test@example.com"],
             vec!["config", "user.name", "Test"],
             vec!["config", "commit.gpgsign", "false"],
+            // Git for Windows turns on autocrlf by default; the tests compare exact bytes.
+            vec!["config", "core.autocrlf", "false"],
         ] {
             git(p, &args, true, None).unwrap();
         }

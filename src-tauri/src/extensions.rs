@@ -799,6 +799,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // Windows has no executable bit to keep
     fn extracts_chosen_paths_and_keeps_the_executable_bit() {
         let data = vsix_with_modes(&[
             ("extension/package.json", "{}", 0o644),

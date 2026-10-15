@@ -89,7 +89,7 @@ pub fn status(command: &str) -> Status {
     if let Err(e) = check_command(command) {
         return Status { installed: false, version: None, logged_in: None, auth_method: None, error: Some(e) };
     }
-    let version = match Command::new(command).arg("--version").stdin(Stdio::null()).output() {
+    let version = match Command::new(crate::platform::program(command)).arg("--version").stdin(Stdio::null()).output() {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
         Ok(o) => {
             let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
@@ -99,7 +99,7 @@ pub fn status(command: &str) -> Status {
             return Status { installed: false, version: None, logged_in: None, auth_method: None, error: Some(e.to_string()) };
         }
     };
-    let auth = Command::new(command)
+    let auth = Command::new(crate::platform::program(command))
         .args(["auth", "status", "--json"])
         .stdin(Stdio::null())
         .output()
@@ -147,7 +147,7 @@ impl Runs {
         if !model.is_empty() {
             check_model(model)?;
         }
-        let mut child = Command::new(command)
+        let mut child = Command::new(crate::platform::program(command))
             .args(quick_args(model))
             .current_dir(cwd)
             .stdin(Stdio::piped())
