@@ -462,8 +462,16 @@ mod tests {
 
     #[test]
     fn refuses_a_binary_that_isnt_executable_or_is_missing() {
-        let bytes = vsix(&[("bundled/libs/bin/ruff", b"x", 0o644)]);
-        assert!(unpack(bytes, &meta("charliermarsh", "ruff"), &recipe("ruff")).unwrap_err().contains("executable"));
+        if cfg!(unix) {
+            let bytes = vsix(&[("bundled/libs/bin/ruff", b"x", 0o644)]);
+            assert!(unpack(bytes, &meta("charliermarsh", "ruff"), &recipe("ruff")).unwrap_err().contains("executable"));
+        } else {
+            // Windows wants ruff.exe and has no executable bit.
+            let bytes = vsix(&[("bundled/libs/bin/ruff", b"x", 0o644)]);
+            assert!(unpack(bytes, &meta("charliermarsh", "ruff"), &recipe("ruff")).unwrap_err().contains("ruff.exe"));
+            let bytes = vsix(&[("bundled/libs/bin/ruff.exe", b"MZ", 0o644)]);
+            assert!(unpack(bytes, &meta("charliermarsh", "ruff"), &recipe("ruff")).is_ok());
+        }
         let bytes = vsix(&[("dist/other.js", b"x", 0o644)]);
         assert!(unpack(bytes, &meta("detachhead", "basedpyright"), &recipe("basedpyright")).unwrap_err().contains("dist/server.js"));
     }
