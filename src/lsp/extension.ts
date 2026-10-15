@@ -13,6 +13,7 @@ import { renderMarkdown } from "./markdown";
 import { lightbulb } from "./lightbulb";
 import { peekExtension } from "./peek";
 import { workspaceUndo } from "./apply";
+import { tagSource } from "../editor/completion";
 
 interface CompletionItem {
   label: string;
@@ -126,7 +127,7 @@ export async function goToDefinition(view: EditorView, path: string, pos = view.
 export function lspExtension(path: string, languageId: string): Extension {
   // One source per editor: CodeMirror tracks sources by identity, so a new
   // function on every lookup would make it drop the answers it already has.
-  const completions = completionSource(path, languageId);
+  const completions = tagSource(completionSource(path, languageId), "lsp");
   return [
     lightbulb(path),
     peekExtension(),

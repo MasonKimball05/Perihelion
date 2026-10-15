@@ -35,6 +35,7 @@ import {
   indentUnit,
   syntaxHighlighting,
 } from "@codemirror/language";
+import { completionSources } from "./completion";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { lintGutter, lintKeymap } from "@codemirror/lint";
@@ -220,7 +221,8 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
     syntaxHighlighting(loomHighlight),
     bracketMatching(),
     closeBrackets(),
-    autocompletion({ activateOnTyping: true, maxRenderedOptions: 80 }),
+    // Sources go through a router so a name isn't listed twice (completion.ts).
+    autocompletion({ activateOnTyping: true, maxRenderedOptions: 80, override: completionSources }),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),

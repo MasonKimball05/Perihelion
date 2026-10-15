@@ -68,8 +68,8 @@ Found and fixed on the way:
 - **Language-server completions were being dropped.** Each lookup created a
   new completion source, and CodeMirror tracks sources by identity, so it
   often threw basedpyright's suggestions away. Completion should feel much
-  fuller now. (Side effect to tidy later: a name can appear twice, once from
-  the grammar and once from the server.)
+  fuller now, and a name the grammar and the server both offer is listed
+  once (`src/editor/completion.ts` routes the sources).
 - An unsaved dot stayed after undoing back to the saved text. "Unsaved" now
   means "differs from the disk".
 
@@ -82,7 +82,7 @@ a closed file saved with ⌘S in the peek, the outer file untouched); a module
 added a sidebar view and a command, and a broken one was reported while the
 others loaded.
 
-Tests: 201 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
+Tests: 204 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
 The installed `/Applications/Loom.app` is a release build of all of it.
 
 ## How it was built
@@ -194,7 +194,6 @@ Each takes under a minute. If one misbehaves, tell me which step.
 docs/ROADMAP.md has the full list. Still parked: the portfolio page. Natural
 next picks:
 
-- Merge duplicate completions (the grammar's and the language server's).
 - Rust values in the debugger: CodeLLDB (Open VSX) pretty-prints Rust types;
   Apple's LLDB shows structs as addresses.
 - A Settings page for your modules and snippets (on/off, where each came from).

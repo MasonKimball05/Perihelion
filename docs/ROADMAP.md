@@ -63,9 +63,9 @@ JavaScript. Each tier reuses the same download-and-extract path in
   `src/lsp/codeActions.ts`, `lightbulb.ts`) and **peek** definition /
   references (`src/lsp/peek.ts`) are done too, and so are ⌘Z for a
   cross-file edit, editing inside a peek, quick fixes from the Problems
-  panel and F8 / ⇧F8. Next: "Peek Implementation"; language-server
-  completions that repeat the grammar's own (`ZeroDivisionError` twice in
-  Python) could be merged.
+  panel and F8 / ⇧F8. Next: "Peek Implementation". (Completions the
+  grammar and the language server both offer are now listed once:
+  `src/editor/completion.ts`.)
 - **Source control: next steps.** Done: commit, diffs, branches, sync,
   stashes, merge/rebase with conflict resolution, pull requests, staging /
   unstaging / discarding single hunks and selected lines, change bars in the

@@ -14,6 +14,7 @@ import { snippet, type Completion, type CompletionContext, type CompletionResult
 import type { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState } from "../store";
+import { tagSource } from "../editor/completion";
 import { appliesTo, parseSnippetFile, snippetDetail, snippetVars, toTemplate, type Snippet } from "./snippets";
 
 let fromExtensions: Snippet[] = [];
@@ -134,6 +135,6 @@ function completionSource(path: string, languageId: string) {
 export function snippetExtension(path: string, languageId: string): Extension {
   // One source per editor: CodeMirror tracks sources by identity, so a new
   // function on every lookup would make it drop the answers it already has.
-  const source = completionSource(path, languageId);
+  const source = tagSource(completionSource(path, languageId), "snippets");
   return EditorState.languageData.of(() => [{ autocomplete: source }]);
 }
