@@ -1,0 +1,46 @@
+/* Away: the PC's task queue */
+.away { display: flex; flex-direction: column; gap: 10px; padding: 8px 10px 16px; overflow: auto; height: 100%; }
+.away-mode { display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.away-mode button { flex: 1; padding: 5px 0; font-size: 12px; background: transparent; }
+.away-mode button + button { border-left: 1px solid var(--border); }
+.away-mode button.on { background: var(--accent); color: var(--onAccent); }
+.away-note, .away-meta { margin: 0; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.away-error { margin: 0; font-size: 12px; color: var(--error); overflow-wrap: anywhere; }
+
+.away-add { display: flex; flex-direction: column; gap: 6px; }
+.away-add select, .away-add textarea { font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--editor); color: var(--text); }
+.away-add textarea { resize: vertical; min-height: 56px; }
+.away-add button, .away-actions button { padding: 4px 9px; border-radius: 6px; background: var(--raised); font-size: 12px; }
+.away-add button.primary, .away-actions button.primary { background: var(--accent); color: var(--onAccent); }
+.away-add button:disabled, .away-actions button:disabled { opacity: 0.5; }
+
+.away-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.away-task { border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; display: flex; flex-direction: column; gap: 5px; }
+.away-task-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.away-status { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--raised); color: var(--muted); }
+.s-running .away-status { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.s-done .away-status, .s-accepted .away-status { color: var(--added, #3fb950); background: color-mix(in srgb, var(--added, #3fb950) 15%, transparent); }
+.s-needs-you .away-status { color: var(--warning); background: color-mix(in srgb, var(--warning) 15%, transparent); }
+.s-failed .away-status { color: var(--error); background: color-mix(in srgb, var(--error) 15%, transparent); }
+.away-project { font-weight: 600; font-size: 12.5px; }
+.away-when { margin-left: auto; font-size: 11px; color: var(--muted); }
+.away-text { margin: 0; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.away-notes { margin: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+.away-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.away-tab { height: 100%; overflow: auto; padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.away-tab-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.away-tab-head .away-text { flex-basis: 100%; }
+.away-log { margin: 0; font: 12px/1.5 var(--mono, ui-monospace, Menlo, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.away-diff { display: flex; flex-direction: column; gap: 8px; }
+.away-diff details { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.away-diff summary { display: flex; gap: 10px; padding: 6px 10px; cursor: pointer; background: var(--raised); }
+.away-diff-path { flex: 1; font: 12.5px var(--mono, ui-monospace, Menlo, monospace); overflow-wrap: anywhere; }
+.away-diff-stat { font: 12px var(--mono, ui-monospace, Menlo, monospace); }
+.away-diff-stat .add { color: var(--added, #3fb950); }
+.away-diff-stat .del { color: var(--error); }
+.away-diff-lines { overflow-x: auto; font: 12px/1.5 var(--mono, ui-monospace, Menlo, monospace); }
+.dl { white-space: pre; padding: 0 10px; min-width: max-content; }
+.dl-add { background: color-mix(in srgb, var(--added, #3fb950) 14%, transparent); }
+.dl-del { background: color-mix(in srgb, var(--error) 14%, transparent); }
+.dl-hunk { color: var(--muted); background: var(--raised); }

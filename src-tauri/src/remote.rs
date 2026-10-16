@@ -85,6 +85,60 @@ fn call(base: &str, token: &str, project: Option<&str>, op: &str, query: &[(Stri
     }
 }
 
+/// /api/away, /api/away/mode, /api/away/tasks, /api/away/tasks/<id>/<action>: nothing else.
+pub fn away_route(path: &str) -> bool {
+    const ACTIONS: &[&str] = &["cancel", "retry", "accept", "discard", "delete", "diff", "log"];
+    match path {
+        "/api/away" | "/api/away/mode" | "/api/away/tasks" => true,
+        _ => {
+            let Some(rest) = path.strip_prefix("/api/away/tasks/") else { return false };
+            let Some((id, action)) = rest.split_once('/') else { return false };
+            let id_ok = !id.is_empty() && id.len() <= 24 && id.chars().all(|c| c.is_ascii_digit() || c == '-');
+            id_ok && ACTIONS.contains(&action)
+        }
+    }
+}
+
+/// The Away queue on a Homebase (internal/away there): GET reads, POST changes (with its CSRF header).
+#[tauri::command]
+pub async fn away_call(base: String, token: String, path: String, body: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = check_base(&base)?;
+        if !away_route(&path) {
+            return Err(format!("not an Away call: {path}"));
+        }
+        let url = format!("{base}{path}");
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_global(Some(Duration::from_secs(60)))
+            .proxy(None)
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let auth = format!("Bearer {}", token.trim());
+        let unreachable = |e: ureq::Error| format!("couldn't reach Homebase at {base}: {e}");
+        let mut resp = match body {
+            Some(b) => agent
+                .post(&url)
+                .header("Authorization", &auth)
+                .header("X-Homebase", "1")
+                .header("Content-Type", "application/json")
+                .send(b)
+                .map_err(unreachable)?,
+            None => agent.get(&url).header("Authorization", &auth).header("X-Homebase", "1").call().map_err(unreachable)?,
+        };
+        let status = resp.status().as_u16();
+        let text = resp.body_mut().with_config().limit(8 << 20).read_to_string().map_err(|e| e.to_string())?;
+        match status {
+            200 => Ok(text),
+            404 if path == "/api/away" => Err(format!("Homebase at {base} doesn't have Away yet: update it")),
+            _ => Err(crate::ollama::error_text(status, &text)),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// One file call to a Homebase; its JSON answer as text.
 #[tauri::command]
 pub async fn remote_call(
@@ -124,6 +178,20 @@ mod tests {
         assert!(route(Some("loom"), "projects").is_err());
         assert!(route(Some("loom"), "../../ollama/api/chat").is_err());
         assert!(route(None, "read").is_err());
+    }
+
+    #[test]
+    fn only_away_routes() {
+        assert!(away_route("/api/away"));
+        assert!(away_route("/api/away/mode"));
+        assert!(away_route("/api/away/tasks"));
+        assert!(away_route("/api/away/tasks/1015-221650/accept"));
+        assert!(away_route("/api/away/tasks/1015-221650-2/diff"));
+        assert!(!away_route("/api/away/tasks/1015-221650/merge"));
+        assert!(!away_route("/api/away/tasks/../../projects/x/git/push"));
+        assert!(!away_route("/api/away/tasks/1015/accept/x"));
+        assert!(!away_route("/api/apps/homebase/stop"));
+        assert!(!away_route("/api/away/../apps/x/stop"));
     }
 
     /// Against a real Homebase with remote_edit on and a git repo "demo" in its

@@ -128,7 +128,8 @@ describe.skipIf(!task || !dir)("the local model on a task", () => {
       const command = process.env.QWEN_CHECK ?? chooseCheck("", files, pkg);
       if (!command) return null;
       const t = Date.now();
-      const r = spawnSync("/bin/sh", ["-c", command], { cwd: root, encoding: "utf8", timeout: 180_000, env: { ...process.env, CI: "1", NO_COLOR: "1" } });
+      // shell: true is /bin/sh here and cmd.exe on Windows (where homebase's Away runs this).
+      const r = spawnSync(command, { shell: true, cwd: root, encoding: "utf8", timeout: 180_000, env: { ...process.env, CI: "1", NO_COLOR: "1" } });
       return outcome(command, { code: r.status, output: `${r.stdout ?? ""}${r.stderr ?? ""}`, timedOut: !!r.error && /ETIMEDOUT/.test(String(r.error)), ms: Date.now() - t }, changed);
     };
     await c.send(task);

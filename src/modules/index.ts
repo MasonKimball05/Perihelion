@@ -16,5 +16,6 @@ import { historyModule } from "./history";
 import { previewModule } from "./preview";
 import { debugModule } from "./debug";
 import { snippetsModule } from "./snippets";
+import { awayModule } from "./away";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule];
+export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule];

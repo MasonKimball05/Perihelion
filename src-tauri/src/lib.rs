@@ -465,6 +465,7 @@ pub fn run() {
             claude::claude_cancel,
             claude_ide::claude_ide_start,
             remote::remote_call,
+            remote::away_call,
             claude_ide::claude_ide_send,
             ollama::ollama_version,
             ollama::ollama_models,
