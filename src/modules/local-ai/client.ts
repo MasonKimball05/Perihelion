@@ -12,11 +12,19 @@ import type { ApprovalRules } from "./tools";
 export interface LocalAiSettings extends Omit<Settings, "approval">, ApprovalRules {
   /** Where Ollama listens: this machine, or another one (http://desktop:11434 over Tailscale). */
   host: string;
+  /** Run after the model changes files: "" picks one for the project, "off" never (check.ts). */
+  checkCommand?: string;
+  /** For the run_tests tool: "" picks one, "off" never offers it (check.ts). */
+  testCommand?: string;
+  /** Inline completions' model (inline.ts); "" or "off" turns them off. */
+  inlineModel?: string;
+  /** Search by meaning's embedding model (semantic.ts); "" or "off" turns it off. */
+  embedModel?: string;
   /** Before approve existed: true meant "all". */
   autoApproveEdits?: boolean;
 }
 
-export const DEFAULTS: LocalAiSettings = { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30 };
+export const DEFAULTS: LocalAiSettings = { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" };
 
 /** The approval rules in effect (an old autoApproveEdits: true still counts, unless approve was set). */
 export function approvalRules(s = localAiSettings()): ApprovalRules {

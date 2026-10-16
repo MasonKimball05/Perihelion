@@ -60,8 +60,9 @@ export interface Settings {
    * Ollama's num_ctx (0 = the server's setting). `approve`, `askFor` and
    * `skipFor` decide which changes wait for you (local-ai/tools.ts, skipsApproval);
    * `maxToolCalls` is how many tool calls one message may make before it pauses.
+   * `checkCommand` runs after the model changes files ("" picks one, "off" never).
    */
-  localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number };
+  localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number; checkCommand: string; testCommand: string; inlineModel: string; embedModel: string };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
   /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
@@ -96,7 +97,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   terminal: { fontSize: 13, shell: "" },
   claude: { command: "claude", quickModel: "haiku" },
-  localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30 },
+  localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" },
   disabledModules: [],
   gitLineBlame: false,
 };
@@ -119,6 +120,11 @@ export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to c
   // "languageServers": { "ruff": null }   // turn off a server, or add your own:
   // "languageServers": { "lua": { "command": "lua-language-server", "args": [], "languages": ["lua"] } }
 }
+// A project can have its own .loom/settings.json, which overrides this file
+// while that folder is open. Editor and appearance options from it apply at
+// once; anything that runs a command (localAi.checkCommand / testCommand,
+// claude.command, languageServers, terminal.shell) waits until you trust the
+// folder. See docs/LOCAL-AI.md, "Per-project settings".
 `;
 
 /** Strips // and /* *\/ comments and trailing commas, leaving strings alone. */

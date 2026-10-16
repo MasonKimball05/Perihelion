@@ -22,6 +22,7 @@ import { pendingReveal, saveTab, setPathTabs, setTab } from "../workspace";
 import { diskTextOf, keepMine, reloadFromDisk, rememberDiskText } from "./diskSync";
 import { forgetTab, recordScroll, restoreScroll, restoreSelection } from "../session";
 import { scmEditorExtensions } from "../modules/scm/editorExtensions";
+import { inlineCompletion } from "../modules/local-ai/inline";
 import { debugExtension } from "../debug/editorBreakpoints";
 
 type FileTab = Extract<Tab, { kind: "file" }>;
@@ -51,6 +52,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
         snippetExtension(tab.path, lang.id),
         conflictResolver(tab.path),
         scmEditorExtensions(tab.path),
+        inlineCompletion(),
         debugExtension(tab.path),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {

@@ -4,7 +4,11 @@
 // split it. (Pointer events, not HTML drag-and-drop, which the webview
 // shares with dropping files from Finder.)
 
-import { Fragment, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { relativePath } from "../api";
+import { isWindows } from "../platform";
+import { tabsToClose, type CloseWhich } from "./tabMenu";
 import { registry } from "../moduleApi";
 import { update, useStore, type Tab } from "../store";
 import type { EditorGroup } from "../editor/groups";
@@ -58,9 +62,24 @@ function GroupView({ group, focused, multi }: { group: EditorGroup; focused: boo
 
 function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
   const diagnostics = useStore((s) => s.diagnostics);
+  const [menu, setMenu] = useState<{ x: number; y: number; tab: Tab } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", close);
+    };
+  }, [menu]);
   if (!tabs.length) return <div className="tabbar empty" />;
   return (
     <div className="tabbar" role="tablist" data-tabbar={group.id}>
+      {menu && <TabMenu x={menu.x} y={menu.y} tab={menu.tab} group={group} tabs={tabs} onClose={() => setMenu(null)} />}
       {tabs.map((t) => {
         const errs = t.kind === "file" ? (diagnostics[t.path] ?? []).filter((d) => d.severity === "error").length : 0;
         const deleted = t.kind === "file" && t.deleted;
@@ -77,6 +96,10 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
               else if (e.button === 0) update({ active: t.id });
             }}
             onPointerDown={(e) => e.button === 0 && startTabDrag(e, t)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ x: e.clientX, y: e.clientY, tab: t });
+            }}
           >
             {t.kind === "file" && <FileIcon path={t.path} />}
             <span className="tab-title">{t.title}</span>
@@ -93,6 +116,62 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** A tab's right-click menu: closing groups of tabs, its path, and where it lives. */
+function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; tab: Tab; group: EditorGroup; tabs: Tab[]; onClose: () => void }) {
+  const root = useStore((s) => s.root);
+  const order = tabs.map((t) => t.id);
+  const dirty = (id: string) => tabs.some((t) => t.id === id && t.kind === "file" && t.dirty);
+  const closeMany = async (which: CloseWhich) => {
+    // One at a time: each may ask about unsaved changes, and Cancel stops the rest.
+    for (const id of tabsToClose(order, tab.id, which, dirty)) if (!(await closeTab(id))) return;
+  };
+  const right = tabsToClose(order, tab.id, "right", dirty).length;
+  const left = tabsToClose(order, tab.id, "left", dirty).length;
+  const file = tab.kind === "file" ? tab.path : null;
+  type MenuItem = [string, () => unknown, boolean?] | "-";
+  const items: MenuItem[] = [
+    ["Close", () => closeTab(tab.id)],
+    ["Close Others", () => closeMany("others"), tabs.length > 1],
+    ["Close to the Left", () => closeMany("left"), left > 0],
+    ["Close to the Right", () => closeMany("right"), right > 0],
+    ["Close Saved", () => closeMany("saved"), tabs.some((t) => !dirty(t.id))],
+    ["Close All", () => closeMany("all")],
+    "-",
+    ["Split Right", () => moveTabToNewGroup(tab.id, group.id), tabs.length > 1],
+    ...(file
+      ? ([
+          "-",
+          ["Copy Path", () => navigator.clipboard.writeText(file)],
+          ["Copy Relative Path", () => navigator.clipboard.writeText(relativePath(root, file))],
+          [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(file)],
+        ] as MenuItem[])
+      : []),
+  ];
+  // Keep it on screen near the right and bottom edges.
+  const style = { left: Math.min(x, innerWidth - 230), top: Math.min(y, innerHeight - items.length * 30 - 20) };
+  return (
+    <div className="context-menu" role="menu" style={style} onMouseDown={(e) => e.stopPropagation()}>
+      {items.map((it, i) =>
+        it === "-" ? (
+          <div key={i} className="context-sep" role="separator" />
+        ) : (
+          <button
+            key={it[0]}
+            role="menuitem"
+            disabled={it[2] === false}
+            onClick={() => {
+              onClose();
+              void it[1]();
+            }}
+          >
+            {it[0]}
+          </button>
+        ),
+      )}
     </div>
   );
 }

@@ -6,7 +6,10 @@
 //! function the frontend calls with `invoke("name", { args })`; long-running
 //! things (terminal output, language-server messages) come back as events.
 
+mod check;
 mod claude;
+mod semantic;
+mod history;
 mod menu;
 mod ollama;
 mod platform;
@@ -418,6 +421,7 @@ pub fn run() {
             scm::scm_last_message,
             scm::scm_versions,
             scm::scm_init,
+            scm::scm_commit_context,
             blame::scm_blame,
             blame::scm_commit_details,
             blame::scm_commit_versions,
@@ -459,9 +463,18 @@ pub fn run() {
             ollama::ollama_version,
             ollama::ollama_models,
             ollama::ollama_machine,
+            ollama::ollama_complete,
             ollama::ollama_chat,
             ollama::ollama_cancel,
             menu::set_menu,
+            check::run_check,
+            history::history_record,
+            history::history_list,
+            history::history_read,
+            history::history_prune,
+            semantic::semantic_search,
+            semantic::semantic_index,
+            semantic::semantic_status,
             menu::window_toggle_fullscreen,
         ])
         .build(tauri::generate_context!())

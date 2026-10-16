@@ -223,7 +223,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["localAi", "approve"],
     section: "tools",
     label: "Local model: changes that wait for you",
-    description: "Which of the local model's file changes are shown for you to Apply first. Reading and searching never ask. Changes in .github, .vscode, .loom and .idea, and to AGENTS.md / QWEN.md, always wait; .git is never touched.",
+    description: "Which of the local model's file changes are shown for you to Apply first. Reading and searching never ask. Changes in .github, .vscode, .loom and .idea, to AGENTS.md / QWEN.md, and to build files like package.json or Cargo.toml always wait; .git is never touched.",
     control: {
       kind: "select",
       options: [
@@ -232,6 +232,34 @@ export const SETTINGS: SettingDef[] = [
         ["all", "Everything applies without asking"],
       ],
     },
+  },
+  {
+    path: ["localAi", "checkCommand"],
+    section: "tools",
+    label: "Local model: check after changes",
+    description: "When the local model finishes a message in which it changed files, Loom runs this in the project and sends errors in those files back to it to fix. Leave empty to pick one per project (npx tsc --noEmit, cargo check, go vet, ruff for Python); \"off\" turns it off.",
+    control: { kind: "text", placeholder: "automatic (or off)", mono: true },
+  },
+  {
+    path: ["localAi", "inlineModel"],
+    section: "tools",
+    label: "Local model: inline completions",
+    description: "While you type, a small code model on the Local AI host suggests the rest of the line (gray text; Tab accepts, Esc dismisses). Needs a fill-in-the-middle model: qwen2.5-coder:1.5b is quick; :7b is smarter but slower. \"off\" turns it off.",
+    control: { kind: "text", placeholder: "qwen2.5-coder:1.5b (or off)", mono: true },
+  },
+  {
+    path: ["localAi", "embedModel"],
+    section: "tools",
+    label: "Local model: search by meaning",
+    description: "The embedding model for Search → Meaning and the local model's search_code tool (it finds code by what it does). Runs in Ollama on the Local AI host; pull it once there (ollama pull nomic-embed-text). \"off\" turns it off.",
+    control: { kind: "text", placeholder: "nomic-embed-text (or off)", mono: true },
+  },
+  {
+    path: ["localAi", "testCommand"],
+    section: "tools",
+    label: "Local model: test command",
+    description: "The local model can ask to run the project's tests (you approve it first, once per conversation if you like). Leave empty to use the project's own (npm test, cargo test, go test, pytest); \"off\" never offers it.",
+    control: { kind: "text", placeholder: "automatic (or off)", mono: true },
   },
   {
     path: ["localAi", "maxToolCalls"],

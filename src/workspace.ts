@@ -9,9 +9,20 @@ import { toWebPath } from "./platform";
 import { activeTab, getState, toast, update, type Tab } from "./store";
 import type { EditorView } from "@codemirror/view";
 import { editors, revealPosition } from "./editor/registry";
-import { applySettingsToCss, parseSettings, SETTINGS_TEMPLATE } from "./settings";
+import { applySettingsToCss, parseSettings, SETTINGS_TEMPLATE, type Settings } from "./settings";
+import {
+  applyProjectSettings,
+  describeHeld,
+  parseProjectSettings,
+  parseTrustStore,
+  PROJECT_SETTINGS_FILE,
+  recordTrust,
+  type ProjectSettingsInfo,
+  type TrustStore,
+} from "./projectSettings";
 import { lspManager } from "./lsp/manager";
-import { rememberDiskText } from "./editor/diskSync";
+import { diskTextOf, rememberDiskText } from "./editor/diskSync";
+import { recordVersions } from "./history";
 import { afterFolderOpen, beforeFolderChange } from "./session";
 
 const RECENTS_KEY = "loom.recentFolders";
@@ -19,6 +30,14 @@ let configDir = "";
 
 export function settingsPath() {
   return `${configDir}/settings.json`;
+}
+/** The open folder's .loom/settings.json (null with no folder open). */
+export function projectSettingsPath(root = getState().root) {
+  return root ? `${root}/${PROJECT_SETTINGS_FILE}` : null;
+}
+/** Which folders you trusted to set commands (projectSettings.ts). Outside any project, so a repo can't write it. */
+function trustPath() {
+  return `${configDir}/trusted-folders.json`;
 }
 export function userCssPath() {
   return `${configDir}/style.css`;
@@ -41,7 +60,10 @@ function remember(folder: string) {
   }
 }
 
-/** Loads ~/.loom/settings.json (creating it the first time) and ~/.loom/style.css. */
+/**
+ * Loads ~/.loom/settings.json (creating it the first time), the open folder's
+ * .loom/settings.json on top of it, and ~/.loom/style.css.
+ */
 export async function loadSettings(dir?: string) {
   if (dir) configDir = dir;
   let text: string;
@@ -52,15 +74,87 @@ export async function loadSettings(dir?: string) {
     await api.writeFile(settingsPath(), SETTINGS_TEMPLATE);
     text = SETTINGS_TEMPLATE;
   }
+  let mine: Settings;
   try {
-    const settings = parseSettings(text);
-    update({ settings, settingsError: null });
-    applySettingsToCss(settings);
+    mine = parseSettings(text);
   } catch (e) {
     update({ settingsError: String(e) });
     toast(`settings.json: ${e}`, "error");
+    await loadUserCss();
+    return;
   }
+  const { settings, project } = await withProjectSettings(mine);
+  update({ settings, settingsError: null, projectSettings: project });
+  applySettingsToCss(settings);
   await loadUserCss();
+  if (project?.trust === "ask") void offerTrust(false);
+}
+
+async function readTrustStore(): Promise<TrustStore> {
+  try {
+    return parseTrustStore((await api.readFile(trustPath())).text);
+  } catch {
+    return {};
+  }
+}
+
+/** Your settings with the open folder's .loom/settings.json on top (only its safe part until you trust it). */
+async function withProjectSettings(mine: Settings): Promise<{ settings: Settings; project: ProjectSettingsInfo | null }> {
+  const root = getState().root;
+  const path = projectSettingsPath(root);
+  // With your home folder open, its .loom/settings.json is your own file.
+  if (!root || !path || path === settingsPath()) return { settings: mine, project: null };
+  let text: string;
+  try {
+    text = (await api.readFile(path)).text;
+  } catch {
+    return { settings: mine, project: null };
+  }
+  try {
+    const { settings, info } = applyProjectSettings(mine, parseProjectSettings(text), await readTrustStore(), root);
+    return { settings, project: { ...info, path, error: null } };
+  } catch (e) {
+    return { settings: mine, project: { path, fromProject: [], held: [], fingerprint: "", trust: "none", error: String(e) } };
+  }
+}
+
+/** Held-back values already asked about in this window, so a reload doesn't ask twice. */
+const offered = new Set<string>();
+
+/**
+ * Asks whether to trust the open folder with the settings its
+ * .loom/settings.json holds back, showing each value exactly. The answer is
+ * remembered (trusted-folders.json) until those values change. `again` asks
+ * even if this window already did (Settings → Review).
+ */
+export async function offerTrust(again = true) {
+  const root = getState().root;
+  const project = getState().projectSettings;
+  if (!root || !project?.fingerprint) return;
+  const key = `${root}\n${project.fingerprint}`;
+  if (offered.has(key) && !again) return;
+  offered.add(key);
+  const yes = await ask(
+    `${basename(root)}/${PROJECT_SETTINGS_FILE} sets these, which let Loom run programs or change how it works:\n\n${describeHeld(project.held)}\n\n` +
+      "Trust this folder only if you know what they do. Until then, Loom uses your own settings for them. If they change, Loom asks again.",
+    { title: "Trust this folder's settings?", kind: "warning", okLabel: "Trust and apply", cancelLabel: "Keep them off" },
+  );
+  await setFolderTrust(yes);
+}
+
+/** Records your answer for the open folder's current held-back values, and reloads settings everywhere. */
+export async function setFolderTrust(trusted: boolean) {
+  const root = getState().root;
+  const project = getState().projectSettings;
+  if (!root || !project) return;
+  const store = recordTrust(await readTrustStore(), root, project.fingerprint, trusted);
+  try {
+    await api.writeFile(trustPath(), JSON.stringify(store, null, 2) + "\n");
+  } catch (e) {
+    return toast(`Couldn't save trusted-folders.json: ${e}`, "error");
+  }
+  // Other windows with this folder open pick it up too.
+  await broadcastSettingsChanged();
 }
 
 /** ~/.loom/style.css is injected last, so it can restyle anything in the UI. */
@@ -112,6 +206,8 @@ export async function openFolder(path?: string) {
   remember(path);
   update((s) => ({ root: path, tabs: [], active: null, diagnostics: {}, lsp: {}, fsVersion: s.fsVersion + 1 }));
   document.title = `${basename(path)} — Loom`;
+  // Its .loom/settings.json (if any) on top of yours.
+  await loadSettings();
   await refreshGit();
   // Watch it for changes, and bring back its tabs and layout from last time.
   await afterFolderOpen(path);
@@ -224,11 +320,14 @@ export async function saveTab(id = getState().active) {
   }
   try {
     // Remembered first: the file watcher will report this write, and that's not news.
+    const before = diskTextOf(tab.path);
     rememberDiskText(tab.path, text);
     await api.writeFile(tab.path, text);
+    // Local History: this version, and the one before if it's the file's first.
+    void recordVersions([{ path: tab.path, text, ...(before !== undefined ? { before } : {}), source: "save" }]);
     setPathTabs(tab.path, { dirty: false, changedOnDisk: false, deleted: false });
     lspManager.didSave(tab.path, text);
-    if (tab.path === settingsPath()) await broadcastSettingsChanged();
+    if (tab.path === settingsPath() || tab.path === projectSettingsPath()) await broadcastSettingsChanged();
     if (tab.path === userCssPath()) await loadUserCss();
     refreshGit();
   } catch (e) {

@@ -18,6 +18,7 @@ import type { Item } from "./agent";
 import { conversation, useConversation, useModel } from "./state";
 import { UsageDetail } from "./usage";
 import { ClaudeButtons, ReviewBox } from "./ReviewBox";
+import { CheckRow } from "./CheckRow";
 
 // Open or closed, for the whole window.
 let isOpen = false;
@@ -38,7 +39,7 @@ const VERBS: Record<string, string> = {
   write_file: "Wrote a file",
   edit_file: "Edited a file",
 };
-const STATUS: Record<string, string> = { running: "Running", waiting: "Waiting for you", done: "Done", error: "Failed", rejected: "Rejected" };
+const STATUS: Record<string, string> = { running: "Running", reviewing: "Claude is checking", waiting: "Waiting for you", done: "Done", error: "Failed", rejected: "Rejected" };
 
 /** Rendered all the time (a side pane); shows the window only while it's open. */
 export function ActivityWindow() {
@@ -144,7 +145,7 @@ function Step({ item, n }: { item: Item; n: number }) {
     case "user":
       return (
         <section className="act-step act-user">
-          <span className="act-who">You</span>
+          <span className="act-who">{item.midway ? "You, while it worked" : "You"}</span>
           <div className="act-text">{item.text}</div>
         </section>
       );
@@ -164,6 +165,12 @@ function Step({ item, n }: { item: Item; n: number }) {
       );
     case "tool":
       return <ToolStep item={item} n={n} />;
+    case "check":
+      return (
+        <section className="act-step act-check">
+          <CheckRow item={item} />
+        </section>
+      );
     case "note":
       return <section className="act-step act-note">{item.text}</section>;
     case "error":

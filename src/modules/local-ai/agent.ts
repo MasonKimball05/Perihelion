@@ -9,8 +9,10 @@
 // operations are passed in (ChatFn, ToolHost), so local-ai.test.ts drives it
 // with fakes. state.ts wires it to the real ones.
 
-import type { Review } from "./review";
-import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
+import { rejectionNotes, type Review } from "./review";
+import type { EditorContext } from "./editorContext";
+import { checkFeedback, MAX_CHECK_ROUNDS, testReport, type CheckOutcome } from "./check";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -64,6 +66,8 @@ export interface ToolHost {
   hasUnsavedEdits(path: string): boolean;
   /** Called after a write is applied (to reload tabs and the explorer). */
   afterWrite(path: string): void;
+  /** Your instructions for every project (~/.loom/QWEN.md), or null. Outside the project, so not through readText. */
+  globalRules?(): Promise<string | null>;
 }
 
 export interface Settings {
@@ -88,7 +92,17 @@ export interface ProposedChange {
 }
 
 export type Item =
-  | { id: number; kind: "user"; text: string }
+  | {
+      id: number;
+      kind: "user";
+      text: string;
+      /** Typed while it worked, and handed over between two steps. */
+      midway?: boolean;
+      /** The editor context that went with it ("shop.py:12"), when there was one. */
+      context?: string;
+      /** Which message of the conversation this is (Local History tags its edits with it). */
+      turn?: number;
+    }
   | { id: number; kind: "assistant"; text: string; thinking: string; streaming: boolean; stats?: string }
   | {
       id: number;
@@ -96,7 +110,8 @@ export type Item =
       name: string;
       /** "Read src/a.py", "Edit main.lisp". */
       label: string;
-      status: "running" | "waiting" | "done" | "error" | "rejected";
+      /** "reviewing": pair mode, Claude is checking the change before you see it. */
+      status: "running" | "reviewing" | "waiting" | "done" | "error" | "rejected";
       /** A short summary for the panel: "120 lines", "+3 −1". */
       result?: string;
       change?: ProposedChange;
@@ -107,7 +122,9 @@ export type Item =
       /** Claude's second opinion on the change, when you asked for one (review.ts). */
       review?: Review;
     }
-  | { id: number; kind: "note" | "error"; text: string };
+  | { id: number; kind: "note" | "error"; text: string }
+  /** Loom ran the project's check after the model's changes (check.ts). */
+  | { id: number; kind: "check"; command: string; status: "running" | "passed" | "failed" | "error"; output?: string; relevant?: string[]; ms?: number; note?: string; sentBack?: boolean };
 
 /** Tool calls per message you send, so a model stuck in a loop stops on its own. */
 export const MAX_STEPS = 30;
@@ -133,15 +150,26 @@ export function toolCallLimit(setting: number | undefined): number {
 }
 
 /**
- * The project's instructions for the model, read at the start of each
- * conversation: AGENTS.md (for any coding agent) and QWEN.md (for the local
- * model only), at the top of the folder. Both are optional.
+ * The instructions for the model, read at the start of each conversation:
+ * yours for every project (~/.loom/QWEN.md), then the project's own,
+ * AGENTS.md (for any coding agent) and QWEN.md (for the local model only),
+ * at the top of the folder. All optional; the project's come last, so where
+ * they're more specific they win.
  */
 export const RULE_FILES = ["AGENTS.md", "QWEN.md"];
+export const GLOBAL_RULES_NAME = "~/.loom/QWEN.md (yours, for every project)";
 const MAX_RULES_CHARS = 16_000;
+
+const capRules = (text: string) => (text.length > MAX_RULES_CHARS ? text.slice(0, MAX_RULES_CHARS) + "\n… (cut off)" : text);
 
 export async function projectRules(host: ToolHost): Promise<{ name: string; text: string }[]> {
   const out: { name: string; text: string }[] = [];
+  try {
+    const mine = (await host.globalRules?.())?.trim();
+    if (mine) out.push({ name: GLOBAL_RULES_NAME, text: capRules(mine) });
+  } catch {
+    // Unreadable: carry on without it.
+  }
   const root = host.root.replace(/[\\/]+$/, "");
   for (const name of RULE_FILES) {
     try {
@@ -149,7 +177,7 @@ export async function projectRules(host: ToolHost): Promise<{ name: string; text
       const [rootReal, real] = await Promise.all([host.realPath(root), host.realPath(path)]);
       if (!insideRoot(rootReal, real)) continue;
       const text = (await host.readText(real))?.trim();
-      if (text) out.push({ name, text: text.length > MAX_RULES_CHARS ? text.slice(0, MAX_RULES_CHARS) + "\n… (cut off)" : text });
+      if (text) out.push({ name, text: capRules(text) });
     } catch {
       // Unreadable: carry on without it.
     }
@@ -157,27 +185,37 @@ export async function projectRules(host: ToolHost): Promise<{ name: string; text
   return out;
 }
 
-export function systemPrompt(folderName: string, tools: boolean, rules: { name: string; text: string }[] = []): string {
+/** Your message, then (separately) what's open in the editor. */
+function withContext(text: string, context?: EditorContext): string {
+  return context ? `${text}\n\n---\n${context.text}` : text;
+}
+
+export function systemPrompt(folderName: string, tools: boolean, rules: { name: string; text: string }[] = [], canTest = false, canFind = false): string {
   const base =
     `You are a coding assistant inside Loom, an IDE, working in the project folder "${folderName}". ` +
     `Be concise and practical. Use Markdown, with fenced code blocks for code.`;
   const project = rules.length
-    ? `\n\nThe project's own instructions follow. Follow them; where they conflict with the user's latest message, ask before going ahead.\n` +
+    ? `\n\nInstructions follow: the user's own for every project, then this project's. Follow them; the project's are more specific where they differ. Where they conflict with the user's latest message, ask before going ahead.\n` +
       rules.map((r) => `\n----- ${r.name} -----\n${r.text}`).join("\n")
     : "";
   if (!tools) return base + ` You can't open files yourself; ask the user to paste what you need.` + project;
-  return withTools(base) + project;
+  return withTools(base, canTest, canFind) + project;
 }
 
-function withTools(base: string): string {
+function withTools(base: string, canTest = false, canFind = false): string {
   return (
     base +
     `\n\nYou can look at and change the project with tools:\n` +
     `- list_files, read_file and search to look around. Paths are relative to the project folder.\n` +
+    (canFind ? `- search_code finds code by what it does ("where is the tax added") when you don't know the names; then read_file the places it finds.\n` : "") +
     `- edit_file to change part of a file (old_text must match exactly and appear once), write_file to create a file or replace one.\n` +
+    `Writing a file never runs it. Don't create scratch, test or temporary files to try things; you can't delete files either.\n` +
     `Read a file before editing it. Make the change the user asked for rather than describing it, then say briefly what you changed. ` +
     `The user may need to approve a write before it happens; if one is rejected, don't retry it unchanged, ask what they'd like instead. ` +
-    `You can't run programs: when something needs running, tell the user the command.`
+    (canTest
+      ? `- run_tests runs the project's tests (the user approves it first). Use it after changing behaviour; don't run it after every small edit.\n` +
+        `Apart from the tests you can't run programs: when something else needs running, tell the user the command.`
+      : `You can't run programs: when something needs running, tell the user the command.`)
   );
 }
 
@@ -194,6 +232,10 @@ function label(name: string, args: Record<string, unknown>): string {
       return `Write ${p}`;
     case "edit_file":
       return `Edit ${p}`;
+    case "run_tests":
+      return "Run the tests";
+    case "search_code":
+      return `Find code: ${String(args.query ?? "")}`;
     default:
       return name;
   }
@@ -212,7 +254,43 @@ export interface Usage {
   /** When the current message started (Date.now()), or 0 while idle. */
   since: number;
   /** The current (or last) message alone. */
-  turn: { input: number; output: number; ms: number };
+  turn: { input: number; output: number; ms: number; reviews?: number };
+  /** Claude reviews in pair mode, over the whole conversation. */
+  reviews?: number;
+}
+
+/** A place search_code found: lines `start`–`end` of `path`. */
+export interface FoundCode {
+  path: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The project's tests: the command (null if there isn't one) and a way to run it (check.ts, check.rs). */
+export interface Tester {
+  command(): Promise<string | null>;
+  run(command: string): Promise<{ code: number | null; output: string; timedOut: boolean; ms: number }>;
+}
+
+/** Runs the project's check over the files changed this message; null when there's no check to run. */
+export type Checker = (changed: string[]) => Promise<CheckOutcome | null>;
+
+/** Pair mode's reviewer: Claude's verdict on a change (claudeReview.ts), or null if it couldn't give one. */
+export type Reviewer = (itemId: number, change: ProposedChange) => Promise<Review | null>;
+
+/** How many times in one message Claude sends a change to the same file back before you decide. */
+export const MAX_PAIR_ROUNDS = 2;
+/** Claude reviews per message in pair mode; after that changes come straight to you. */
+export const MAX_PAIR_REVIEWS = 8;
+
+/** A message typed while the model was busy. */
+export interface Queued {
+  text: string;
+  /** The editor as it was when you wrote it (editorContext.ts). */
+  context?: EditorContext;
+  /** Hand it over between two steps of the current answer (true), or after the answer (false). */
+  atNextStep: boolean;
 }
 
 /** A conversation as saved on disk (~/.loom/local-ai/, one file per folder; see state.ts). */
@@ -223,9 +301,11 @@ export interface SavedConversation {
   model?: string;
   items: Item[];
   messages: ChatMessage[];
-  queued: string[];
+  queued: Queued[];
   toolsOff: boolean;
   usage: Usage;
+  /** Pair mode was on. */
+  pair?: boolean;
 }
 
 /** Diff lines kept per change on disk (the views show 3000 at most). */
@@ -242,7 +322,7 @@ export class Conversation {
   /** "Allow edits for this conversation". */
   allowEdits = false;
   /** Messages typed while the model was busy, sent in order as each answer finishes. */
-  queued: string[] = [];
+  queued: Queued[] = [];
   /** Replaced (not mutated) on every change. */
   usage: Usage = noUsage();
 
@@ -268,6 +348,38 @@ export class Conversation {
     private settings: () => Settings,
     private now: () => number = Date.now,
   ) {}
+
+  /**
+   * Pair mode: every change goes to Claude before you see it. If Claude finds
+   * problems, the change goes back to the local model with Claude's notes
+   * (up to MAX_PAIR_ROUNDS times per file per message); otherwise it comes to
+   * you as usual, with Claude's review beside it. Claude never applies
+   * anything, and your approval settings still decide what applies unasked.
+   */
+  pair = false;
+  /** Who reviews in pair mode (state.ts wires in Claude). */
+  reviewer: Reviewer | null = null;
+  /** Runs the project's check after a message that changed files (state.ts wires in check.ts). */
+  checker: Checker | null = null;
+  /** The search_code tool (search by meaning); offered only when this is set. */
+  finder: ((query: string) => Promise<FoundCode[]>) | null = null;
+  /** The run_tests tool; offered to the model only when this is set. */
+  tester: Tester | null = null;
+  /** "Allow for this conversation" on running the tests. */
+  testsAllowed = false;
+  /** The current (or last) message's number, for tagging its edits (Local History). */
+  turnNo = 0;
+  /** Files changed during the current message, and whether that's been checked since the last change. */
+  private changedThisTurn = new Set<string>();
+  private unchecked = false;
+  private checkRounds = 0;
+  private pairRounds = new Map<string, number>();
+
+  setPair(on: boolean) {
+    this.pair = on;
+    this.changed();
+  }
+  private pairCapNoted = false;
 
   subscribe(l: () => void): () => void {
     this.listeners.add(l);
@@ -298,6 +410,7 @@ export class Conversation {
     this.messages = [];
     this.queued = [];
     this.allowEdits = false;
+    this.testsAllowed = false;
     this.usage = noUsage();
     this.rules = [];
     this.changed();
@@ -315,6 +428,7 @@ export class Conversation {
       messages: this.messages,
       queued: this.queued,
       toolsOff: this.toolsOff,
+      pair: this.pair,
       usage: this.usage.since ? this.usageSoFar() : this.usage,
     };
   }
@@ -338,7 +452,8 @@ export class Conversation {
     let interrupted = 0;
     const items = s.items.map((it): Item => {
       if (it.kind === "assistant" && it.streaming) return { ...it, streaming: false };
-      if (it.kind === "tool" && (it.status === "running" || it.status === "waiting")) {
+      if (it.kind === "check" && it.status === "running") return { ...it, status: "error", note: "Interrupted: Loom closed first" };
+      if (it.kind === "tool" && (it.status === "running" || it.status === "reviewing" || it.status === "waiting")) {
         interrupted++;
         return { ...it, status: "error", result: "Interrupted: Loom closed first", ...(it.review?.status === "running" ? { review: { ...it.review, status: "error" as const, error: "Interrupted" } } : {}) };
       }
@@ -356,21 +471,34 @@ export class Conversation {
     }
     this.items = items;
     this.messages = messages;
-    this.queued = Array.isArray(s.queued) ? s.queued.filter((q) => typeof q === "string") : [];
+    // Older saves kept plain strings.
+    this.queued = Array.isArray(s.queued)
+      ? s.queued.flatMap((q: unknown): Queued[] =>
+          typeof q === "string" ? [{ text: q, atNextStep: false }] : q && typeof (q as Queued).text === "string" ? [{ text: (q as Queued).text, atNextStep: !!(q as Queued).atNextStep }] : [],
+        )
+      : [];
     this.toolsOff = !!s.toolsOff;
+    if (typeof s.pair === "boolean") this.pair = s.pair;
     this.allowEdits = false; // "allow edits" is never carried over
     this.usage = { ...noUsage(), ...(s.usage ?? {}), since: 0 };
     this.nextId = items.reduce((m, it) => Math.max(m, it.id), 0) + 1;
+    this.turnNo = items.reduce((m, it) => (it.kind === "user" && it.turn ? Math.max(m, it.turn) : m), 0);
     if (interrupted) this.add({ kind: "note", text: `Loom closed while ${interrupted === 1 ? "a step was" : `${interrupted} steps were`} in progress, so ${interrupted === 1 ? "it was" : "they were"} stopped. Send a message to carry on.` });
     this.changed();
     return true;
   }
 
-  /** Sends now, or (while the model is busy) queues it for when it's done. */
-  enqueue(text: string) {
+  /**
+   * Sends now, or (while the model is busy) queues it. With `atNextStep` (what
+   * you type in the panel) it's handed to the model between two steps of the
+   * current answer, so you can steer it while it works; otherwise (editor
+   * actions, hand-offs) it waits until the answer is finished and goes as a
+   * new message.
+   */
+  enqueue(text: string, opts: { atNextStep?: boolean; context?: EditorContext } = {}) {
     if (!text.trim()) return;
-    if (!this.busy) return void this.send(text.trim());
-    this.queued = [...this.queued, text.trim()];
+    if (!this.busy) return void this.send(text.trim(), opts.context);
+    this.queued = [...this.queued, { text: text.trim(), atNextStep: !!opts.atNextStep, ...(opts.context ? { context: opts.context } : {}) }];
     this.changed();
   }
 
@@ -382,10 +510,21 @@ export class Conversation {
 
   /** Empties the queue and returns what was in it (Stop puts it back in the input box). */
   takeQueued(): string[] {
-    const q = this.queued;
+    const q = this.queued.map((m) => m.text);
     this.queued = [];
     this.changed();
     return q;
+  }
+
+  /** Hands the "at the next step" messages to the model now, between two steps. */
+  private deliverMidway() {
+    const now = this.queued.filter((q) => q.atNextStep);
+    if (!now.length) return;
+    this.queued = this.queued.filter((q) => !q.atNextStep);
+    for (const q of now) {
+      this.add({ kind: "user", text: q.text, midway: true, ...(q.context ? { context: q.context.label } : {}) });
+      this.messages.push({ role: "user", content: withContext(q.text, q.context) });
+    }
   }
 
   stop() {
@@ -420,21 +559,33 @@ export class Conversation {
 
   /** The user's answer to a proposed write. */
   answer(itemId: number, yes: boolean, allowRest = false, reason?: string) {
-    if (yes && allowRest) this.allowEdits = true;
+    if (yes && allowRest) {
+      // "For this conversation": running the tests, or edits, whichever this was.
+      const it = this.items.find((i) => i.id === itemId);
+      if (it?.kind === "tool" && it.name === "run_tests") this.testsAllowed = true;
+      else this.allowEdits = true;
+    }
     if (!yes && reason && this.waiting.has(itemId)) this.reasons.set(itemId, reason);
     this.waiting.get(itemId)?.(yes);
     this.waiting.delete(itemId);
   }
 
-  async send(text: string): Promise<void> {
+  /** Sends a message; `context` is what's open in the editor (editorContext.ts), added after your text. */
+  async send(text: string, context?: EditorContext): Promise<void> {
     if (this.busy || !text.trim()) return;
     const host = this.host();
-    this.add({ kind: "user", text });
+    this.turnNo++;
+    this.add({ kind: "user", text, turn: this.turnNo, ...(context ? { context: context.label } : {}) });
     this.busy = true;
     this.stopped = false;
     this.failed = false;
     const gen = ++this.gen;
-    this.usage = { ...this.usage, since: this.now(), turn: { input: 0, output: 0, ms: 0 } };
+    this.usage = { ...this.usage, since: this.now(), turn: { input: 0, output: 0, ms: 0, reviews: 0 } };
+    this.pairRounds = new Map();
+    this.pairCapNoted = false;
+    this.changedThisTurn = new Set();
+    this.unchecked = false;
+    this.checkRounds = 0;
     this.changed();
     try {
       if (!this.messages.length) {
@@ -442,11 +593,13 @@ export class Conversation {
         const rules = host ? await projectRules(host) : [];
         if (gen !== this.gen) return;
         this.rules = rules;
-        this.messages.push({ role: "system", content: systemPrompt(host ? basename(host.root) : "(no folder open)", !!host && !this.toolsOff, rules) });
-        if (rules.length) this.add({ kind: "note", text: `Following the project's instructions in ${rules.map((r) => r.name).join(" and ")}.` });
+        this.messages.push({ role: "system", content: systemPrompt(host ? basename(host.root) : "(no folder open)", !!host && !this.toolsOff, rules, !!this.tester, !!this.finder) });
+        if (rules.length) this.add({ kind: "note", text: `Following ${rules.map((r) => (r.name === GLOBAL_RULES_NAME ? "your instructions (~/.loom/QWEN.md)" : r.name)).join(", ")}.` });
       }
-      this.messages.push({ role: "user", content: text });
+      this.messages.push({ role: "user", content: withContext(text, context) });
       await this.loop(gen);
+      // Paused (loop guard, step limit) with changes made: still show whether they pass.
+      if (gen === this.gen && !this.stopped && this.unchecked) await this.checkChanges(gen, false);
     } finally {
       if (gen === this.gen) this.finishTurn();
     }
@@ -458,7 +611,7 @@ export class Conversation {
     if (!this.stopped && !this.failed && this.queued.length) {
       const [next, ...rest] = this.queued;
       this.queued = rest;
-      await this.send(next);
+      await this.send(next.text, next.context);
     }
   }
 
@@ -473,7 +626,16 @@ export class Conversation {
       if (this.halted(gen)) return;
       const reply = await this.ask(gen);
       if (!reply) return;
-      if (!reply.tool_calls?.length) return;
+      if (!reply.tool_calls?.length) {
+        // It thinks it's done: if it changed files, check them first.
+        if (await this.checkChanges(gen)) {
+          // Fixing the check's errors is new work: the going-in-circles counts start over.
+          writes.clear();
+          lastText = "";
+          continue;
+        }
+        return;
+      }
       if (lastText && similarText(lastText, reply.content ?? "")) {
         this.answerUnrun(reply, "Not run: you were repeating your previous reply. Stop and wait for the user.");
         return pause("it repeated its previous reply almost word for word.");
@@ -482,10 +644,11 @@ export class Conversation {
       for (const call of reply.tool_calls) {
         if (this.halted(gen)) return;
         const name = call.function?.name ?? "";
-        if (WRITE_TOOLS.has(name)) {
-          const path = String(parseArgs(call.function?.arguments).path ?? "");
+        // Only writes that went through count: a failed edit (text not found) is a normal retry.
+        const writePath = WRITE_TOOLS.has(name) ? String(parseArgs(call.function?.arguments).path ?? "") : null;
+        if (writePath !== null) {
+          const path = writePath;
           const n = (writes.get(path) ?? 0) + 1;
-          writes.set(path, n);
           if (n > MAX_WRITES_PER_FILE) {
             this.answerUnrun(reply, `Not run: you've already written ${path} ${MAX_WRITES_PER_FILE} times for this message. Stop and wait for the user.`);
             return pause(`it tried to write ${path} a ${ordinal(n)} time for the same message.`);
@@ -499,10 +662,69 @@ export class Conversation {
         calls++;
         const content = await this.runTool(call);
         if (gen !== this.gen && this.busy) return; // a newer message has taken over
+        if (writePath !== null) {
+          const row = this.items.find((i) => i.id === this.lastTool);
+          if (row?.kind === "tool" && row.status !== "error") writes.set(writePath, (writes.get(writePath) ?? 0) + 1);
+        }
         this.patch(this.lastTool, { output: content });
         this.messages.push({ role: "tool", tool_name: call.function?.name ?? "", content });
       }
+      // Between this step and the next: anything you typed meanwhile goes in now.
+      if (!this.halted(gen)) this.deliverMidway();
     }
+  }
+
+  /**
+   * After a reply that ends the model's work, if files changed since the last
+   * check: run the project's check. Errors in those files go back to the
+   * model (up to MAX_CHECK_ROUNDS times) and it carries on; returns true then.
+   */
+  private async checkChanges(gen: number, sendBack = true): Promise<boolean> {
+    if (!this.unchecked || !this.checker || this.halted(gen)) return false;
+    this.unchecked = false;
+    const changed = [...this.changedThisTurn];
+    const item = this.add<Extract<Item, { kind: "check" }>>({ kind: "check", command: "", status: "running" });
+    const checker = this.checker;
+    // Stop doesn't wait for a slow check.
+    const result = await new Promise<CheckOutcome | null>((resolve) => {
+      this.waiting.set(item.id, () => resolve(null));
+      checker(changed).then(resolve, (e) => resolve({ command: "", status: "error", output: "", relevant: [], ms: 0, note: String(e) }));
+    });
+    this.waiting.delete(item.id);
+    if (!result || this.halted(gen)) {
+      this.items = this.items.filter((i) => i.id !== item.id);
+      this.changed();
+      return false;
+    }
+    const back = sendBack && result.status === "failed" && result.relevant.length > 0 && this.checkRounds < MAX_CHECK_ROUNDS;
+    const overToYou = result.status === "failed" && result.relevant.length > 0 && !back;
+    this.patch(item.id, { ...result, sentBack: back, ...(overToYou ? { note: sendBack ? `Still failing after ${MAX_CHECK_ROUNDS} tries; over to you.` : "It was paused, so these weren't sent back; over to you." } : {}) });
+    if (!back) return false;
+    this.checkRounds++;
+    this.messages.push({ role: "user", content: checkFeedback(result) });
+    return true;
+  }
+
+  /** run_tests: the project's test command, after you've said yes (once per conversation if you like). */
+  private async runTests(itemId: number, tester: Tester, fail: (e: string) => string): Promise<string> {
+    const command = await tester.command();
+    if (!command) return fail("this project has no test command (set one in Settings → Git & AI)");
+    this.patch(itemId, { args: { command } });
+    if (!this.testsAllowed) {
+      if (this.stopped) return fail("stopped");
+      this.patch(itemId, { status: "waiting" });
+      const yes = await new Promise<boolean>((resolve) => this.waiting.set(itemId, resolve));
+      this.waiting.delete(itemId);
+      if (!yes) {
+        this.patch(itemId, { status: "rejected" });
+        return this.stopped ? "The user stopped the conversation." : "The user didn't want the tests run now. Carry on without them, or ask.";
+      }
+      this.patch(itemId, { status: "running" });
+    }
+    const run = await tester.run(command);
+    const report = testReport(command, run);
+    this.patch(itemId, { status: run.code === 0 ? "done" : "error", result: run.timedOut ? "Timed out" : run.code === 0 ? "Passed" : `Failed (exit ${run.code})` });
+    return report;
   }
 
   /** Answers a reply's tool calls without running them, so the model's history stays well-formed. */
@@ -543,7 +765,7 @@ export class Conversation {
       {
         model: s.model,
         messages: this.messages,
-        ...(useTools ? { tools: TOOLS } : {}),
+        ...(useTools ? { tools: [...TOOLS, ...(this.finder ? [SEARCH_CODE_TOOL] : []), ...(this.tester ? [RUN_TESTS_TOOL] : [])] } : {}),
         ...(s.contextLength > 0 ? { options: { num_ctx: s.contextLength } } : {}),
       },
       (c) => {
@@ -605,6 +827,22 @@ export class Conversation {
     };
     if (!host) return fail("no folder is open");
     try {
+      if (name === "run_tests" && this.tester) return await this.runTests(item.id, this.tester, fail);
+      if (name === "search_code" && this.finder) {
+        const q = typeof args.query === "string" ? args.query.trim() : "";
+        if (!q) return fail("query is required");
+        let hits: FoundCode[];
+        try {
+          hits = await this.finder(q);
+        } catch (e) {
+          return fail(e instanceof Error ? e.message : String(e));
+        }
+        this.patch(item.id, { status: "done", result: `${hits.length} place${hits.length === 1 ? "" : "s"}` });
+        if (!hits.length) return "Nothing close. Try other words, or search for a name.";
+        // Numbered like read_file, with the file's own line numbers.
+        const numbered = (h: FoundCode) => h.text.split("\n").map((l, i) => `${h.start + i}| ${l}`).join("\n");
+        return clip(hits.map((h) => `${h.path}, lines ${h.start}-${h.end}:\n${numbered(h)}`).join("\n\n"));
+      }
       if (!TOOLS.some((t) => t.function.name === name)) return fail(`unknown tool ${name}`);
       if (name === "list_files") {
         const keep = fileFilter(args.filter);
@@ -648,6 +886,8 @@ export class Conversation {
         after = r.text;
       } else {
         if (typeof args.content !== "string") return fail("content is required");
+        const refused = runAttempt(where.rel, args.content, before !== null);
+        if (refused) return fail(refused);
         after = args.content;
       }
       if (before === after) {
@@ -657,7 +897,44 @@ export class Conversation {
       const diff = lineDiff(before ?? "", after);
       const change: ProposedChange = { rel: where.rel, path: where.path, before, after, diff, ...(({ added, removed }) => ({ added, removed }))(diffStat(diff)) };
       // Files that can run commands are always shown first, whatever the settings say.
-      const preApproved = skipsApproval(where.rel, before === null, this.settings().approval, this.allowEdits);
+      // Pair mode: Claude looks first.
+      let forceAsk = false;
+      let review: Review | null = null;
+      if (this.pair && this.reviewer && !this.stopped) {
+        const turnReviews = this.usage.turn.reviews ?? 0;
+        if (turnReviews >= MAX_PAIR_REVIEWS) {
+          if (!this.pairCapNoted) {
+            this.pairCapNoted = true;
+            this.add({ kind: "note", text: `Claude has reviewed ${MAX_PAIR_REVIEWS} changes for this message; the rest come straight to you.` });
+          }
+        } else {
+          this.patch(item.id, { status: "reviewing", change });
+          this.usage = { ...this.usage, reviews: (this.usage.reviews ?? 0) + 1, turn: { ...this.usage.turn, reviews: turnReviews + 1 } };
+          const reviewer = this.reviewer;
+          // "Skip review" (answer) or Stop stop waiting for Claude.
+          review = await new Promise<Review | null>((resolve) => {
+            this.waiting.set(item.id, () => resolve(null));
+            reviewer(item.id, change).then(resolve, () => resolve(null));
+          });
+          this.waiting.delete(item.id);
+          this.reasons.delete(item.id);
+          if (this.stopped) {
+            this.patch(item.id, { status: "rejected", change });
+            return "The user stopped the conversation.";
+          }
+          if (review?.status === "done" && review.verdict === "problems") {
+            const rounds = (this.pairRounds.get(where.rel) ?? 0) + 1;
+            this.pairRounds.set(where.rel, rounds);
+            if (rounds <= MAX_PAIR_ROUNDS) {
+              this.patch(item.id, { status: "rejected", change, review, result: "Claude sent it back" });
+              return `Nothing was written: a reviewer (Claude) checks each change before the user sees it, and found problems.\n\n${rejectionNotes(review)}`;
+            }
+            forceAsk = true; // it's had its tries: you decide, with Claude's notes beside it
+          }
+          if (review) this.patch(item.id, { review });
+        }
+      }
+      const preApproved = !forceAsk && skipsApproval(where.rel, before === null, this.settings().approval, this.allowEdits);
       const yes = preApproved || (await this.askApproval(item.id, change));
       if (!yes) {
         this.patch(item.id, { status: "rejected", change });
@@ -674,6 +951,8 @@ export class Conversation {
       await host.writeText(real, after);
       host.afterWrite(where.path);
       this.patch(item.id, { status: "done", change, result: before === null ? "Created" : `+${change.added} −${change.removed}` });
+      this.changedThisTurn.add(where.rel);
+      this.unchecked = true;
       return before === null ? `Created ${where.rel}.` : `Edited ${where.rel}.`;
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));

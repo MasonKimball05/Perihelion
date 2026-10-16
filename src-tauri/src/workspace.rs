@@ -108,7 +108,7 @@ pub fn rename(from: &Path, to: &Path) -> Result<(), String> {
 
 /// A walker that honours .gitignore (and global git excludes), skips the NOISE
 /// folders, but still includes dotfiles like .env.example and .github/.
-fn walker(root: &Path) -> ignore::Walk {
+pub(crate) fn walker(root: &Path) -> ignore::Walk {
     WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)

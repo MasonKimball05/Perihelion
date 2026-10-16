@@ -37,10 +37,10 @@ JavaScript. Each tier reuses the same download-and-extract path in
   editor (colour pickers per theme token), per-workspace settings
   (`.loom/settings.json` in the project, shown as a second scope), and editing
   custom language-server entries (command, args) in the screen.
-- **Theme the History view.** `src/graph/app.css` hard-codes KrakenLite's dark
-  palette. Map its variables (`--bg`, `--panel`, `--accent`…) to Loom's so it
-  follows the theme, the way `repos.css` does. Known glitch: at narrower widths
-  its column headers overlap ("GRAPH" / "COMMIT MESSAGE"); fix it in krakenlite
+- **Theme the History view. Done.** `src/graph/app.js` copies Loom's theme
+  colours onto the page (`:root[data-themed]` in `app.css`), and the column
+  headers no longer overlap at narrow widths (the graph column is at least as
+  wide as its header, and headers cut off with "…"). Copy both to krakenlite
   too, since the files are shared.
 - **Key chords: done.** `"Mod-k Mod-t"` bindings; `chordStep()` in
   `src/keys.ts` is the (pure, tested) state machine, `commands.ts` keeps the

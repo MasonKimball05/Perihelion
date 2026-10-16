@@ -189,6 +189,17 @@ describe("file icons", () => {
     expect(fileKind("a/logo.svg")).toBe("image");
     expect(fileKind("a/thing.unknown")).toBe("file");
     expect(fileKind("a/noext")).toBe("file");
+    // C, C++, Java, Ruby and Swift (written by the local model, adjusted).
+    expect(fileKind("a/main.hpp")).toBe("cpp");
+    expect(fileKind("a/Rakefile.rake")).toBe("ruby");
+    expect(fileKind("a/main.c")).toBe("c");
+    expect(fileKind("a/main.h")).toBe("c");
+    expect(fileKind("a/main.cpp")).toBe("cpp");
+    expect(fileKind("a/main.cxx")).toBe("cpp");
+    expect(fileKind("a/main.cc")).toBe("cpp");
+    expect(fileKind("a/main.java")).toBe("java");
+    expect(fileKind("a/main.rb")).toBe("ruby");
+    expect(fileKind("a/main.swift")).toBe("swift");
   });
 
   it("treats HTML under a templates folder as a template", () => {

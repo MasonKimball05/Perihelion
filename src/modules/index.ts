@@ -12,8 +12,9 @@ import { settingsUiModule } from "./settings-ui";
 import { refactorModule } from "./refactor";
 import { claudeModule } from "./claude";
 import { localAiModule } from "./local-ai";
+import { historyModule } from "./history";
 import { previewModule } from "./preview";
 import { debugModule } from "./debug";
 import { snippetsModule } from "./snippets";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule];
+export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule];

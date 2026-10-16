@@ -46,6 +46,15 @@ const GLYPHS: Record<FileKind | "folder" | "folderOpen", { d: string; color: str
   config: { d: "M2.5 5h11 M2.5 11h11 M7.5 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z M11.5 11a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z", color: "var(--muted)" },
   // Stacked blocks: things that build things (Dockerfile, Makefile, compose).
   build: { d: "M2.5 9h5v4.5h-5z M8.5 9h5v4.5h-5z M5.5 3.5h5V8h-5z", color: "var(--info)" },
+  // A letter C; C++ adds a plus.
+  c: { d: "M11.5 5A4.2 4.2 0 1 0 11.5 11", color: "var(--info)" },
+  cpp: { d: "M9.5 5.2A3.6 3.6 0 1 0 9.5 10.8 M10.5 8h3.5 M12.25 6.25v3.5", color: "var(--info)" },
+  // A steaming cup.
+  java: { d: "M3.5 7.5h7v2.5a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3z M10.5 8.5h1a1.4 1.4 0 0 1 0 2.8h-1 M6 2.5c-.6.8.6 1.5 0 2.4 M8.5 2.5c-.6.8.6 1.5 0 2.4", color: "var(--num)" },
+  // A cut gem.
+  ruby: { d: "M5 3.5h6l2.5 3-5.5 6.5-5.5-6.5z M2.5 6.5h11 M6.5 3.5 5.5 6.5 8 13 10.5 6.5l-1-3", color: "var(--error)" },
+  // The swoosh of a bird diving, like Swift's logo.
+  swift: { d: "M2.5 3.5c2.6 3 5.6 5.4 9 6.5 M4 6.3c2 2.4 4.7 3.9 7.7 4.4 M12.2 10.7c.9-1.6.7-3.7-.9-5.7 M12.2 10.7c-2.6 2.1-6.3 2.3-9.4.6", color: "var(--kw)" },
   file: { d: PAGE, color: "var(--muted)" },
   folder: { d: "M1.8 4.3a.8.8 0 0 1 .8-.8h3.6l1.5 1.6h5.7a.8.8 0 0 1 .8.8v6.6a.8.8 0 0 1-.8.8H2.6a.8.8 0 0 1-.8-.8z", color: "var(--folder-icon)" },
   folderOpen: { d: "M1.8 12.5V4.3a.8.8 0 0 1 .8-.8h3.6l1.5 1.6h4.9a.8.8 0 0 1 .8.8v1.4 M1.8 12.5l1.9-5h10.7l-1.9 5z", color: "var(--folder-icon)" },

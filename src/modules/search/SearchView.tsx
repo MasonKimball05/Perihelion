@@ -7,10 +7,45 @@ import type { SearchHit } from "../../api";
 import { useStore } from "../../store";
 import { openFile } from "../../workspace";
 import { FileIcon } from "../../ui/FileIcon";
+import { indexNow, indexStatus, onIndexProgress, searchByMeaning, type IndexStatus, type MeaningHit } from "../local-ai/semantic";
 
 export const focusSearch = { current: () => {} };
 
 export function SearchView() {
+  const [mode, setMode] = useState<"text" | "meaning">(() => {
+    try {
+      return localStorage.getItem("loom.searchMode") === "meaning" ? "meaning" : "text";
+    } catch {
+      return "text";
+    }
+  });
+  const pickMode = (m: "text" | "meaning") => {
+    setMode(m);
+    try {
+      localStorage.setItem("loom.searchMode", m);
+    } catch {
+      /* fine */
+    }
+  };
+  const root = useStore((s) => s.root);
+  if (root && mode === "meaning") return <MeaningSearch mode={mode} onMode={pickMode} root={root} />;
+  return <TextSearch mode={mode} onMode={pickMode} />;
+}
+
+function ModeSwitch({ mode, onMode }: { mode: "text" | "meaning"; onMode: (m: "text" | "meaning") => void }) {
+  return (
+    <div className="search-modes" role="tablist" aria-label="Search by">
+      <button role="tab" aria-selected={mode === "text"} className={mode === "text" ? "on" : ""} onClick={() => onMode("text")} title="Find the exact text (or a regular expression)">
+        Text
+      </button>
+      <button role="tab" aria-selected={mode === "meaning"} className={mode === "meaning" ? "on" : ""} onClick={() => onMode("meaning")} title="Find code by what it does, e.g. “where is the tax computed”">
+        Meaning
+      </button>
+    </div>
+  );
+}
+
+function TextSearch({ mode, onMode }: { mode: "text" | "meaning"; onMode: (m: "text" | "meaning") => void }) {
   const root = useStore((s) => s.root);
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
@@ -65,6 +100,7 @@ export function SearchView() {
 
   return (
     <div className="search-view">
+      <ModeSwitch mode={mode} onMode={onMode} />
       <div className="search-box">
         <input ref={input} value={query} placeholder="Search" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
         <button className={`toggle ${caseSensitive ? "on" : ""}`} title="Match Case" onClick={() => setCase(!caseSensitive)}>
@@ -112,4 +148,96 @@ export function SearchView() {
       </div>
     </div>
   );
+}
+
+// ---------------- by meaning ----------------
+
+function MeaningSearch({ mode, onMode, root }: { mode: "text" | "meaning"; onMode: (m: "text" | "meaning") => void; root: string }) {
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<MeaningHit[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<[number, number] | null>(null);
+  const [status, setStatus] = useState<IndexStatus | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    focusSearch.current = () => {
+      input.current?.focus();
+      input.current?.select();
+    };
+    void indexStatus().then(setStatus);
+    return onIndexProgress((done, total) => setProgress(done >= total ? null : [done, total]));
+  }, [root]);
+
+  const go = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+      setProgress(null);
+      void indexStatus().then(setStatus);
+    }
+  };
+  const search = () => query.trim() && go(async () => setHits(await searchByMeaning(query.trim(), 12)));
+
+  const summary = progress
+    ? `Indexing: ${progress[0]} of ${progress[1]} pieces…`
+    : busy
+      ? "Searching…"
+      : status?.chunks
+        ? `${status.files} files indexed${status.updated ? `, updated ${new Date(status.updated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}`
+        : "Not indexed yet: the first search indexes this folder (a minute or two).";
+
+  return (
+    <div className="search-view">
+      <ModeSwitch mode={mode} onMode={onMode} />
+      <form
+        className="search-box"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void search();
+        }}
+      >
+        <input ref={input} value={query} placeholder="What it does, e.g. where is the tax computed" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
+        <button type="submit" className="toggle" title="Search (Enter)" disabled={busy || !query.trim()}>
+          ↵
+        </button>
+      </form>
+      <div className="search-summary muted">
+        {error ? <span className="error-text">{error}</span> : summary}
+        {!busy && !error && (
+          <button className="link search-reindex" title="Catch the index up with the files now" onClick={() => void go(indexNow)}>
+            {status?.chunks ? "Update index" : "Index now"}
+          </button>
+        )}
+      </div>
+      <div className="search-results">
+        {hits?.length === 0 && <div className="sidebar-empty">Nothing close. Try describing it differently.</div>}
+        {hits?.map((h) => (
+          <div key={`${h.path}:${h.start}`} className="search-file meaning-hit" onClick={() => openFile(`${root}/${h.path}`, { line: h.start, col: 1, length: 0 })}>
+            <div className="search-file-name" title={`${h.path}, lines ${h.start}–${h.end}`}>
+              <FileIcon path={h.path} />
+              {api.basename(h.path)} <span className="muted">{h.path.includes("/") ? api.dirname(h.path) : ""} · {h.start}–{h.end}</span>
+              <span className="meaning-score" title="How close it is to what you asked">
+                {Math.round(h.score * 100)}%
+              </span>
+            </div>
+            <pre className="meaning-snippet">{snippet(h.text)}</pre>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The first lines that say something. */
+function snippet(text: string): string {
+  const lines = text.split("\n");
+  const first = lines.findIndex((l) => l.trim());
+  return lines.slice(Math.max(0, first), Math.max(0, first) + 6).join("\n");
 }

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { Conversation, similarText, toolCallLimit, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
-import { applyEdit, fileFilter, globMatch, insideRoot, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
+import { Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
+import { applyEdit, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
+import { handoffPrompt } from "./handoff";
+import TEMPLATE from "./QWEN.template.md?raw";
+import { chooseCheck, chooseTests, outcome, relevantLines, testReport, type CheckOutcome } from "./check";
+import { shortCommand } from "./CheckRow";
+import { editorContext, type EditorSnapshot } from "./editorContext";
+import { shouldSuggest, trimSuggestion } from "./inline";
+import { emptyStore, MAX_CONVERSATIONS, parseStore, remove, titleOf, upsert } from "./conversations";
 import { parseReview, rejectionNotes, reviewContext, reviewFix, reviewPrompt, type Review } from "./review";
 
 describe("resolvePath", () => {
@@ -392,7 +399,7 @@ describe("queued messages", () => {
     const first = c.send("one");
     c.enqueue("two");
     c.enqueue("three");
-    expect(c.queued).toEqual(["two", "three"]);
+    expect(c.queued.map((q) => q.text)).toEqual(["two", "three"]);
     await first;
     await until(() => requests.length === 3 && !c.busy);
     expect(c.items.filter((i) => i.kind === "user").map((i) => (i as { text: string }).text)).toEqual(["one", "two", "three"]);
@@ -407,7 +414,7 @@ describe("queued messages", () => {
     c.enqueue("a");
     c.enqueue("b");
     c.unqueue(0);
-    expect(c.queued).toEqual(["b"]);
+    expect(c.queued.map((q) => q.text)).toEqual(["b"]);
     await until(() => requests.length >= 1);
     expect(requests[0].messages.map((m) => m.content)).toContain("hello");
   });
@@ -433,7 +440,7 @@ describe("queued messages after a failure", () => {
     c.enqueue("two");
     await first;
     expect(requests.length).toBe(1);
-    expect(c.queued).toEqual(["two"]);
+    expect(c.queued.map((q) => q.text)).toEqual(["two"]);
     expect(c.items.some((i) => i.kind === "note" && i.text.includes("waiting"))).toBe(true);
   });
 });
@@ -729,5 +736,531 @@ describe("going in circles", () => {
     expect(similarText(summary(1), summary(2))).toBe(true);
     expect(similarText("Reading a.ts.", "Reading a.ts.")).toBe(false);
     expect(similarText(summary(1), "Now I'll add the import to panel.tsx, then wire the button to the command and check that the toast wording matches the other Claude commands in index.tsx and the settings schema descriptions.")).toBe(false);
+  });
+});
+
+describe("handing an answer to Claude", () => {
+  const change = (rel: string) => ({ rel, path: `/proj/${rel}`, before: "", after: "", diff: [], added: 1, removed: 0 });
+  const items: Item[] = [
+    { id: 1, kind: "user", text: "earlier" },
+    { id: 2, kind: "assistant", text: "Earlier answer.", thinking: "", streaming: false },
+    { id: 3, kind: "user", text: "Add a cart total" },
+    { id: 4, kind: "tool", name: "read_file", label: "Read shop.py", status: "done", args: { path: "shop.py" } },
+    { id: 5, kind: "tool", name: "edit_file", label: "Edit shop.py", status: "done", change: change("shop.py") },
+    { id: 6, kind: "tool", name: "write_file", label: "Write test_shop.py", status: "rejected", change: change("test_shop.py") },
+    { id: 7, kind: "tool", name: "read_file", label: "Read cart.py", status: "done", args: { path: "cart.py" } },
+    { id: 8, kind: "assistant", text: "I added order_total.\nIt can't handle discounts yet.", thinking: "", streaming: false },
+  ];
+
+  it("gives Claude the task, the answer and the files, and leaves the ask to you", () => {
+    const p = handoffPrompt(items)!;
+    expect(p).toContain("> Add a cart total");
+    expect(p).toContain("> I added order_total.\n> It can't handle discounts yet.");
+    expect(p).toContain("Files it changed (already applied): @shop.py");
+    expect(p).toContain("Changes I rejected: test_shop.py");
+    expect(p).toContain("Files it read: cart.py"); // shop.py is listed as changed instead
+    expect(p.endsWith("What I need from you: ")).toBe(true);
+  });
+
+  it("picks a given answer, with only that turn's files", () => {
+    const p = handoffPrompt(items, 2)!;
+    expect(p).toContain("> earlier");
+    expect(p).not.toContain("shop.py");
+  });
+
+  it("has nothing to hand over before an answer", () => {
+    expect(handoffPrompt([{ id: 1, kind: "user", text: "hi" }])).toBeNull();
+    expect(handoffPrompt(items, 4)).toBeNull(); // a tool row isn't an answer
+  });
+});
+
+describe("steering while it works", () => {
+  it("hands a message over between two steps, and the model sees it before its next reply", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(call("read_file", { path: "a.py" }), say("Changed course."), say("never"));
+    const c = new Conversation(chat, () => host, settings());
+    const sending = c.send("look at a.py");
+    c.enqueue("Actually, only explain it", { atNextStep: true });
+    await sending;
+    expect(requests.length).toBe(2); // one answer, steered: not a second message afterwards
+    const roles = requests[1].messages.map((m) => `${m.role}:${m.role === "user" ? m.content : ""}`);
+    expect(roles.slice(-3)).toEqual(["assistant:", "tool:", "user:Actually, only explain it"]);
+    expect(c.items.find((i) => i.kind === "user" && i.midway)).toMatchObject({ text: "Actually, only explain it" });
+    expect(c.queued).toEqual([]);
+  });
+
+  it("keeps 'after' messages (editor actions, hand-offs) for a new message once the answer is done", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(call("read_file", { path: "a.py" }), say("Done."), say("Second task done."));
+    const c = new Conversation(chat, () => host, settings());
+    const sending = c.send("first task");
+    c.enqueue("second task");
+    await sending;
+    await until(() => requests.length === 3 && !c.busy);
+    expect(c.items.filter((i) => i.kind === "user").map((i) => [(i as { text: string }).text, !!(i as { midway?: boolean }).midway])).toEqual([
+      ["first task", false],
+      ["second task", false],
+    ]);
+  });
+
+  it("with no step left (a plain answer), the message goes as the next one", async () => {
+    const { chat, requests } = script(say("Plain answer."), say("Reply to the follow-up."));
+    const c = new Conversation(chat, () => null, settings());
+    const sending = c.send("hi");
+    c.enqueue("follow-up", { atNextStep: true });
+    await sending;
+    await until(() => requests.length === 2 && !c.busy);
+    expect(requests[1].messages[requests[1].messages.length - 1]).toMatchObject({ role: "user", content: "follow-up" });
+  });
+
+  it("restores old saved queues of plain strings", () => {
+    const c = new Conversation(script().chat, () => null, settings());
+    expect(c.restore({ version: 1, items: [], messages: [], queued: ["old one"], toolsOff: false })).toBe(true);
+    expect(c.queued).toEqual([{ text: "old one", atNextStep: false }]);
+  });
+});
+
+describe("your instructions for every project", () => {
+  it("come first, then the project's", async () => {
+    const { host } = fakeHost({ "/proj/QWEN.md": "Project rule." });
+    host.globalRules = async () => "My rule for everything.";
+    const { chat, requests } = script(say("OK"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hi");
+    const sys = String(requests[0].messages[0].content);
+    expect(sys.indexOf("My rule for everything.")).toBeGreaterThan(0);
+    expect(sys.indexOf("My rule for everything.")).toBeLessThan(sys.indexOf("Project rule."));
+    expect(c.items.find((i) => i.kind === "note")).toMatchObject({ text: "Following your instructions (~/.loom/QWEN.md), QWEN.md." });
+  });
+
+  it("are skipped quietly when the file isn't there or can't be read", async () => {
+    const { host } = fakeHost({});
+    host.globalRules = async () => {
+      throw new Error("nope");
+    };
+    const { chat } = script(say("OK"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hi");
+    expect(kinds(c.items)).toEqual(["user", "assistant"]);
+  });
+
+  it("ship with a template that's about working well, not about Loom", () => {
+    expect(TEMPLATE).toContain("wait for me to say go");
+    expect(TEMPLATE).not.toMatch(/src\/modules|Tauri|React/);
+  });
+});
+
+describe("pair mode", () => {
+  const ok: Review = { status: "done", text: "VERDICT: OK", verdict: "ok", problems: [] };
+  const bad = (p: string): Review => ({ status: "done", text: `VERDICT: PROBLEMS\n- ${p}`, verdict: "problems", problems: [p] });
+  const edit = (to: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "edit_file", arguments: { path: "a.py", old_text: "x = 1", new_text: to } } }] } }, { done: true }];
+
+  it("sends a flawed change back to the model with Claude's notes, then shows you the fixed one", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(edit("x = 'two'"), edit("x = 2"), say("Done."));
+    const c = new Conversation(chat, () => host, settings());
+    c.pair = true;
+    const verdicts = [bad("x must stay a number"), ok];
+    c.reviewer = async () => verdicts.shift()!;
+    const sending = c.send("make x two");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    // The first try never reached you; the model got Claude's notes.
+    const tools = c.items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool");
+    expect(tools.map((t) => t.status)).toEqual(["rejected", "waiting"]);
+    expect(tools[0].result).toBe("Claude sent it back");
+    expect(requests[1].messages[requests[1].messages.length - 1].content).toContain("- x must stay a number");
+    c.answer(tools[1].id, true);
+    await sending;
+    expect(files["/proj/a.py"]).toBe("x = 2\n");
+    expect(c.usage.turn.reviews).toBe(2);
+  });
+
+  it("after two send-backs for a file, you decide (never auto-applied)", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(edit("x = 'a'"), edit("x = 'b'"), edit("x = 'c'"), say("Done."));
+    const c = new Conversation(chat, () => host, settings(true)); // auto-approve is on
+    c.pair = true;
+    c.reviewer = async () => bad("still a string");
+    const sending = c.send("make x two");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    const tools = c.items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool");
+    expect(tools.map((t) => t.status)).toEqual(["rejected", "rejected", "waiting"]);
+    expect(tools[2].review?.verdict).toBe("problems");
+    expect(files["/proj/a.py"]).toBe("x = 1\n");
+    c.answer(tools[2].id, false);
+    await sending;
+  });
+
+  it("an OK from Claude still leaves the decision to your approval settings", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(edit("x = 2"), say("Done."));
+    const c = new Conversation(chat, () => host, settings(true));
+    c.pair = true;
+    c.reviewer = async () => ok;
+    await c.send("make x two");
+    expect(files["/proj/a.py"]).toBe("x = 2\n"); // auto-approve on: applied after Claude's OK
+  });
+
+  it("you can stop waiting for Claude, and Stop ends it", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(edit("x = 2"), say("Done."));
+    const c = new Conversation(chat, () => host, settings());
+    c.pair = true;
+    c.reviewer = () => new Promise(() => {}); // Claude never answers
+    const sending = c.send("make x two");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "reviewing"));
+    const t = c.items.find((i) => i.kind === "tool")!;
+    c.answer(t.id, true); // "Don't wait for Claude"
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    c.stop();
+    await sending;
+    expect(c.busy).toBe(false);
+  });
+
+  it("is off by default, and saved with the conversation", () => {
+    const c = new Conversation(script().chat, () => null, settings());
+    expect(c.pair).toBe(false);
+    c.setPair(true);
+    const d = new Conversation(script().chat, () => null, settings());
+    expect(d.restore(JSON.parse(JSON.stringify(c.snapshot())))).toBe(true);
+    expect(d.pair).toBe(true);
+  });
+});
+
+describe("check after changes", () => {
+  it("picks a command from what's at the project's top level", () => {
+    expect(chooseCheck("", ["package.json", "tsconfig.json"], '{"scripts":{"typecheck":"tsc -b"}}')).toBe("npm run --silent typecheck");
+    expect(chooseCheck("", ["package.json", "tsconfig.json"], '{"scripts":{"build":"vite"}}')).toBe("npx --no-install tsc --noEmit");
+    expect(chooseCheck("", ["Cargo.toml"], null)).toBe("cargo check --quiet --message-format=short");
+    expect(chooseCheck("", ["go.mod", "main.go"], null)).toBe("go vet ./...");
+    expect(chooseCheck("", ["app.py"], null)).toContain("ruff check");
+    expect(chooseCheck("", ["README.md"], null)).toBeNull();
+    expect(chooseCheck("off", ["tsconfig.json"], null)).toBeNull();
+    expect(chooseCheck("make check", ["tsconfig.json"], null)).toBe("make check");
+  });
+
+  it("keeps only the errors in files the model changed", () => {
+    const out = [
+      "src/a.ts(3,5): error TS2304: Cannot find name 'foo'.",
+      "src/other.ts(1,1): error TS1005: ';' expected.",
+      "./main.go:4:2: undefined: bar",
+      "lib/a.ts(2,2): error TS1 something", // a different a.ts
+      "src\\win.ts(1,1): error TS2 windows path",
+    ].join("\n");
+    expect(relevantLines(out, ["src/a.ts", "main.go", "src/win.ts"])).toEqual([
+      "src/a.ts(3,5): error TS2304: Cannot find name 'foo'.",
+      "./main.go:4:2: undefined: bar",
+      "src\\win.ts(1,1): error TS2 windows path",
+    ]);
+  });
+
+  it("reads a run: passed, failed in its files, failed elsewhere, can't run, too slow", () => {
+    const run = (code: number | null, output = "", timedOut = false) => ({ code, output, timedOut, ms: 1200 });
+    expect(outcome("c", run(0), ["a.ts"]).status).toBe("passed");
+    expect(outcome("c", run(2, "a.ts(1,1): error"), ["a.ts"])).toMatchObject({ status: "failed", relevant: ["a.ts(1,1): error"] });
+    expect(outcome("c", run(2, "b.ts(1,1): error"), ["a.ts"])).toMatchObject({ status: "failed", relevant: [], note: expect.stringContaining("probably there before") });
+    expect(outcome("c", run(127, "sh: ruff: command not found"), ["a.py"]).status).toBe("error");
+    expect(outcome("c", run(null, "", true), ["a.ts"]).status).toBe("error");
+  });
+
+  const fail = (lines: string[]): CheckOutcome => ({ command: "tsc", status: "failed", output: lines.join("\n"), relevant: lines, ms: 900 });
+  const pass: CheckOutcome = { command: "tsc", status: "passed", output: "", relevant: [], ms: 900 };
+  const edit = (to: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "edit_file", arguments: { path: "a.py", old_text: "x = 1", new_text: to } } }] } }, { done: true }];
+  const fix: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "edit_file", arguments: { path: "a.py", old_text: "x = y", new_text: "x = 2" } } }] } }, { done: true }];
+
+  it("sends errors in its files back, then stops when the check passes", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(edit("x = y"), say("Done."), fix, say("Fixed."));
+    const c = new Conversation(chat, () => host, settings(true));
+    const results = [fail(["a.py:1:5: F821 undefined name 'y'"]), pass];
+    const seen: string[][] = [];
+    c.checker = async (changed) => (seen.push(changed), results.shift()!);
+    await c.send("set x");
+    expect(files["/proj/a.py"]).toBe("x = 2\n");
+    expect(seen).toEqual([["a.py"], ["a.py"]]);
+    const checks = c.items.filter((i): i is Extract<Item, { kind: "check" }> => i.kind === "check");
+    expect(checks.map((k) => [k.status, !!k.sentBack])).toEqual([["failed", true], ["passed", false]]);
+    // The model saw the error, as the user's next message.
+    expect(requests[2].messages[requests[2].messages.length - 1]).toMatchObject({ role: "user", content: expect.stringContaining("F821 undefined name 'y'") });
+    expect(c.items[c.items.length - 1]).toMatchObject({ kind: "check", status: "passed" });
+  });
+
+  it("doesn't check when nothing changed, and leaves old errors elsewhere alone", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    let calls = 0;
+    const { chat, requests } = script(say("Just an answer."));
+    const c = new Conversation(chat, () => host, settings());
+    c.checker = async () => (calls++, pass);
+    await c.send("explain");
+    expect(calls).toBe(0);
+
+    const { chat: chat2, requests: r2 } = script(edit("x = 2"), say("Done."), say("never"));
+    const d = new Conversation(chat2, () => host, settings(true));
+    d.checker = async () => ({ command: "tsc", status: "failed", output: "b.py:1:1: E999", relevant: [], ms: 5, note: "elsewhere" });
+    await d.send("set x");
+    expect(r2.length).toBe(2); // not sent back
+    expect(requests.length).toBe(1);
+  });
+
+  it("gives up after a few rounds and leaves it to you", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const again = (n: number): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "write_file", arguments: { path: "a.py", content: `x = y${n}\n` } } }] } }, { done: true }];
+    const { chat } = script(again(0), say("Done."), again(1), say("Done."), again(2), say("Done."), again(3), say("Done."), say("never"));
+    const c = new Conversation(chat, () => host, settings(true));
+    c.checker = async () => fail(["a.py:1:5: F821 undefined name"]);
+    await c.send("set x");
+    const checks = c.items.filter((i): i is Extract<Item, { kind: "check" }> => i.kind === "check");
+    expect(checks.length).toBe(4);
+    expect(checks[3]).toMatchObject({ sentBack: false, note: expect.stringContaining("over to you") });
+  });
+
+  it("treats build files as always-ask, since they decide what the check runs", () => {
+    const all = { approve: "all" as const, askFor: "", skipFor: "**" };
+    for (const f of ["package.json", "web/package.json", "tsconfig.json", "tsconfig.node.json", "Cargo.toml", "src/build.rs", "go.mod", "pyproject.toml", "Makefile", ".cargo/config.toml"]) {
+      expect(skipsApproval(f, false, all, true)).toBe(false);
+    }
+    expect(skipsApproval("src/app.ts", false, all, true)).toBe(true);
+  });
+});
+
+describe("check rows", () => {
+  it("show the program's name, not its whole path", () => {
+    expect(shortCommand("/Users/me/.loom/extensions/x/bin/ruff check --select=F82 .")).toBe("ruff check --select=F82 .");
+    expect(shortCommand('"C:/Users/Me Too/ruff.exe" check .')).toBe("ruff.exe check .");
+    expect(shortCommand("npx --no-install tsc --noEmit")).toBe("npx --no-install tsc --noEmit");
+  });
+});
+
+describe("what's open in the editor", () => {
+  const snap: EditorSnapshot = {
+    rel: "src/shop.py",
+    language: "python",
+    cursorLine: 12,
+    lineCount: 40,
+    problems: [
+      { line: 30, severity: "warning", message: "unused import", source: "Ruff" },
+      { line: 4, severity: "error", message: "Undefined name `rate`", source: "Ruff" },
+    ],
+  };
+
+  it("describes the file, the cursor and the problems, errors first", () => {
+    const c = editorContext(snap);
+    expect(c.label).toBe("src/shop.py:12");
+    expect(c.text).toContain("File: src/shop.py, cursor on line 12 of 40");
+    expect(c.text.indexOf("Undefined name")).toBeLessThan(c.text.indexOf("unused import"));
+  });
+
+  it("includes a selection, cut short when it's long", () => {
+    const c = editorContext({ ...snap, selection: { fromLine: 3, toLine: 8, text: "x = 1\ny = 2" } });
+    expect(c.label).toBe("src/shop.py:3–8");
+    expect(c.text).toContain("```python\nx = 1\ny = 2\n```");
+    const long = editorContext({ ...snap, selection: { fromLine: 1, toLine: 500, text: Array.from({ length: 500 }, (_, i) => `line ${i}`).join("\n") } });
+    expect(long.text).toContain("the selection goes on");
+    expect(long.text).not.toContain("line 200");
+  });
+
+  it("goes to the model after your message, and shows as a label in the transcript", async () => {
+    const { chat, requests } = script(say("It's undefined."));
+    const c = new Conversation(chat, () => null, settings());
+    await c.send("why is this red?", editorContext(snap));
+    const sent = String(requests[0].messages[requests[0].messages.length - 1].content);
+    expect(sent.startsWith("why is this red?\n\n---\n(Loom: what I have open")).toBe(true);
+    expect(c.items[0]).toMatchObject({ kind: "user", text: "why is this red?", context: "src/shop.py:12" });
+  });
+});
+
+describe("the same-file guard", () => {
+  it("doesn't count a failed edit (text not found) as one of the writes", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const ed = (o: string, n: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "edit_file", arguments: { path: "a.py", old_text: o, new_text: n } } }] } }, { done: true }];
+    const { chat } = script(ed("x = 1", "x = 2"), ed("nope", "y"), ed("x = 2", "x = 3"), ed("x = 3", "x = 4"), say("Done."));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("go");
+    expect(c.items.filter((i) => i.kind === "note")).toEqual([]);
+    expect(c.items[c.items.length - 1]).toMatchObject({ kind: "assistant", text: "Done." });
+  });
+});
+
+describe("run_tests", () => {
+  const runTests: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: {} } }] } }, { done: true }];
+  const tester = (code: number, output = "1 failed: test_total") => {
+    const runs: string[] = [];
+    return { runs, t: { command: async () => "npm test --silent", run: async (c: string) => (runs.push(c), { code, output, timedOut: false, ms: 2000 }) } };
+  };
+
+  it("is only offered when Loom knows the test command, and says so in the instructions", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(say("ok"), say("ok"));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hi");
+    expect((requests[0].tools as { function: { name: string } }[] | undefined)?.map((t) => t.function.name)).not.toContain("run_tests");
+    const d = new Conversation(chat, () => host, settings());
+    d.tester = tester(0).t;
+    await d.send("hi");
+    expect((requests[1].tools as { function: { name: string } }[] | undefined)?.map((t) => t.function.name)).toContain("run_tests");
+    expect(String(requests[1].messages[0].content)).toContain("run_tests runs the project's tests");
+  });
+
+  it("asks first, runs the project's command, and gives the model the result", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(runTests, say("One test fails."), runTests, say("Still fails."));
+    const c = new Conversation(chat, () => host, settings(true)); // even with edits auto-approved
+    const { runs, t } = tester(1);
+    c.tester = t;
+    const sending = c.send("are the tests ok?");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    expect(runs).toEqual([]); // nothing ran before you said yes
+    const row = c.items.find((i) => i.kind === "tool")!;
+    c.answer(row.id, true, true); // "Allow for this conversation"
+    await sending;
+    expect(runs).toEqual(["npm test --silent"]);
+    expect(String(requests[1].messages[requests[1].messages.length - 1].content)).toMatch(/failed \(exit code 1\)[\s\S]*1 failed: test_total/);
+    // Allowed for the conversation: the next run doesn't ask.
+    await c.send("again");
+    expect(runs.length).toBe(2);
+    expect(c.allowEdits).toBe(false); // "allow" was about the tests, not edits
+  });
+
+  it("tells the model when you say no", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(runTests, say("OK, skipping."));
+    const c = new Conversation(chat, () => host, settings());
+    const { runs, t } = tester(0);
+    c.tester = t;
+    const sending = c.send("check it");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    c.answer(c.items.find((i) => i.kind === "tool")!.id, false);
+    await sending;
+    expect(runs).toEqual([]);
+    expect(String(requests[1].messages[requests[1].messages.length - 1].content)).toContain("didn't want the tests run");
+  });
+
+  it("picks the project's test command", () => {
+    expect(chooseTests("", ["package.json"], '{"scripts":{"test":"vitest run"}}')).toBe("npm test --silent");
+    expect(chooseTests("", ["package.json"], '{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}')).toBeNull();
+    expect(chooseTests("", ["Cargo.toml"], null)).toBe("cargo test --quiet");
+    expect(chooseTests("", ["pyproject.toml"], null)).toBe("python3 -m pytest -q");
+    expect(chooseTests("off", ["Cargo.toml"], null)).toBeNull();
+    expect(testReport("t", { code: 0, output: "", timedOut: false, ms: 1500 })).toBe("`t` passed in 1.5 s.");
+  });
+});
+
+describe("inline completions", () => {
+  it("only ask at the end of a line (or before closing brackets)", () => {
+    expect(shouldSuggest("    total = sum(", ")", "def f():\n    total = sum(")).toBe(true);
+    expect(shouldSuggest("    retu", "", "def f():\n    retu")).toBe(true);
+    expect(shouldSuggest("x = ", "foo(bar)", "x = ")).toBe(false); // code after the cursor
+    expect(shouldSuggest("", "", "")).toBe(false); // empty file
+    expect(shouldSuggest("", "", "def f():\n")).toBe(true); // a fresh line under code
+  });
+
+  it("clean up what the model wrote", () => {
+    expect(trimSuggestion("prices)\n    return total", ")\n")).toBe("prices)\n    return total");
+    // It repeated the code after the cursor: cut there.
+    expect(trimSuggestion("x + 1\n    return result\n", "\n    return result\n")).toBe("x + 1");
+    expect(trimSuggestion("   \n  ", "")).toBe("");
+    expect(trimSuggestion(Array.from({ length: 20 }, (_, i) => `l${i}`).join("\n"), "").split("\n").length).toBe(8);
+  });
+});
+
+describe("check after a pause", () => {
+  it("still runs the check (without sending errors back) when the model gets paused", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const w = (n: number): ChatChunk[] => [{ message: { content: `Version ${n}.`, tool_calls: [{ function: { name: "write_file", arguments: { path: "a.py", content: `x = ${n}\n` } } }] } }, { done: true }];
+    const { chat, requests } = script(w(1), w(2), w(3), w(4), say("never"));
+    const c = new Conversation(chat, () => host, settings(true));
+    c.checker = async () => ({ command: "tsc", status: "failed", output: "a.py:1:1: E", relevant: ["a.py:1:1: E"], ms: 5 });
+    await c.send("go");
+    const check = c.items.find((i) => i.kind === "check");
+    expect(check).toMatchObject({ status: "failed", sentBack: false, note: expect.stringContaining("paused") });
+    expect(requests.length).toBe(4);
+  });
+});
+
+describe("several conversations per folder", () => {
+  const conv = (text: string): SavedConversation => ({ version: 1, savedAt: 5, items: [{ id: 1, kind: "user", text }], messages: [], queued: [], toolsOff: false, usage: { input: 0, output: 0, requests: 0, workMs: 0, since: 0, turn: { input: 0, output: 0, ms: 0 } } });
+
+  it("reads the older one-conversation files as a history of one", () => {
+    const s = parseStore(JSON.stringify(conv("Fix the cart")));
+    expect(s.conversations.length).toBe(1);
+    expect(s.conversations[0].title).toBe("Fix the cart");
+    expect(s.current).toBe(s.conversations[0].id);
+    expect(parseStore(null).conversations).toEqual([]);
+    expect(parseStore("not json").conversations).toEqual([]);
+  });
+
+  it("keeps the newest first, replaces by id, and drops the oldest past the limit", () => {
+    let s = emptyStore();
+    s = upsert(s, { id: "a", title: "A", updatedAt: 1, data: conv("A") });
+    s = upsert(s, { id: "b", title: "B", updatedAt: 2, data: conv("B") });
+    s = upsert(s, { id: "a", title: "A2", updatedAt: 3, data: conv("A") });
+    expect(s.conversations.map((c) => c.title)).toEqual(["A2", "B"]);
+    expect(s.current).toBe("a");
+    for (let i = 0; i < MAX_CONVERSATIONS + 5; i++) s = upsert(s, { id: `x${i}`, title: `${i}`, updatedAt: 10 + i, data: conv("x") });
+    expect(s.conversations.length).toBe(MAX_CONVERSATIONS);
+    expect(s.conversations.some((c) => c.id === "b")).toBe(false);
+    expect(remove(s, s.current!).current).toBeNull();
+  });
+
+  it("titles a conversation by its first message, on one line", () => {
+    expect(titleOf([{ id: 1, kind: "user", text: "Fix\nthe   cart total" }])).toBe("Fix the cart total");
+    expect(titleOf([]).length).toBeGreaterThan(0);
+    expect(titleOf([{ id: 1, kind: "user", text: "x".repeat(100) }]).length).toBe(60);
+  });
+});
+
+describe("writes that are really attempts to run something", () => {
+  it("refuses a file holding just a command, and an empty write meant to delete", () => {
+    expect(runAttempt("tmp_check.ts", "npx tsc --noEmit", false)).toContain("doesn't run it");
+    expect(runAttempt("check.py", "python3 -m pytest\n", false)).toContain("doesn't run it");
+    expect(runAttempt("tmp_check.ts", "", true)).toContain("doesn't delete it");
+    // Real files are fine: scripts, longer code, an empty new file.
+    expect(runAttempt("scripts/test.sh", "npm test", false)).toBeNull();
+    expect(runAttempt("Makefile", "make all", false)).toBeNull();
+    expect(runAttempt("src/a.ts", "export const go = 1;\n", false)).toBeNull();
+    expect(runAttempt("src/__init__.py", "", false)).toBeNull();
+  });
+
+  it("tells the model instead of writing it", async () => {
+    const { host, files } = fakeHost({});
+    const { chat, requests } = script(call("write_file", { path: "tmp_check.ts", content: "npx tsc --noEmit" }), say("OK, I'll stop."));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("check it");
+    expect(files["/proj/tmp_check.ts"]).toBeUndefined();
+    expect(String(requests[1].messages[requests[1].messages.length - 1].content)).toContain("doesn't run it");
+  });
+});
+
+describe("search_code", () => {
+  const find: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "search_code", arguments: { query: "where is tax added" } } }] } }, { done: true }];
+
+  it("is offered only when search by meaning is on, and returns numbered code", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(say("hi"), find, say("Found it in shop.py."));
+    const c = new Conversation(chat, () => host, settings());
+    await c.send("hello");
+    expect((requests[0].tools as { function: { name: string } }[]).map((t) => t.function.name)).not.toContain("search_code");
+
+    const d = new Conversation(chat, () => host, settings());
+    const asked: string[] = [];
+    d.finder = async (q) => (asked.push(q), [{ path: "shop.py", start: 12, end: 13, text: "subtotal = sum(prices)\nreturn subtotal * (1 + tax)" }]);
+    await d.send("where is the tax?");
+    expect((requests[1].tools as { function: { name: string } }[]).map((t) => t.function.name)).toContain("search_code");
+    expect(String(requests[1].messages[0].content)).toContain("search_code finds code by what it does");
+    expect(asked).toEqual(["where is tax added"]);
+    const result = String(requests[2].messages[requests[2].messages.length - 1].content);
+    expect(result).toBe("shop.py, lines 12-13:\n12| subtotal = sum(prices)\n13| return subtotal * (1 + tax)");
+    expect(d.items.find((i) => i.kind === "tool")).toMatchObject({ label: "Find code: where is tax added", result: "1 place" });
+  });
+
+  it("passes on what's wrong (no model, old homebase) in words the model and you can act on", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(find, say("ok"));
+    const c = new Conversation(chat, () => host, settings());
+    c.finder = async () => {
+      throw new Error("The embedding model isn't in Ollama yet. On the machine running Ollama: ollama pull nomic-embed-text");
+    };
+    await c.send("where?");
+    expect(String(requests[1].messages[requests[1].messages.length - 1].content)).toContain("ollama pull nomic-embed-text");
   });
 });

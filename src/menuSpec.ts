@@ -74,6 +74,8 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "file.save",
     "file.saveAll",
     "file.revert",
+    { command: "history.file", label: "Local History for This File" },
+    { command: "history.project", label: "Recent Changes (Local History)" },
     "-",
     ...(mac
       ? []
@@ -242,12 +244,14 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
       { command: "claude.fix", label: "Fix This Problem" },
       { command: "claude.tests", label: "Write Tests for This" },
       { command: "claude.addSelection", label: "Add Selection to Claude" },
+      { command: "claude.sendToLocalAI", label: "Send Selection to Local AI" },
       "-",
       { command: "claude.stop", label: "Stop" },
     ] },
     { submenu: "Local AI", items: [
       { command: "localAi.focus", label: "Show Local AI" },
       { command: "localAi.new", label: "New Conversation" },
+      { command: "localAi.history", label: "Earlier Conversations…" },
       { command: "localAi.activity", label: "Show Full Activity" },
       { command: "localAi.pickModel", label: "Choose Model…" },
       "-",
@@ -255,8 +259,13 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
       { command: "localAi.explain", label: "Explain This" },
       { command: "localAi.fix", label: "Fix This Problem" },
       { command: "localAi.tests", label: "Write Tests for This" },
+      { command: "localAi.askClaude", label: "Ask Claude About the Last Answer" },
+      { command: "localAi.togglePair", label: "Pair with Claude" },
       "-",
       { command: "localAi.stop", label: "Stop" },
+      "-",
+      { command: "localAi.editInstructions", label: "Your Instructions (Every Project)…" },
+      { command: "localAi.editProjectInstructions", label: "This Project's Instructions…" },
       { command: "preferences.localAi", label: "Settings…" },
     ] },
   ];

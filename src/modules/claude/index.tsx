@@ -14,6 +14,7 @@
 import { registerCommand } from "../../commands";
 import { registerSidebarView, type LoomModule } from "../../moduleApi";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
+import { registerExtraFixes } from "../../lsp/codeActions";
 import { activeEditorReady } from "../../editor/registry";
 import { getState, subscribe, toast } from "../../store";
 import { checkClaude, isReady } from "./cli";
@@ -21,11 +22,12 @@ import { codeContext } from "./context";
 import { closeExplain, quickExplain } from "./explain";
 import { ClaudeView, CLAUDE_ICON, showClaude } from "./panel";
 import { buildPrompt, rangeRef, type PromptKind } from "./prompts";
-import { send, start, stop } from "./session";
+import { send, start, stop, selectedText } from "./session";
 import "./claude.css";
 
-// Import for Local AI integration
+// "Send Selection to Local AI": the hand-off to the local model.
 import { conversation as localAiConversation } from "../local-ai/state";
+import { showLocalAi } from "../local-ai/panel";
 
 // Editor commands return at once and finish in the background (see
 // activeEditorReady), so they also work as `loom file --command=claude.explain`.
@@ -63,24 +65,16 @@ async function explainInPopover() {
 
 /**
  * Sends selected text from Claude panel to Local AI conversation.
- * If nothing is selected, sends Claude's last answer.
+ * If nothing is selected, shows a toast asking to select part of Claude's answer first.
  */
 async function sendToLocalAI() {
-  // For now, we'll just show a toast indicating this functionality would be implemented
-  // In a real implementation, this would:
-  // 1. Extract the selected text from Claude's terminal content (or last answer)
-  // 2. Queue it in Local AI conversation using localAiConversation.enqueue()
-  
-  const hasLocalAI = typeof localAiConversation !== 'undefined';
-  if (!hasLocalAI) {
-    toast("Local AI not available. Please ensure Local AI module is enabled.", "error");
-    return;
-  }
-  
-  // This would be the actual implementation once we can extract Claude content:
-  // localAiConversation.enqueue(textFromClaude);
-  
-  toast("Send to Local AI command registered. In a full implementation, this would send selected text or Claude's last answer to Qwen.");
+  const text = selectedText().trim();
+  if (!text) return toast("Select part of Claude's answer in the Claude panel first.");
+  showLocalAi();
+  // A new task for the local model: if it's busy, it goes after the current answer.
+  const busy = localAiConversation.busy;
+  localAiConversation.enqueue(text);
+  toast(busy ? "Queued for the local model, after its current answer." : "Sent to the local model.");
 }
 
 export const claudeModule: LoomModule = {
@@ -115,6 +109,9 @@ export const claudeModule: LoomModule = {
       { id: "claude.sendToLocalAI", title: "Send to Local AI", run: () => void sendToLocalAI() },
     ];
     for (const c of cmds) registerCommand({ category: "Claude", ...c });
+
+    // ⌘. on a problem: Claude can fix it too (after the language servers' own fixes).
+    registerExtraFixes("claude", () => [{ label: "Fix with Claude", detail: "in the Claude panel", run: () => void sendFromEditor("fix") }]);
 
     registerEditorMenuItems("claude", 10, () => {
       const hasProblem = (codeContext()?.diagnostics?.length ?? 0) > 0;

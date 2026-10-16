@@ -14,7 +14,11 @@
 import { registerCommand } from "../../commands";
 import { registerSidePane, registerSidebarView, type LoomModule } from "../../moduleApi";
 import { ActivityWindow, showActivity } from "./activity";
+import { askClaude } from "./askClaude";
+import { toggleInlinePause } from "./inline";
+import { editGlobalInstructions, editProjectInstructions } from "./instructions";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
+import { registerExtraFixes } from "../../lsp/codeActions";
 import { activeEditorReady } from "../../editor/registry";
 import { pick } from "../../ui/Palette";
 import { getState, subscribe, toast } from "../../store";
@@ -22,7 +26,8 @@ import { codeContext } from "../claude/context";
 import { formatSize } from "./client";
 import { LocalAiView, LOCAL_AI_ICON, showLocalAi, WaitingBadge } from "./panel";
 import { localPrompt, type LocalPromptKind } from "./prompts";
-import { checkServer, conversation, currentModel, installSaving, setDraft, setModel } from "./state";
+import { checkServer, conversation, currentModel, installSaving, newConversation, setDraft, setModel } from "./state";
+import { deleteFromHistory, showHistory } from "./history";
 import "./local-ai.css";
 
 async function fromEditor(kind: LocalPromptKind) {
@@ -71,8 +76,18 @@ export const localAiModule: LoomModule = {
     const cmds: Parameters<typeof registerCommand>[0][] = [
       { id: "localAi.focus", title: "Show Local AI", run: showLocalAi },
       { id: "localAi.activity", title: "Show Full Activity (every step, input and edit)", run: () => showActivity() },
-      { id: "localAi.new", title: "New Conversation", run: () => (conversation.reset(), showLocalAi()) },
+      { id: "localAi.new", title: "New Conversation", run: () => (newConversation(), showLocalAi()) },
+      { id: "localAi.history", title: "Earlier Conversations…", run: () => (showLocalAi(), showHistory()) },
+      { id: "localAi.deleteConversation", title: "Delete a Conversation…", run: () => deleteFromHistory() },
       { id: "localAi.stop", title: "Stop", run: () => conversation.stop() },
+      { id: "localAi.editInstructions", title: "Edit Your Instructions for Every Project (~/.loom/QWEN.md)", run: () => void editGlobalInstructions() },
+      { id: "localAi.editProjectInstructions", title: "Edit This Project's Instructions (QWEN.md)", run: () => void editProjectInstructions() },
+      { id: "localAi.togglePair", title: "Toggle Pair with Claude (Claude checks each change first)", run: () => {
+        conversation.setPair(!conversation.pair);
+        toast(conversation.pair ? "Pair with Claude is on: Claude checks each change before it comes to you." : "Pair with Claude is off.");
+      } },
+      { id: "localAi.toggleInline", title: "Pause / Resume Inline Completions", run: () => toast(toggleInlinePause() ? "Inline completions paused until Loom restarts (or run this again)." : "Inline completions are back on.") },
+      { id: "localAi.askClaude", title: "Ask Claude About the Last Answer", run: () => void askClaude() },
       { id: "localAi.pickModel", title: "Choose Model…", run: () => void pickModel() },
       { id: "localAi.check", title: "Check Ollama Connection", run: async () => {
         const s = await checkServer();
@@ -85,6 +100,11 @@ export const localAiModule: LoomModule = {
       { id: "localAi.tests", title: "Write Tests for This (Local AI)", run: () => void fromEditor("tests") },
     ];
     for (const c of cmds) registerCommand({ category: "Local AI", ...c });
+
+    // ⌘. on a problem: let the local model have a go (after the language servers' own fixes).
+    registerExtraFixes("local-ai", (problems) => [
+      { label: "Fix with Local AI", detail: problems.length === 1 ? problems[0].message.slice(0, 60) : `${problems.length} problems on these lines`, run: () => void fromEditor("fix") },
+    ]);
 
     registerEditorMenuItems("local-ai", 11, () => {
       const hasProblem = (codeContext()?.diagnostics?.length ?? 0) > 0;

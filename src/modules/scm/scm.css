@@ -217,3 +217,4 @@
 .rebase-combined { margin-top: 6px; font-size: 12px; }
 .rebase-foot { padding: 8px 16px; font-size: 12px; box-shadow: inset 0 1px 0 var(--hairline); }
 .rebase-head .diff-action:disabled { opacity: 0.45; cursor: default; }
+.scm-write.active { color: var(--accent); }

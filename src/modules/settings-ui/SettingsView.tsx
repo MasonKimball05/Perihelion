@@ -12,7 +12,8 @@ import { activeTheme, DEFAULT_SETTINGS, type LanguageServer, type Settings } fro
 import { allThemes, type Theme } from "../../themes";
 import { useStore } from "../../store";
 import { useCatalog } from "../../lsp/catalog";
-import { openFile, settingsPath } from "../../workspace";
+import { offerTrust, openFile, setFolderTrust, settingsPath } from "../../workspace";
+import { isFromProject, type ProjectSettingsInfo } from "../../projectSettings";
 import { Icon, ICONS } from "../../ui/Icon";
 import {
   SECTIONS,
@@ -84,6 +85,7 @@ const sameKey = (a: string, b: string) => sameBinding(a, b, (k) => normalize(k))
 export function SettingsView({ active }: { active: boolean }) {
   const settings = useStore((s) => s.settings);
   const settingsError = useStore((s) => s.settingsError);
+  const project = useStore((s) => s.projectSettings);
   const catalog = useCatalog();
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<SectionId>("appearance");
@@ -196,6 +198,7 @@ export function SettingsView({ active }: { active: boolean }) {
           </button>
         </div>
       )}
+      {project && <ProjectBanner project={project} />}
       <div className="sui-body">
         <nav className="sui-rail">
           {SECTIONS.map((s) => (
@@ -219,7 +222,7 @@ export function SettingsView({ active }: { active: boolean }) {
                   {plain
                     .filter((d) => d.section === id)
                     .map((d) => (
-                      <SettingRow key={d.path.join(".")} def={d} settings={settings} />
+                      <SettingRow key={d.path.join(".")} def={d} settings={settings} project={project} />
                     ))}
                 </Section>
               ),
@@ -227,7 +230,7 @@ export function SettingsView({ active }: { active: boolean }) {
           {counts.languages > 0 && (
             <Section id="languages" intro="Language servers give Loom errors, completion and go-to-definition. Install more from Extensions → Languages.">
               {servers.map((r) => (
-                <ServerRow key={r.name} row={r} />
+                <ServerRow key={r.name} row={r} fromProject={isFromProject(project, ["languageServers", r.name])} />
               ))}
             </Section>
           )}
@@ -258,6 +261,46 @@ function Section({ id, intro, children }: { id: SectionId; intro?: string; child
   );
 }
 
+// ---------- the open folder's .loom/settings.json ----------
+
+/** What the project's file sets, and (when it sets commands) whether you trust it to. */
+function ProjectBanner({ project }: { project: ProjectSettingsInfo }) {
+  const open = (
+    <button className="link" onClick={() => openFile(project.path)}>
+      Open .loom/settings.json
+    </button>
+  );
+  if (project.error)
+    return (
+      <div className="sui-banner">
+        This folder's .loom/settings.json has an error, so none of it applies: {project.error}
+        {open}
+      </div>
+    );
+  const n = project.fromProject.length;
+  const keys = project.held.map((h) => h.key).join(", ");
+  return (
+    <div className="sui-banner project">
+      <span>
+        {n ? `${n === 1 ? "1 setting comes" : `${n} settings come`} from this folder's .loom/settings.json (marked Project) and override yours while it's open.` : "This folder has a .loom/settings.json."}
+        {project.trust === "trusted" && ` You trust it to set ${keys}.`}
+        {(project.trust === "ask" || project.trust === "declined") && ` Held back until you trust the folder: ${keys}.`}
+      </span>
+      {(project.trust === "ask" || project.trust === "declined") && (
+        <button className="link" onClick={() => offerTrust()}>
+          Review…
+        </button>
+      )}
+      {project.trust === "trusted" && (
+        <button className="link" onClick={() => setFolderTrust(false)}>
+          Stop trusting
+        </button>
+      )}
+      {open}
+    </div>
+  );
+}
+
 // ---------- plain settings ----------
 
 function describeDefault(v: unknown): string {
@@ -267,8 +310,10 @@ function describeDefault(v: unknown): string {
   return String(v);
 }
 
-function SettingRow({ def, settings }: { def: SettingDef; settings: Settings }) {
+function SettingRow({ def, settings, project }: { def: SettingDef; settings: Settings; project: ProjectSettingsInfo | null }) {
   const value = getPath(settings, def.path);
+  const fromProject = isFromProject(project, def.path);
+  const held = project && project.trust !== "trusted" && project.held.some((h) => h.key === def.path.join("."));
   const modified = isModified(settings, def.path);
   const set = (v: unknown) => writeSetting(def.path, sameValue(v, getPath(DEFAULT_SETTINGS, def.path)) ? undefined : v);
   const c = def.control;
@@ -277,6 +322,16 @@ function SettingRow({ def, settings }: { def: SettingDef; settings: Settings }) 
       <div className="sui-row-head">
         <span className="sui-label">{def.label}</span>
         <code className="sui-key">{def.path.join(".")}</code>
+        {fromProject && (
+          <span className="sui-tag project" title="Set by this folder's .loom/settings.json, which overrides your settings.json while the folder is open. Changing it here edits your own settings.">
+            Project
+          </span>
+        )}
+        {held && (
+          <span className="sui-tag" title="This folder's .loom/settings.json sets it too, but that waits until you trust the folder (see the note at the top).">
+            Project value held back
+          </span>
+        )}
         {modified && (
           <button className="sui-reset" title={`Reset to the default (${describeDefault(getPath(DEFAULT_SETTINGS, def.path))})`} onClick={() => writeSetting(def.path, undefined)}>
             <Icon d={RESET_ICON} size={13} />
@@ -552,7 +607,7 @@ function serverRows(settings: Settings, catalog: ReturnType<typeof useCatalog>):
   });
 }
 
-function ServerRow({ row }: { row: ServerRowData }) {
+function ServerRow({ row, fromProject }: { row: ServerRowData; fromProject: boolean }) {
   const path = ["languageServers", row.name];
   const toggle = async (on: boolean) => {
     if (!on && row.custom) {
@@ -574,6 +629,11 @@ function ServerRow({ row }: { row: ServerRowData }) {
           <span className="sui-label">{row.label}</span>
           <code className="sui-key">languageServers.{row.name}</code>
           {row.custom && <span className="sui-tag">Custom</span>}
+          {fromProject && (
+            <span className="sui-tag project" title="Set by this folder's .loom/settings.json while it's open.">
+              Project
+            </span>
+          )}
         </div>
         <div className="sui-desc">{row.description}</div>
         <div className="sui-meta">

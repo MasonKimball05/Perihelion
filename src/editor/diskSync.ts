@@ -12,6 +12,7 @@
 // `diskText` is what Loom last read from or wrote to each path, and a change
 // event whose content matches it is not news.
 
+import { recordVersions } from "../history";
 import { listen } from "@tauri-apps/api/event";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -84,7 +85,10 @@ export async function checkFile(path: string) {
   try {
     file = await api.readFile(path);
   } catch (e) {
-    if (/no such file|not found/i.test(String(e))) setPathTabs(path, { deleted: true });
+    if (/no such file|not found/i.test(String(e))) {
+      setPathTabs(path, { deleted: true });
+      void recordVersions([{ path, source: "outside" }]); // the deletion, so the last version can be brought back
+    }
     return;
   }
   setPathTabs(path, { deleted: false });
@@ -92,6 +96,9 @@ export async function checkFile(path: string) {
   if (file.text === diskText.get(path)) return; // our own save, or nothing new
   const view = viewForPath(path);
   if (!view) return;
+  // Local History: changed from outside (Claude, git, another editor).
+  const before = diskText.get(path);
+  void recordVersions([{ path, text: file.text, ...(before !== undefined ? { before } : {}), source: "outside" }]);
   diskText.set(path, file.text);
   const tabs = getState().tabs.filter((t) => t.kind === "file" && t.path === path);
   if (file.text === view.state.doc.toString()) return setPathTabs(path, { dirty: false, changedOnDisk: false });

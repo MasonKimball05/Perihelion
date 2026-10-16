@@ -11,6 +11,8 @@ import { basename } from "../../api";
 import { toast, useStore } from "../../store";
 import { openFile, openView } from "../../workspace";
 import { Icon, ICONS } from "../../ui/Icon";
+import { writeCommitMessage } from "./commitMessage";
+import type { QuickRun } from "../claude/cli";
 import { changeCount, commit, discard, initRepo, lastMessage, refreshScm, stage, unstage, useScm, useScmError, type Change, type ScmStatus } from "./state";
 
 const STATUS_WORD: Record<string, string> = {
@@ -33,6 +35,7 @@ export function ScmView() {
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [writing, setWriting] = useState<QuickRun | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   // Branches and stashes follow every status refresh; pull requests (a
@@ -105,6 +108,31 @@ export function ScmView() {
     });
   }
 
+  /** Claude writes the message from what's about to be committed (commitMessage.ts). */
+  async function onWriteMessage() {
+    if (!s) return;
+    if (writing) {
+      writing.cancel();
+      setWriting(null);
+      return;
+    }
+    if (message.trim() && !(await ask("Replace the message you've written with one from Claude?", { title: "Write the message", okLabel: "Replace" }))) return;
+    const before = message;
+    setMessage("");
+    try {
+      const { run, done } = await writeCommitMessage(s.top, s.staged.length > 0, (text) => setMessage(text));
+      setWriting(run);
+      const text = await done;
+      setMessage(text || before);
+      box.current?.focus();
+    } catch (e) {
+      setMessage((m) => m || before);
+      toast(String(e instanceof Error ? e.message : e), "error");
+    } finally {
+      setWriting(null);
+    }
+  }
+
   async function toggleAmend(on: boolean) {
     setAmend(on);
     // Amending usually means fixing the last message: start from it.
@@ -147,7 +175,7 @@ export function ScmView() {
           ref={box}
           value={message}
           rows={Math.min(8, Math.max(2, message.split("\n").length))}
-          placeholder={`Message (⌘↩ to commit on ${where})`}
+          placeholder={writing ? "Claude is reading the changes…" : `Message (⌘↩ to commit on ${where})`}
           spellCheck
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => {
@@ -160,6 +188,14 @@ export function ScmView() {
         <div className="scm-commit-row">
           <button className="primary scm-commit-btn" disabled={busy || (!count && !amend)} onClick={onCommit}>
             {amend ? "Amend last commit" : s.staged.length ? `Commit ${s.staged.length} file${s.staged.length === 1 ? "" : "s"}` : "Commit"}
+          </button>
+          <button
+            className={`icon-btn scm-write${writing ? " active" : ""}`}
+            title={writing ? "Stop writing" : `Have Claude write the message from the ${s.staged.length ? "staged changes" : "changes"} (your subscription, the quick model)`}
+            disabled={busy || (!count && !writing)}
+            onClick={() => void onWriteMessage()}
+          >
+            <Icon d={writing ? ICONS.stop : ICONS.sparkle} size={14} />
           </button>
           {!s.initial && (
             <label className="scm-amend" title="Replace the last commit instead of adding a new one">

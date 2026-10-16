@@ -244,6 +244,50 @@ pub fn last_message(top: &Path) -> Result<String, String> {
     read(top, &["log", "-1", "--format=%B"]).map(|s| s.trim_end().to_string())
 }
 
+/// What a commit message gets written from: the diff about to be committed
+/// (the staged one, or every change when nothing is staged, the way Commit
+/// stages everything then), the new files' names, and recent subjects so the
+/// message matches the project's style.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitContext {
+    pub diff: String,
+    pub new_files: Vec<String>,
+    pub recent: Vec<String>,
+    /// The diff was cut short at MAX_MESSAGE_DIFF.
+    pub truncated: bool,
+}
+
+const MAX_MESSAGE_DIFF: usize = 60 * 1024;
+
+pub fn commit_context(top: &Path, staged: bool) -> Result<CommitContext, String> {
+    let has_head = read(top, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
+    let diff = if staged {
+        read(top, &["diff", "--cached", "--no-color", "--no-ext-diff", "-M"])?
+    } else if has_head {
+        read(top, &["diff", "HEAD", "--no-color", "--no-ext-diff", "-M"])?
+    } else {
+        String::new()
+    };
+    let new_files = if staged {
+        Vec::new()
+    } else {
+        read(top, &["ls-files", "--others", "--exclude-standard", "-z"])?.split('\0').filter(|s| !s.is_empty()).map(String::from).collect()
+    };
+    let recent = if has_head { read(top, &["log", "-8", "--format=%s"])?.lines().map(String::from).collect() } else { Vec::new() };
+    let truncated = diff.len() > MAX_MESSAGE_DIFF;
+    let diff = if truncated {
+        let mut cut = MAX_MESSAGE_DIFF;
+        while !diff.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        diff[..cut].to_string()
+    } else {
+        diff
+    };
+    Ok(CommitContext { diff, new_files, recent, truncated })
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Versions {
@@ -335,6 +379,11 @@ pub async fn scm_versions(top: String, path: String, staged: bool) -> Result<Ver
 }
 
 #[tauri::command]
+pub async fn scm_commit_context(top: String, staged: bool) -> Result<CommitContext, String> {
+    blocking(move || commit_context(Path::new(&top), staged)).await
+}
+
+#[tauri::command]
 pub async fn scm_init(root: String) -> Result<(), String> {
     blocking(move || init(Path::new(&root))).await
 }
@@ -363,6 +412,27 @@ mod tests {
 
     fn top(t: &tempfile::TempDir) -> PathBuf {
         toplevel(t.path()).unwrap()
+    }
+
+    #[test]
+    fn commit_context_is_what_would_be_committed() {
+        let t = repo();
+        let p = t.path();
+        fs::write(p.join("a.txt"), "one\n").unwrap();
+        git(p, &["add", "."], true, None).unwrap();
+        git(p, &["commit", "-qm", "Add a"], true, None).unwrap();
+        fs::write(p.join("a.txt"), "one\ntwo\n").unwrap();
+        fs::write(p.join("new.txt"), "new\n").unwrap();
+        // Nothing staged: every change, plus the new files by name.
+        let all = commit_context(&top(&t), false).unwrap();
+        assert!(all.diff.contains("+two"));
+        assert_eq!(all.new_files, vec!["new.txt"]);
+        assert_eq!(all.recent, vec!["Add a"]);
+        // Staged: only that.
+        git(p, &["add", "new.txt"], true, None).unwrap();
+        let staged = commit_context(&top(&t), true).unwrap();
+        assert!(staged.diff.contains("+new") && !staged.diff.contains("+two"));
+        assert!(staged.new_files.is_empty() && !staged.truncated);
     }
 
     #[test]

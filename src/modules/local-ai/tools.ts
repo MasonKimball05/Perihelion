@@ -83,7 +83,53 @@ export const TOOLS: ToolSpec[] = [
   },
 ];
 
+/**
+ * Offered only when Loom knows the project's test command (check.ts,
+ * chooseTests). Runs nothing the model chooses: the command is the project's,
+ * and the user approves it once per conversation.
+ */
+export const RUN_TESTS_TOOL: ToolSpec = {
+  type: "function",
+  function: {
+    name: "run_tests",
+    description:
+      "Run the project's tests (its usual test command; the user approves it first) and get the result. Use it after changing behaviour, to see if anything broke. It takes no arguments and can be slow.",
+    parameters: { type: "object", properties: {}, required: [] },
+  },
+};
+
+/** Offered when search by meaning is on (semantic.ts). */
+export const SEARCH_CODE_TOOL: ToolSpec = {
+  type: "function",
+  function: {
+    name: "search_code",
+    description:
+      "Find code by what it does, in plain words (\"where is the tax added\", \"how are users logged in\"), when you don't know the names to search for. Returns the closest pieces of code with their file and lines. For exact names or strings, use search instead.",
+    parameters: { type: "object", properties: { query: { type: "string", description: "What the code does, in a few words." } }, required: ["query"] },
+  },
+};
+
 export const WRITE_TOOLS = new Set(["write_file", "edit_file"]);
+
+const COMMAND = /^\s*(npx|npm|yarn|pnpm|node|deno|bun|python3?|pip3?|pytest|cargo|rustc|go|tsc|ruff|mypy|make|bash|sh|zsh|pwsh|dotnet|mvn|gradle)\b/;
+const SCRIPT_EXT = /\.(sh|bash|zsh|fish|ps1|bat|cmd)$|(^|\/)makefile$/i;
+
+/**
+ * A write that's really an attempt to run something: a short file holding
+ * just a command (`tmp_check.ts` containing `npx tsc --noEmit`), which the
+ * local model sometimes writes thinking it will run. Or an empty write meant
+ * to delete a file. Returns why it's refused, or null.
+ */
+export function runAttempt(rel: string, content: string, exists: boolean): string | null {
+  const lines = content.trim().split("\n").filter((l) => l.trim());
+  if (!content.trim() && exists) {
+    return "writing a file empty doesn't delete it, and you can't delete files. Nothing was changed; tell the user which file to delete";
+  }
+  if (lines.length > 0 && lines.length <= 2 && lines.every((l) => COMMAND.test(l)) && !SCRIPT_EXT.test(rel)) {
+    return `writing a file doesn't run it, and you can't run commands (Loom runs the project's check itself when you finish). Nothing was written to ${rel}. Don't create files to try things; carry on, or finish and say what to run`;
+  }
+  return null;
+}
 
 /**
  * A model-supplied relative path → an absolute path inside `root`, or an
@@ -141,8 +187,10 @@ export function insideRoot(root: string, real: string, caseless = true): boolean
  *   askFor   patterns that always wait, whatever `approve` says
  *   skipFor  patterns that never wait (unless askFor also matches)
  *
- * Folders that can run things (.github, .vscode, .loom, .idea) and the model's own
- * instructions (AGENTS.md, QWEN.md, CLAUDE.md at the top) always wait,
+ * Folders that can run things (.github, .vscode, .loom, .idea), the model's own
+ * instructions (AGENTS.md, QWEN.md, CLAUDE.md at the top) and the files that
+ * decide what the check after changes runs (package.json, tsconfig*.json,
+ * Cargo.toml, build.rs, go.mod, pyproject.toml, setup.py, Makefile…) always wait,
  * and .git is never written. Patterns: "*.md", "docs/**", "src/gen/", "package.json"
  * (one without a "/" matches the file name in any folder).
  */
@@ -178,12 +226,18 @@ export function globMatch(rel: string, pattern: string): boolean {
   return new RegExp(`^${re}$`, "i").test(p.includes("/") ? path : path.slice(path.lastIndexOf("/") + 1));
 }
 
+const BUILD_FILES = new Set(["package.json", "cargo.toml", "build.rs", "go.mod", "pyproject.toml", "setup.py", "setup.cfg", "ruff.toml", ".ruff.toml", "makefile"]);
+
 export function writeRule(rel: string): "blocked" | "ask" | "ok" {
   const parts = rel.toLowerCase().split("/");
   if (parts.includes(".git")) return "blocked";
   if (parts[0] === ".loom" || parts[0] === ".vscode" || parts[0] === ".github" || parts[0] === ".idea") return "ask";
   // The instructions the model itself follows (agent.ts, projectRules): never changed without you seeing it.
   if (parts.length === 1 && (parts[0] === "agents.md" || parts[0] === "qwen.md" || parts[0] === "claude.md")) return "ask";
+  // Files that decide what the check after changes (check.ts) runs: a change
+  // to them could make Loom run something else, so you always see it first.
+  const name = parts[parts.length - 1];
+  if (BUILD_FILES.has(name) || /^tsconfig.*\.json$/.test(name) || parts[0] === ".cargo") return "ask";
   return "ok";
 }
 

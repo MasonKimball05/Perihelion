@@ -1,4 +1,5 @@
-// Runs "Ask Claude" for a waiting change: claude -p (read-only tools, the
+// Claude's review of a change (the "Ask Claude" button, and pair mode in
+// agent.ts, which asks for every change): claude -p (read-only tools, the
 // quick model, the subscription login) with the prompt from review.ts,
 // streaming Claude's answer into the change's row. One review per change at a
 // time; answering the change (Apply / Reject) or Stop cancels it.
@@ -9,62 +10,88 @@ import type { Item } from "./agent";
 import { parseReview, rejectionNotes, reviewContext, reviewPrompt, type Review } from "./review";
 import { conversation } from "./state";
 
-const runs = new Map<number, QuickRun | null>();
+/** Reviews in progress: the Claude run (once started) and how to report the result. */
+const runs = new Map<number, { run: QuickRun | null; settle: (r: Review | null) => void }>();
 
 type ToolItem = Extract<Item, { kind: "tool" }>;
 const find = (id: number) => conversation.items.find((i): i is ToolItem => i.id === id && i.kind === "tool");
 
 export const reviewing = (id: number) => runs.has(id);
 
-export async function reviewWithClaude(itemId: number) {
+/**
+ * Asks Claude about change `itemId` and streams the answer into its row.
+ * Resolves with the finished review (status "done" or "error"), or null if
+ * it was cancelled or there's nothing to review. Pair mode (agent.ts) waits
+ * on this; the "Ask Claude" button doesn't need to.
+ */
+export function reviewWithClaude(itemId: number): Promise<Review | null> {
   const item = find(itemId);
-  if (!item?.change || runs.has(itemId)) return;
+  if (!item?.change || runs.has(itemId)) return Promise.resolve(null);
+  const change = item.change;
   const { task, reasoning } = reviewContext(conversation.items, itemId);
   const parser = new StreamParser();
   const base: Review = { status: "running", text: "", verdict: "unclear", problems: [] };
   conversation.setReview(itemId, base);
-  runs.set(itemId, null);
 
-  let frame = 0;
-  const publish = () => {
-    frame = 0;
-    if (!runs.has(itemId) && parser.state.done === false) return; // cancelled
-    const s = parser.state;
-    const review: Review = {
-      status: s.error ? "error" : s.done ? "done" : "running",
-      text: s.text,
-      ...parseReview(s.text),
-      model: s.model?.replace(/^claude-/, "").replace(/-\d{8}$/, "") ?? undefined,
-      error: s.error ?? undefined,
+  return new Promise<Review | null>((resolve) => {
+    let settled = false;
+    const settle = (r: Review | null) => {
+      if (settled) return;
+      settled = true;
+      runs.delete(itemId);
+      resolve(r);
     };
-    conversation.setReview(itemId, review);
-  };
-  const soon = () => (frame ||= requestAnimationFrame(publish));
+    runs.set(itemId, { run: null, settle });
 
-  try {
-    const run = await ask(
-      reviewPrompt(item.change, task, reasoning),
+    let frame = 0;
+    const current = (): Review => {
+      const st = parser.state;
+      return {
+        status: st.error ? "error" : st.done ? "done" : "running",
+        text: st.text,
+        ...parseReview(st.text),
+        model: st.model?.replace(/^claude-/, "").replace(/-\d{8}$/, "") ?? undefined,
+        error: st.error ?? undefined,
+      };
+    };
+    const publish = () => {
+      frame = 0;
+      if (!settled) conversation.setReview(itemId, current());
+    };
+    const soon = () => (frame ||= requestAnimationFrame(publish));
+
+    ask(
+      reviewPrompt(change, task, reasoning),
       (line) => parser.push(line) && soon(),
       (code, stderr) => {
         parser.finish(code, stderr);
-        runs.delete(itemId);
         cancelAnimationFrame(frame);
-        publish();
+        if (settled) return; // cancelled meanwhile
+        const review = current();
+        conversation.setReview(itemId, review);
+        settle(review);
+      },
+    ).then(
+      (run) => {
+        const entry = runs.get(itemId);
+        if (entry) entry.run = run;
+        else run.cancel(); // cancelled while Claude was starting
+      },
+      (e) => {
+        const review: Review = { ...base, status: "error", error: claudeError(e) };
+        conversation.setReview(itemId, review);
+        settle(review);
       },
     );
-    if (runs.has(itemId)) runs.set(itemId, run);
-    else run.cancel(); // answered or stopped while Claude was starting
-  } catch (e) {
-    runs.delete(itemId);
-    conversation.setReview(itemId, { ...base, status: "error", error: claudeError(e) });
-  }
+  });
 }
 
-/** Stops a review that's still running (the change was answered, or Stop). */
+/** Stops a review that's still running (the change was decided, or Stop). */
 export function cancelReview(itemId: number) {
-  if (!runs.has(itemId)) return;
-  runs.get(itemId)?.cancel();
-  runs.delete(itemId);
+  const entry = runs.get(itemId);
+  if (!entry) return;
+  entry.run?.cancel();
+  entry.settle(null);
   const item = find(itemId);
   if (item?.review?.status === "running") conversation.setReview(itemId, { ...item.review, status: "error", error: "Stopped" });
 }
@@ -77,9 +104,16 @@ export function rejectWithNotes(itemId: number) {
 }
 
 // Once a change is decided (Apply, Reject, Stop, New conversation), its review isn't needed.
+// While it's being reviewed (pair mode) or waiting for you, it is.
 conversation.subscribe(() => {
-  for (const id of [...runs.keys()]) if (find(id)?.status !== "waiting") cancelReview(id);
+  for (const id of [...runs.keys()]) {
+    const status = find(id)?.status;
+    if (status !== "waiting" && status !== "reviewing") cancelReview(id);
+  }
 });
+
+// Pair mode's reviewer.
+conversation.reviewer = (itemId) => reviewWithClaude(itemId);
 
 function claudeError(e: unknown): string {
   const msg = String(e instanceof Error ? e.message : e);

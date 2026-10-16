@@ -174,3 +174,39 @@
 @media (prefers-reduced-motion: reduce) { .lai-review.running .lai-review-dot { animation: none; } }
 .act-change .lai-review { margin: 8px 0 0; }
 .lai-waiting .lai-review-body { max-height: 140px; overflow: auto; }
+.lai-stats { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lai-handoff { font-size: 10.5px; opacity: 0; transition: opacity 0.12s; }
+.lai-assistant:hover .lai-handoff, .lai-handoff:focus-visible { opacity: 1; }
+@media (hover: none) { .lai-handoff { opacity: 1; } }
+.lai-queue-when { font-size: 10.5px; flex: none; }
+.lai-midway { margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+
+/* Pair with Claude */
+.lai-pair.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.lai-checking { border-style: dashed; }
+
+/* Check after changes */
+.lai-check { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 11.5px; }
+.lai-check-head { display: flex; align-items: center; gap: 7px; }
+.lai-check-title { overflow-wrap: anywhere; }
+.lai-check-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.lai-check-running .lai-check-dot { background: var(--accent); animation: lai-pulse 1.6s ease-in-out infinite; }
+.lai-check-passed .lai-check-dot { background: var(--added, #3fb950); }
+.lai-check-failed .lai-check-dot { background: var(--error); }
+.lai-check-failed { border-color: color-mix(in srgb, var(--error) 45%, var(--border)); }
+.lai-check-note { color: var(--muted); margin-top: 4px; }
+.lai-check-lines, .lai-check-output pre { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--bg); font: 11px/1.45 var(--editor-font); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.lai-check-output summary { margin-top: 4px; color: var(--muted); cursor: pointer; }
+.act-check .lai-check { border: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) { .lai-check-running .lai-check-dot { animation: none; } }
+
+/* What's open in the editor, sent with the message */
+.lai-context { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.lai-context-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lai-context code { font-family: var(--editor-font); color: var(--text); }
+.lai-context.off code { color: var(--muted); text-decoration: line-through; }
+.lai-context .icon-btn { width: 18px; height: 18px; font-size: 13px; }
+
+/* Inline completion: the model's suggestion, faint, after the cursor */
+.cm-ghost { color: var(--muted); opacity: 0.75; white-space: pre; font-style: italic; pointer-events: none; }
+.lai-undo-turn { display: block; margin-top: 3px; font-size: 10.5px; }

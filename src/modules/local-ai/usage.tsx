@@ -51,6 +51,11 @@ export function UsageLine({ usage, busy }: { usage: Usage; busy: boolean }) {
         {tokens(t.input)} read · {tokens(t.output)} written
       </span>
       {total !== t.input + t.output && <span className="muted">{tokens(total)} in this conversation</span>}
+      {(t.reviews ?? 0) > 0 && (
+        <span title="Pair mode: Claude reviews of the local model's changes for this message (your Claude subscription)">
+          {t.reviews} Claude review{t.reviews === 1 ? "" : "s"}
+        </span>
+      )}
     </div>
   );
 }
@@ -76,6 +81,7 @@ export function UsageDetail({ usage, busy }: { usage: Usage; busy: boolean }) {
         <dt>Whole conversation</dt>
         <dd>
           {tokens(usage.input + usage.output)} tokens · {usage.requests} request{usage.requests === 1 ? "" : "s"} · {clock(work)} working
+          {(usage.reviews ?? 0) > 0 ? ` · ${usage.reviews} Claude review${usage.reviews === 1 ? "" : "s"}` : ""}
         </dd>
       </div>
     </dl>

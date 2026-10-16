@@ -210,6 +210,11 @@ function whenReady(timeout = 60_000): Promise<void> {
 /** Whether a dialog is holding prompts back (the panel shows a hint). */
 export const waitingOnDialog = () => ptyId !== null && inDialog();
 
+/** The text selected in Claude's terminal, or "" (for "Send Selection to Local AI"). */
+export function selectedText(): string {
+  return term?.hasSelection() ? term.getSelection() : "";
+}
+
 /**
  * Types text into Claude's prompt as one paste. With `submit`, presses
  * Enter too; without, leaves it for you to finish. Starts Claude first if

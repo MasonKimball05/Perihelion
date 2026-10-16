@@ -1,0 +1,28 @@
+/* Local History */
+.hist { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); height: 100%; min-height: 0; }
+.hist-list { list-style: none; margin: 0; padding: 6px; overflow: auto; border-right: 1px solid var(--border); }
+.hist-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 7px 9px; border-radius: 7px; text-align: left; }
+.hist-list button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.hist-list button.selected { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.hist-when { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hist-source { font-size: 11px; color: var(--muted); }
+.hist-source.hist-local-ai { color: var(--accent); }
+.hist-source.hist-outside { color: var(--info); }
+.hist-source.hist-restore { color: var(--added, #3fb950); }
+.hist-label { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.hist-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hist-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.hist-bar .spacer { flex: 1; }
+.hist-bar button { padding: 5px 10px; border-radius: 6px; background: var(--raised); }
+.hist-bar button.primary { background: var(--accent); color: var(--onAccent); }
+.hist-bar button:disabled { opacity: 0.5; }
+.hist-title { font-weight: 600; }
+.hist-diff { flex: 1; min-height: 0; overflow: auto; }
+.hist-diff .cm-editor { height: 100%; }
+.hist-empty { padding: 24px; }
+.hist-project { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.hist-groups { list-style: none; margin: 0; padding: 6px 12px; overflow: auto; }
+.hist-group { display: grid; grid-template-columns: 170px 150px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.hist-files { font-size: 12.5px; overflow-wrap: anywhere; }
+.hist-undo { padding: 4px 9px; border-radius: 6px; background: var(--raised); font-size: 12px; }
+@media (max-width: 700px) { .hist-group { grid-template-columns: 1fr; } }

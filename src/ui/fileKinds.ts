@@ -20,6 +20,11 @@ export type FileKind =
   | "lock"
   | "config"
   | "build"
+  | "c"
+  | "cpp"
+  | "java"
+  | "ruby"
+  | "swift"
   | "file";
 
 const BY_NAME: Record<string, FileKind> = {};
@@ -52,6 +57,11 @@ add(BY_EXT, "shell", "sh bash zsh fish ksh ps1 bat cmd command");
 add(BY_EXT, "image", "png jpg jpeg gif webp svg ico icns bmp tif tiff avif heic");
 add(BY_EXT, "lock", "lock");
 add(BY_EXT, "config", "env");
+add(BY_EXT, "c", "c h");
+add(BY_EXT, "cpp", "cpp cxx cc c++ hpp hh hxx");
+add(BY_EXT, "java", "java");
+add(BY_EXT, "ruby", "rb rake gemspec");
+add(BY_EXT, "swift", "swift");
 
 export function fileKind(path: string): FileKind {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();

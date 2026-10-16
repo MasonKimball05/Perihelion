@@ -105,6 +105,21 @@ export async function runAction({ action, server }: Offered): Promise<boolean> {
   }
 }
 
+/**
+ * More entries for ⌘. when the line has a problem, from modules: "Fix with
+ * Local AI", "Fix with Claude". They come after the language servers' own
+ * fixes, which are exact and instant.
+ */
+export interface ExtraFix {
+  label: string;
+  detail?: string;
+  run: () => void;
+}
+const extraFixes = new Map<string, (problems: { message: string; severity: string }[]) => ExtraFix[]>();
+export function registerExtraFixes(id: string, provider: (problems: { message: string; severity: string }[]) => ExtraFix[]) {
+  extraFixes.set(id, provider);
+}
+
 /** ⌘.: the fixes and refactorings for the cursor (or selection), in the palette. */
 export async function quickFix(view: EditorView, path: string) {
   const sel = view.state.selection.main;
@@ -113,15 +128,19 @@ export async function quickFix(view: EditorView, path: string) {
   const line = view.state.doc.lineAt(sel.head);
   const [from, to] = sel.empty ? [line.from, line.to] : [sel.from, sel.to];
   const offered = (await collect(view, path, from, to)).filter((o) => !(o.action.kind ?? "").startsWith("source"));
-  if (!offered.length) return toast("No quick fixes here.");
-  pick(
-    "Quick fix",
-    offered.map((o) => ({
+  const fromLine = view.state.doc.lineAt(from).number;
+  const toLine = view.state.doc.lineAt(to).number;
+  const problems = (getState().diagnostics[path] ?? []).filter((d) => d.line >= fromLine && d.line <= toLine && (d.severity === "error" || d.severity === "warning"));
+  const extra = problems.length ? [...extraFixes.values()].flatMap((p) => p(problems)) : [];
+  if (!offered.length && !extra.length) return toast("No quick fixes here.");
+  pick("Quick fix", [
+    ...offered.map((o) => ({
       label: o.action.title,
       detail: [o.action.isPreferred ? "preferred" : "", o.server.label, o.action.disabled?.reason ?? ""].filter(Boolean).join(", "),
       run: () => void runAction(o),
     })),
-  );
+    ...extra,
+  ]);
 }
 
 /**

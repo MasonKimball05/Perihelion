@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from "react";
 import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
+import type { ProjectSettingsInfo } from "./projectSettings";
 import { EMPTY_GROUP, reconcile, type EditorGroup } from "./editor/groups";
 
 export type Tab =
@@ -60,6 +61,8 @@ export interface State {
   git: WorkspaceGit;
   settings: Settings;
   settingsError: string | null;
+  /** The open folder's .loom/settings.json, if it has one (see projectSettings.ts). */
+  projectSettings: ProjectSettingsInfo | null;
   /** A theme being previewed in the picker (not saved yet). */
   themePreview: string | null;
   /** Diagnostics per file path, as the language servers last reported them. */
@@ -89,6 +92,7 @@ let state: State = {
   git: { top: null, branch: null, changes: {} },
   settings: DEFAULT_SETTINGS,
   settingsError: null,
+  projectSettings: null,
   themePreview: null,
   diagnostics: {},
   lsp: {},

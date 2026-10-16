@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { isWindows } from "../../platform";
+import { openFileHistory } from "../history/open";
 import { ask } from "@tauri-apps/plugin-dialog";
 import * as api from "../../api";
 import { basename, dirname, joinPath, type Entry } from "../../api";
@@ -250,7 +252,8 @@ export function Explorer() {
               ["New File…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "file", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
               ["New Folder…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "folder", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
               ["Rename…", () => setEditing({ kind: "rename", path: menu.entry.path })],
-              ["Reveal in Finder", () => revealItemInDir(menu.entry.path)],
+              [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(menu.entry.path)],
+              ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)]] as [string, () => void][])),
               ["Copy Path", () => navigator.clipboard.writeText(menu.entry.path)],
               ["Copy Relative Path", () => navigator.clipboard.writeText(api.relativePath(root, menu.entry.path))],
               ["Move to Trash", () => remove(menu.entry)],

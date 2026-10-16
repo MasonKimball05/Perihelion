@@ -78,14 +78,14 @@ fn agent(connect_secs: u64) -> ureq::Agent {
 }
 
 /// Ollama's `{"error": "…"}`, or the body itself, or the status.
-fn error_text(status: u16, body: &str) -> String {
+pub(crate) fn error_text(status: u16, body: &str) -> String {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
         .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
         .unwrap_or_else(|| if body.trim().is_empty() { format!("HTTP {status}") } else { body.trim().chars().take(500).collect() })
 }
 
-fn connect_error(host: &str, e: impl std::fmt::Display) -> String {
+pub(crate) fn connect_error(host: &str, e: impl std::fmt::Display) -> String {
     format!("couldn't reach Ollama at {host}: {e}. Is it running (`ollama serve`, or the tray app)?")
 }
 
@@ -306,6 +306,45 @@ pub fn machine(host: &str) -> Result<Machine, String> {
     Ok(Machine { resources, loaded })
 }
 
+/// Inline completion: what goes between `prefix` and `suffix` (fill-in-the-
+/// middle), from a small code model such as qwen2.5-coder:1.5b. It stops at
+/// the first blank line (small models run on into examples otherwise). One short,
+/// non-streamed /api/generate; the editor asks again after each pause in
+/// typing and drops answers that come too late.
+pub fn complete(host: &str, model: &str, prefix: &str, suffix: &str, max_tokens: u32) -> Result<String, String> {
+    let host = check_host(host)?;
+    check_model(model)?;
+    let body = serde_json::to_vec(&serde_json::json!({
+        "model": model,
+        "prompt": prefix,
+        "suffix": suffix,
+        "stream": false,
+        // Stay loaded between keystrokes.
+        "keep_alive": "30m",
+        "options": { "temperature": 0.1, "num_predict": max_tokens.clamp(8, 256), "stop": ["\n\n"] },
+    }))
+    .map_err(|e| e.to_string())?;
+    let mut resp = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(3)))
+        .timeout_global(Some(Duration::from_secs(20)))
+        .proxy(None)
+        .http_status_as_error(false)
+        .build()
+        .new_agent()
+        .post(&format!("{host}/api/generate"))
+        .header("content-type", "application/json")
+        .header("X-Homebase", "1")
+        .send(&body[..])
+        .map_err(|e| connect_error(&host, e))?;
+    let status = resp.status().as_u16();
+    let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    if status != 200 {
+        return Err(error_text(status, &text));
+    }
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(v.get("response").and_then(|r| r.as_str()).unwrap_or("").to_string())
+}
+
 // ---------------- commands ----------------
 
 #[tauri::command]
@@ -316,6 +355,11 @@ pub async fn ollama_version(host: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn ollama_models(host: String) -> Result<Vec<Model>, String> {
     tauri::async_runtime::spawn_blocking(move || models(&host)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn ollama_complete(host: String, model: String, prefix: String, suffix: String, max_tokens: Option<u32>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || complete(&host, &model, &prefix, &suffix, max_tokens.unwrap_or(96))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

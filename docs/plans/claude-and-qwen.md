@@ -15,7 +15,7 @@ A third module that switches between providers would mean talking to one at a
 time, and it would copy both. The plan instead adds a few connection points
 between the two existing modules. Each phase works and ships on its own.
 
-## Phase 1: "Review with Claude" on a waiting change (smallest, most useful)
+## Phase 1: "Review with Claude" on a waiting change. Done (2026-10-15)
 
 When Qwen proposes a change, the pinned "Waiting for you" bar gets a third
 button, **Ask Claude**.
@@ -35,7 +35,7 @@ Work:
 Cost: one quick-model Claude call per change you ask about, and none unless
 you click.
 
-## Phase 2: hand-offs in both directions
+## Phase 2: hand-offs in both directions. Done (2026-10-15)
 
 - **Claude → Qwen.** In the Claude panel, "Send to Local AI" on a selection or
   on Claude's last answer queues it as a task in Qwen's conversation. Claude
@@ -47,7 +47,7 @@ you click.
 Work: two commands and a small shared "handoff" format: task, files, notes.
 No new settings.
 
-## Phase 3: pair mode (automatic review)
+## Phase 3: pair mode (automatic review). Done (2026-10-15)
 
 A toggle in the Local AI panel: **Pair with Claude**. Each change Qwen
 proposes goes to Claude first:
@@ -67,10 +67,9 @@ Guards:
 
 - OpenAI or other paid APIs. Add them later as a third reviewer if you want,
   through Rust and the system keychain, never settings.json.
-- Claude running commands for Qwen. It could later run `npx tsc --noEmit` after
-  each applied change and feed the errors back, which would fix Qwen's biggest
-  weakness: it can't check its own work. That's Phase 4 if Phases 1–3 are
-  good.
+- Phase 4, done (2026-10-15): after a message in which Qwen changed files,
+  Loom runs the project's check (`npx tsc --noEmit`, `cargo check`, `go vet`,
+  ruff) and sends errors in those files back to it, up to 3 times.
 
 ## Order and size
 
@@ -81,6 +80,8 @@ Guards:
 | 3 | Automatic review loop | half a day |
 | 4 | Type-check feedback to Qwen | about 2 hours |
 
-The `src/modules/multi-ai/` folder Qwen started would be replaced by this. It
-isn't wired in yet, but it does stop `npm run build` from type-checking, so
-it should go (or move out of `src/`) before the next real build.
+Qwen's first `multi-ai` attempt is parked in `drafts/multi-ai/`, outside the
+build. Phases 1–3 are in `src/modules/local-ai/` (review.ts, claudeReview.ts,
+handoff.ts, askClaude.ts, and pair mode in agent.ts) plus "Send Selection to
+Local AI" in the Claude module. Phase 4 is done too: `check.ts` and
+`src-tauri/src/check.rs` ("Local model: check after changes" in Settings).
