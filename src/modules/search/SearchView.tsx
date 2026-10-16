@@ -222,9 +222,13 @@ function MeaningSearch({ mode, onMode, root }: { mode: "text" | "meaning"; onMod
           <div key={`${h.path}:${h.start}`} className="search-file meaning-hit" onClick={() => openFile(`${root}/${h.path}`, { line: h.start, col: 1, length: 0 })}>
             <div className="search-file-name" title={`${h.path}, lines ${h.start}–${h.end}`}>
               <FileIcon path={h.path} />
-              {api.basename(h.path)} <span className="muted">{h.path.includes("/") ? api.dirname(h.path) : ""} · {h.start}–{h.end}</span>
+              {api.basename(h.path)}
               <span className="meaning-score" title="How close it is to what you asked">
                 {Math.round(h.score * 100)}%
+              </span>
+              <span className="muted">
+                {h.start}–{h.end}
+                {h.path.includes("/") ? ` · ${api.dirname(h.path)}` : ""}
               </span>
             </div>
             <pre className="meaning-snippet">{snippet(h.text)}</pre>
