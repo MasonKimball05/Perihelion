@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getState } from "../../store";
+import { isRemote } from "../../remote";
 import { localAiSettings } from "./client";
 
 export const DEFAULT_EMBED_MODEL = "nomic-embed-text";
@@ -38,6 +39,7 @@ function args() {
   const root = getState().root;
   const model = embedModel();
   if (!root) throw new Error("Open a folder first.");
+  if (isRemote(root)) throw new Error("Search by meaning works on folders on this machine, not remote ones.");
   if (!model) throw new Error("Search by meaning is off (Settings → Git & AI → Local model: search by meaning).");
   return { root, host: localAiSettings().host, model };
 }

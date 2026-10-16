@@ -16,6 +16,7 @@ import { resolveTheme } from "../../settings";
 import { attachPty, listenOnce } from "../terminal/TerminalPanel";
 import { claudeCommand } from "./cli";
 import { bracketedPaste, launchCommand } from "./prompts";
+import { ensureIdeServer } from "./ide";
 import { isWindows } from "../../platform";
 import { refreshAfterClaude } from "./refresh";
 
@@ -127,12 +128,14 @@ export async function start(resume: boolean) {
   lastOutput = 0;
   listenOnce();
   try {
-    const id = await api.pty.open(cwd, t.cols || 80, t.rows || 24);
+    // Loom as Claude's IDE: diffs in the editor, your selection, diagnostics (ide.ts).
+    const port = await ensureIdeServer().catch(() => null);
+    const id = await api.pty.open(cwd, t.cols || 80, t.rows || 24, port ? { CLAUDE_CODE_SSE_PORT: String(port) } : undefined);
     ptyId = id;
     detach = attachPty(id, onOutput, onExit);
     // A login shell first (so PATH and your shell setup apply), which then
     // becomes Claude Code: `exec` means quitting Claude ends this terminal.
-    await api.pty.write(id, launchCommand(claudeCommand(), resume, isWindows) + "\r");
+    await api.pty.write(id, launchCommand(claudeCommand(), resume, isWindows, port !== null) + "\r");
     set({ phase: "running" });
   } catch (e) {
     t.write(`\r\nCouldn't start a terminal: ${e}\r\n`);

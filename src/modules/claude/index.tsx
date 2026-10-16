@@ -12,7 +12,9 @@
 //   cli.ts        install / login check and the Rust calls (src-tauri/src/claude.rs)
 
 import { registerCommand } from "../../commands";
-import { registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, registerTabView, type LoomModule } from "../../moduleApi";
+import { installIde, mentionSelection } from "./ide";
+import { ClaudeDiffTab } from "./ClaudeDiffTab";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import { registerExtraFixes } from "../../lsp/codeActions";
 import { activeEditorReady } from "../../editor/registry";
@@ -45,6 +47,8 @@ async function sendFromEditor(kind: PromptKind | "add") {
   if (!(await ready())) return;
   if (kind === "fix" && !ctx.diagnostics?.length) toast("No problem reported on this line; asking Claude to look anyway.");
   showClaude();
+  // Connected as its IDE: Claude puts the reference into its prompt itself.
+  if (kind === "add" && mentionSelection(ctx.path, ctx.fromLine, ctx.toLine)) return;
   const text = kind === "add" ? `${rangeRef(ctx)} ` : buildPrompt(kind, ctx);
   // "Ask" and "Add" leave the prompt for you to finish; the rest send.
   const submit = kind === "explain" || kind === "fix" || kind === "tests";
@@ -83,6 +87,9 @@ export const claudeModule: LoomModule = {
   description: "Claude Code in a sidebar panel, plus Explain / Fix / Write Tests from the editor. Uses the claude CLI and your Claude login.",
   activate() {
     registerSidebarView({ id: "claude", title: "Claude", icon: CLAUDE_ICON, order: 25, component: ClaudeView });
+    // Loom as Claude Code's IDE: its edits as diffs here, your selection, diagnostics (ide.ts).
+    registerTabView({ id: "claude.diff", component: ClaudeDiffTab });
+    installIde();
 
     const cmds: Parameters<typeof registerCommand>[0][] = [
       { id: "claude.focus", title: "Show Claude", key: "Mod-Escape", run: showClaude },

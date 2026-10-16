@@ -32,6 +32,7 @@ import {
   openFolderInNewWindow,
 } from "../../workspace";
 import { pick } from "../../ui/Palette";
+import { remotePath, remoteProjects, remoteSettings } from "../../remote";
 import { ICONS } from "../../ui/Icon";
 import { Explorer } from "../explorer/Explorer";
 import { SearchView, focusSearch } from "../search/SearchView";
@@ -66,6 +67,7 @@ export const coreModule: LoomModule = {
       { id: "workspace.openFolder", category: "File", title: "Open Folder…", key: "Mod-o", run: () => openFolder() },
       { id: "window.new", category: "File", title: "New Window", key: "Mod-Shift-n", run: () => api.openWindow() },
       { id: "window.openFolder", category: "File", title: "Open Folder in New Window…", run: () => openFolderInNewWindow() },
+      { id: "workspace.openRemoteFolder", category: "File", title: "Open Folder on Another Machine…", run: () => void openRemoteFolder() },
       { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveFocused() },
       { id: "file.saveAll", category: "File", title: "Save All", key: "Mod-Alt-s", run: saveAll },
       { id: "tab.close", category: "View", title: "Close Tab", key: "Mod-w", run: () => void closeTab() },
@@ -343,5 +345,20 @@ function LanguageStatus() {
     <span className="status-item">
       Spaces: {tabSize} &nbsp; {languageFor(tab.path).name}
     </span>
+  );
+}
+
+/** The projects on the machine running Homebase (remote.ts); the one you pick opens here. */
+async function openRemoteFolder() {
+  let list;
+  try {
+    list = await remoteProjects();
+  } catch (e) {
+    return toast(String(e instanceof Error ? e.message : e), "error");
+  }
+  if (!list.length) return toast(`Homebase at ${remoteSettings().homebase} lists no projects.`, "info");
+  pick(
+    `A folder on ${remoteSettings().homebase.replace(/^https?:\/\//, "")}`,
+    list.map((p) => ({ label: p.name, detail: [p.branch, p.path].filter(Boolean).join("  "), run: () => void openFolder(remotePath(p.id)) })),
   );
 }

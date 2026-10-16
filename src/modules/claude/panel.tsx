@@ -10,6 +10,7 @@ import { Icon, ICONS } from "../../ui/Icon";
 import { checkClaude, claudeCommand, isReady, useClaudeStatus } from "./cli";
 import { fitScreen, focusScreen, mountScreen, start, stop, useSession } from "./session";
 import { shellQuote } from "./prompts";
+import { useIdeConnected } from "./ide";
 import { refreshAfterClaude } from "./refresh";
 
 /** Claude's logo-ish asterisk, for the activity bar. */
@@ -56,6 +57,7 @@ export function ClaudeView() {
   }, [root, session.phase, session.root]);
 
   const live = session.phase === "running" || session.phase === "starting";
+  const ide = useIdeConnected();
   const where = root ? basename(root) : "your home folder";
 
   return (
@@ -84,6 +86,11 @@ export function ClaudeView() {
       <div className="claude-host" ref={host} style={{ display: session.phase === "idle" ? "none" : "block" }} />
       {live && (
         <p className="claude-hint muted">
+          {ide > 0 && (
+            <span className="claude-ide-on" title="Claude Code is connected to Loom as its IDE: its edits open as diffs here, and it sees your selection and the editor's problems">
+              ● Connected to Loom.{" "}
+            </span>
+          )}
           While Claude works, type your next message and press Enter to queue it: Claude Code sends it when it's done. Esc interrupts.
         </p>
       )}

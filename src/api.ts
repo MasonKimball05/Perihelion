@@ -6,6 +6,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { WorkspaceGit } from "./store";
 import { isWindows } from "./platform";
+import * as remote from "./remote";
+import { isRemote } from "./remote";
 
 export interface Entry {
   name: string;
@@ -35,24 +37,32 @@ export interface Paths {
   commands: string[];
 }
 
-export const listDir = (path: string) => invoke<Entry[]>("list_dir", { path });
-export const readFile = (path: string) => invoke<OpenedFile>("read_file", { path });
-export const writeFile = (path: string, text: string) => invoke<void>("write_file", { path, text });
-export const createPath = (path: string, dir: boolean) => invoke<void>("create_path", { path, dir });
-export const renamePath = (from: string, to: string) => invoke<void>("rename_path", { from, to });
-export const trashPath = (path: string) => invoke<void>("trash_path", { path });
-export const listFiles = (root: string) => invoke<string[]>("list_files", { root });
-/** Where a path really points (symlinks resolved), also for a file that doesn't exist yet. */
-export const realPath = (path: string) => invoke<string>("real_path", { path });
+// File calls on homebase://… paths (a folder on another machine) go to its
+// Homebase instead of the local disk: see remote.ts.
+export const listDir = (path: string) => (isRemote(path) ? remote.remoteListDir(path) : invoke<Entry[]>("list_dir", { path }));
+export const readFile = (path: string) => (isRemote(path) ? remote.remoteReadFile(path) : invoke<OpenedFile>("read_file", { path }));
+export const writeFile = (path: string, text: string) => (isRemote(path) ? remote.remoteWriteFile(path, text) : invoke<void>("write_file", { path, text }));
+export const createPath = (path: string, dir: boolean) => (isRemote(path) ? remote.remoteCreate(path, dir) : invoke<void>("create_path", { path, dir }));
+export const renamePath = (from: string, to: string) =>
+  isRemote(from) || isRemote(to) ? remote.remoteRename(from, to) : invoke<void>("rename_path", { from, to });
+export const trashPath = (path: string) => (isRemote(path) ? remote.remoteTrash(path) : invoke<void>("trash_path", { path }));
+export const listFiles = (root: string) => (isRemote(root) ? remote.remoteListFiles(root) : invoke<string[]>("list_files", { root }));
+/** Where a path really points (symlinks resolved), also for a file that doesn't exist yet. Remote paths stay as they are (Homebase keeps them inside the project). */
+export const realPath = (path: string) => (isRemote(path) ? Promise.resolve(path) : invoke<string>("real_path", { path }));
 export const search = (root: string, query: string, regex: boolean, caseSensitive: boolean) =>
-  invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive });
+  isRemote(root)
+    ? remote.remoteSearch(root, query, regex, caseSensitive)
+    : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive });
 export const paths = () => invoke<Paths>("paths");
 /** Opens another Loom window (on a folder, or on the welcome screen). */
 export const openWindow = (folder: string | null = null) => invoke<void>("open_window", { folder });
 export const sessionReset = () => invoke<void>("session_reset");
-export const workspaceGit = (root: string) => invoke<WorkspaceGit>("workspace_git", { root });
+export const workspaceGit = (root: string) =>
+  isRemote(root) ? Promise.resolve<WorkspaceGit>({ top: null, branch: null, changes: {} }) : invoke<WorkspaceGit>("workspace_git", { root });
 /** Watches the workspace for this window (replacing its previous folder); changes arrive as `fs-changed`. */
-export const watchStart = (root: string) => invoke<void>("watch_start", { root });
+export const watchStart = (root: string) =>
+  // Nothing to watch here for a remote folder (stop the previous folder's watcher).
+  isRemote(root) ? invoke<void>("watch_stop") : invoke<void>("watch_start", { root });
 /** A folder's saved session (tabs, layout, terminals) as JSON, or null if there's none yet. */
 export const sessionLoad = (folder: string) => invoke<string | null>("session_load", { folder });
 export const sessionSave = (folder: string, data: string) => invoke<void>("session_save", { folder, data });
@@ -60,7 +70,14 @@ export const localAiLoad = (folder: string) => invoke<string | null>("local_ai_l
 export const localAiSave = (folder: string, data: string) => invoke<void>("local_ai_save", { folder, data });
 
 export const pty = {
-  open: (cwd: string, cols: number, rows: number, env?: Record<string, string>) => invoke<number>("pty_open", { cwd, cols, rows, env }),
+  open: async (cwd: string, cols: number, rows: number, env?: Record<string, string>) => {
+    // A remote folder: a shell here (in your home folder) that ssh's into it.
+    if (!isRemote(cwd)) return invoke<number>("pty_open", { cwd, cols, rows, env });
+    const ssh = await remote.sshTerminal(cwd);
+    const id = await invoke<number>("pty_open", { cwd: (await paths()).home, cols, rows, env });
+    await invoke<void>("pty_write", { id, data: ssh + "\r" });
+    return id;
+  },
   write: (id: number, data: string) => invoke<void>("pty_write", { id, data }),
   resize: (id: number, cols: number, rows: number) => invoke<void>("pty_resize", { id, cols, rows }),
   close: (id: number) => invoke<void>("pty_close", { id }),

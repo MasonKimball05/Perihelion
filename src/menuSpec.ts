@@ -70,6 +70,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     "workspace.openFolder",
     "window.openFolder",
+    "workspace.openRemoteFolder",
     "-",
     "file.save",
     "file.saveAll",

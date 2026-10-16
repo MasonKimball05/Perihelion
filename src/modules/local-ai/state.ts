@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import * as api from "../../api";
 import { getState, subscribe as subscribeStore } from "../../store";
+import { isRemote } from "../../remote";
 import { refreshAfterClaude } from "../claude/refresh";
 import { chooseCheck, chooseTests, runCheck } from "./check";
 import { embedModel, searchByMeaning } from "./semantic";
@@ -78,7 +79,8 @@ export const conversation = new Conversation(ollamaChat, host, () => {
 // Phase 4: after a message that changed files, run the project's check (check.ts).
 conversation.checker = async (changed) => {
   const root = getState().root;
-  if (!root) return null;
+  // The check runs here, so not for a folder on another machine.
+  if (!root || isRemote(root)) return null;
   const { files, pkg } = await rootFilesAndPackage(root);
   let command = chooseCheck(localAiSettings().checkCommand ?? "", files, pkg);
   if (!command) return null;
@@ -99,7 +101,7 @@ async function rootFilesAndPackage(root: string): Promise<{ files: string[]; pkg
 conversation.tester = {
   command: async () => {
     const root = getState().root;
-    if (!root) return null;
+    if (!root || isRemote(root)) return null;
     const { files, pkg } = await rootFilesAndPackage(root);
     return chooseTests(localAiSettings().testCommand ?? "", files, pkg);
   },

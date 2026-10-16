@@ -129,6 +129,15 @@ All through the Claude Code CLI and your subscription; never an API key.
 - **Send Selection to Local AI** (AI → Claude): the other direction.
 - **Fix with Local AI / Fix with Claude** in the ⌘. menu on any problem.
 - **✦** in Source Control writes the commit message from the diff.
+- **Loom is Claude Code's IDE.** Claude started from the Claude panel connects
+  to Loom (`--ide`; a `claude` in any terminal in the folder can too, with
+  `/ide`). Its edits open as diff tabs ("Claude wants to change…") you can
+  edit before Accept or Reject; it sees your selection and the editor's
+  problems; "Add Selection to Claude" drops the reference into its prompt.
+  The panel says "Connected to Loom". (`src/modules/claude/ide.ts`,
+  `ideProtocol.ts`, `src-tauri/src/claude_ide.rs`; it's the same protocol as
+  Claude Code's VS Code and JetBrains extensions, a WebSocket on localhost
+  advertised in `~/.claude/ide/<port>.lock` with a random token.)
 
 ## Inline completions
 

@@ -7,6 +7,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getState } from "./store";
+import { isRemote } from "./remote";
+import { readFile } from "./api";
 
 export interface HistoryEntry {
   /** Milliseconds. */
@@ -43,6 +45,14 @@ export function onHistoryChange(l: () => void): () => void {
 
 export async function recordVersions(records: HistoryRecord[], root = getState().root): Promise<void> {
   if (!root || !records.length) return;
+  // Rust reads a record's text from disk when it isn't given: for a remote
+  // folder fetch it here, or a file that's there would be recorded as gone.
+  if (isRemote(root)) {
+    records = await Promise.all(
+      records.map(async (r) => (r.text !== undefined ? r : { ...r, text: await readFile(r.path).then((f) => (f.readOnly ? undefined : f.text), () => null) })),
+    ).then((rs) => rs.filter((r) => r.text !== undefined) as HistoryRecord[]);
+    if (!records.length) return;
+  }
   try {
     const added = await invoke<number>("history_record", {
       root,

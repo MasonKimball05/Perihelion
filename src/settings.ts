@@ -119,6 +119,7 @@ export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to c
   // "keybindings": { "terminal.toggle": "Mod-j" },
   // "languageServers": { "ruff": null }   // turn off a server, or add your own:
   // "languageServers": { "lua": { "command": "lua-language-server", "args": [], "languages": ["lua"] } }
+  // "remote": { "token": "…", "sshHost": "Admin@my-pc" }   // File → Open Folder on Another Machine (src/remote.ts)
 }
 // A project can have its own .loom/settings.json, which overrides this file
 // while that folder is open. Editor and appearance options from it apply at

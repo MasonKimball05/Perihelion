@@ -8,7 +8,9 @@
 
 mod check;
 mod claude;
+mod claude_ide;
 mod semantic;
+mod remote;
 mod history;
 mod menu;
 mod ollama;
@@ -358,6 +360,7 @@ pub fn run() {
         .manage(claude::Runs::default())
         .manage(ollama::Chats::default())
         .manage(dap::Adapters::default())
+        .manage(claude_ide::IdeServers::default())
         .on_menu_event(|app, event| menu::on_event(app, event))
         .invoke_handler(tauri::generate_handler![
             list_dir,
@@ -460,6 +463,9 @@ pub fn run() {
             claude::claude_status,
             claude::claude_ask,
             claude::claude_cancel,
+            claude_ide::claude_ide_start,
+            remote::remote_call,
+            claude_ide::claude_ide_send,
             ollama::ollama_version,
             ollama::ollama_models,
             ollama::ollama_machine,
@@ -488,6 +494,7 @@ pub fn run() {
                 app.state::<claude::Runs>().cancel_owned_by(&label);
                 app.state::<ollama::Chats>().cancel_owned_by(&label);
                 app.state::<dap::Adapters>().stop_owned_by(&label);
+                app.state::<claude_ide::IdeServers>().stop(&label);
             }
             // Don't leave orphaned shells and language servers behind on quit.
             tauri::RunEvent::Exit => {
@@ -496,6 +503,7 @@ pub fn run() {
                 app.state::<claude::Runs>().cancel_all();
                 app.state::<ollama::Chats>().cancel_all();
                 app.state::<dap::Adapters>().stop_all();
+                app.state::<claude_ide::IdeServers>().stop_all();
             }
             _ => {}
         });

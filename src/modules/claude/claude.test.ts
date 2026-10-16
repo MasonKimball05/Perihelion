@@ -1,5 +1,6 @@
 // Tests for the Claude module's pure parts: prompt building and stream-json parsing.
 
+import { atMentioned, fileUri, handleMessage, selectionChanged, uriPath, type IdeEditor, type Selection } from "./ideProtocol";
 import { describe, expect, it } from "vitest";
 import {
   bracketedPaste,
@@ -111,6 +112,9 @@ describe("claude prompts: typing into the terminal", () => {
     expect(launchCommand("", false)).toBe("exec claude");
     expect(launchCommand("claude", true, true)).toBe("& 'claude' --continue; exit");
     expect(launchCommand("C:/Users/O'Neil/claude.cmd", false, true)).toBe("& 'C:/Users/O''Neil/claude.cmd'; exit");
+    // Connected to Loom as its IDE.
+    expect(launchCommand("claude", true, false, true)).toBe("exec claude --continue --ide");
+    expect(launchCommand("claude", false, true, true)).toBe("& 'claude' --ide; exit");
   });
 });
 
@@ -221,5 +225,79 @@ describe("claude markdown", () => {
     expect(parseMarkdown("<img src=x onerror=alert(1)>")).toEqual([
       { kind: "para", inlines: [{ kind: "text", text: "<img src=x onerror=alert(1)>" }] },
     ]);
+  });
+});
+
+describe("Loom as Claude Code's IDE", () => {
+  const sel: Selection = { filePath: "/w/src/a.ts", text: "x", selection: { start: { line: 2, character: 4 }, end: { line: 2, character: 5 }, isEmpty: false } };
+  function fakeEditor(over: Partial<IdeEditor> = {}): IdeEditor & { diffs: string[] } {
+    const diffs: string[] = [];
+    return {
+      diffs,
+      root: () => "/w",
+      selection: () => sel,
+      openEditors: () => [{ path: "/w/src/a.ts", active: true, dirty: true, language: "typescript" }],
+      diagnostics: () => [
+        { path: "/w/src/a.ts", line: 3, col: 5, severity: "error", message: "Cannot find name 'y'", source: "ts" },
+        { path: "/w/src/b.ts", line: 1, col: 1, severity: "warning", message: "unused" },
+      ],
+      openFile: async () => {},
+      save: async () => true,
+      showDiff: async (tab, path, text) => (diffs.push(`${tab}:${path}`), text + "// edited\n"),
+      closeDiff: () => true,
+      closeAllDiffs: () => 2,
+      ...over,
+    };
+  }
+  const call = (e: IdeEditor, name: string, args: Record<string, unknown> = {}) => handleMessage(e, { id: 1, method: "tools/call", params: { name, arguments: args } }, null, () => {});
+  const textOf = (r: unknown) => ((r as { result: { content: { text: string }[] } }).result.content).map((c) => c.text);
+
+  it("answers the handshake and lists the tools Claude uses", async () => {
+    const e = fakeEditor();
+    const init = (await handleMessage(e, { id: 0, method: "initialize", params: { protocolVersion: "2025-06-18" } }, null, () => {})) as { result: { protocolVersion: string; capabilities: unknown } };
+    expect(init.result.protocolVersion).toBe("2025-06-18");
+    expect(init.result.capabilities).toEqual({ tools: { listChanged: false } });
+    const list = (await handleMessage(e, { id: 1, method: "tools/list" }, null, () => {})) as { result: { tools: { name: string }[] } };
+    expect(list.result.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["openDiff", "close_tab", "closeAllDiffTabs", "getDiagnostics", "openFile"]));
+    let connected = 0;
+    expect(await handleMessage(e, { method: "ide_connected", params: { pid: 1 } }, null, () => connected++)).toBeNull();
+    expect(connected).toBe(1);
+    const bad = (await handleMessage(e, { id: 2, method: "nope" }, null, () => {})) as { error: { code: number } };
+    expect(bad.error.code).toBe(-32601);
+  });
+
+  it("openDiff: FILE_SAVED with the text you kept, DIFF_REJECTED, or TAB_CLOSED", async () => {
+    const e = fakeEditor();
+    expect(textOf(await call(e, "openDiff", { old_file_path: "/w/a.ts", new_file_path: "/w/a.ts", new_file_contents: "new\n", tab_name: "t1" }))).toEqual(["FILE_SAVED", "new\n// edited\n"]);
+    expect(e.diffs).toEqual(["t1:/w/a.ts"]);
+    expect(textOf(await call(fakeEditor({ showDiff: async () => null }), "openDiff", { new_file_path: "/w/a.ts", tab_name: "t" }))).toEqual(["DIFF_REJECTED"]);
+    expect(textOf(await call(fakeEditor({ showDiff: async () => "closed" }), "openDiff", { new_file_path: "/w/a.ts", tab_name: "t" }))).toEqual(["TAB_CLOSED"]);
+    expect(textOf(await call(e, "close_tab", { tab_name: "t1" }))).toEqual(["TAB_CLOSED"]);
+    expect(textOf(await call(e, "closeAllDiffTabs"))).toEqual(["CLOSED_2_DIFF_TABS"]);
+  });
+
+  it("getDiagnostics: Loom's problems in Claude's shape, 0-based, per file", async () => {
+    const all = JSON.parse(textOf(await call(fakeEditor(), "getDiagnostics"))[0]);
+    expect(all).toHaveLength(2);
+    expect(all[0]).toEqual({ uri: "file:///w/src/a.ts", diagnostics: [{ message: "Cannot find name 'y'", severity: "Error", source: "ts", range: { start: { line: 2, character: 4 }, end: { line: 2, character: 4 } } }] });
+    const one = JSON.parse(textOf(await call(fakeEditor(), "getDiagnostics", { uri: "file:///w/src/c.ts" }))[0]);
+    expect(one).toEqual([{ uri: "file:///w/src/c.ts", diagnostics: [] }]);
+  });
+
+  it("tells Claude about the selection, the open files and the folder", async () => {
+    const e = fakeEditor();
+    expect(JSON.parse(textOf(await call(e, "getCurrentSelection"))[0])).toMatchObject({ success: true, filePath: "/w/src/a.ts", text: "x" });
+    expect(JSON.parse(textOf(await call(e, "getOpenEditors"))[0]).tabs[0]).toMatchObject({ uri: "file:///w/src/a.ts", isActive: true, isDirty: true });
+    expect(JSON.parse(textOf(await call(e, "getWorkspaceFolders"))[0])).toMatchObject({ rootPath: "/w" });
+    expect(JSON.parse(textOf(await call(e, "checkDocumentDirty", { filePath: "/w/src/a.ts" }))[0])).toMatchObject({ isDirty: true });
+    expect(selectionChanged(sel)).toMatchObject({ method: "selection_changed", params: { filePath: "/w/src/a.ts", fileUrl: "file:///w/src/a.ts" } });
+    expect(atMentioned("/w/a.ts", 2, 4)).toEqual({ jsonrpc: "2.0", method: "at_mentioned", params: { filePath: "/w/a.ts", lineStart: 2, lineEnd: 4 } });
+  });
+
+  it("file URIs, also Windows paths and spaces", () => {
+    expect(fileUri("/Users/me/My Proj/a.ts")).toBe("file:///Users/me/My%20Proj/a.ts");
+    expect(fileUri("C:/Users/me/a.ts")).toBe("file:///C:/Users/me/a.ts");
+    expect(uriPath("file:///C:/Users/me/a.ts")).toBe("C:/Users/me/a.ts");
+    expect(uriPath("file:///Users/me/My%20Proj/a.ts")).toBe("/Users/me/My Proj/a.ts");
   });
 });

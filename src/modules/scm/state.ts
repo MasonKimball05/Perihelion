@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { getState } from "../../store";
+import { isRemote } from "../../remote";
 import { refreshGit } from "../../workspace";
 import type { HunkAction, LineSelection } from "./hunks";
 
@@ -58,6 +59,12 @@ export async function refreshScm() {
   const id = ++run;
   if (!root) {
     status = undefined;
+    return notify();
+  }
+  if (isRemote(root)) {
+    // git runs on folders here; for one on another machine use Homebase's buttons.
+    status = null;
+    error = null;
     return notify();
   }
   try {

@@ -51,3 +51,15 @@
 
 /* Under the terminal while a session runs: how to queue a message. */
 .claude-hint { margin: 0; padding: 4px 10px 6px; font-size: 11px; line-height: 1.4; border-top: 1px solid var(--hairline); }
+
+/* Claude Code's proposed edits, as diffs in Loom (ClaudeDiffTab.tsx) */
+.claude-ide-on { color: var(--added, #3fb950); }
+.claude-diff { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.claude-diff-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.claude-diff-bar .spacer { flex: 1; }
+.claude-diff-title code { font-family: var(--editor-font); }
+.claude-diff-bar button { padding: 5px 12px; border-radius: 6px; background: var(--raised); }
+.claude-diff-bar button.primary { background: var(--accent); color: var(--onAccent); }
+.claude-diff-body { flex: 1; min-height: 0; overflow: auto; }
+.claude-diff-body .cm-editor { height: 100%; }
+.claude-diff-empty { padding: 24px; color: var(--muted); }

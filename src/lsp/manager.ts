@@ -16,6 +16,7 @@
 
 import { setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import * as api from "../api";
+import { isRemote } from "../remote";
 import { basename, on } from "../api";
 import { getState, update, type Diagnostic } from "../store";
 import { deepMerge } from "../settings";
@@ -101,7 +102,8 @@ class LspManager {
   /** A running, initialised server, starting it if needed. */
   private async server(config: ServerConfig): Promise<Server | null> {
     const root = getState().root;
-    if (!root) return null;
+    // Language servers run here, on folders here: none for a remote folder.
+    if (!root || isRemote(root)) return null;
     let s = this.servers.get(config.name);
     if (!s) {
       s = this.start(config, root);
