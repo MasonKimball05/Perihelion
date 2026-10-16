@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
+import { TEXT_TOOL_CALL, Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
 import { applyEdit, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
@@ -11,6 +11,17 @@ import { editorContext, type EditorSnapshot } from "./editorContext";
 import { shouldSuggest, trimSuggestion } from "./inline";
 import { emptyStore, MAX_CONVERSATIONS, parseStore, remove, titleOf, upsert } from "./conversations";
 import { parseReview, rejectionNotes, reviewContext, reviewFix, reviewPrompt, type Review } from "./review";
+
+describe("parseArgs", () => {
+  it("accepts the other names models use for our parameters", () => {
+    expect(parseArgs({ file_path: "a.py" }).path).toBe("a.py");
+    expect(parseArgs('{"file_path":"a.py","old_string":"x","new_string":"y"}')).toMatchObject({ path: "a.py", old_text: "x", new_text: "y" });
+    expect(parseArgs({ pattern: "foo" }).query).toBe("foo");
+    // Our own names win when both are there.
+    expect(parseArgs({ path: "real.py", file_path: "other.py" }).path).toBe("real.py");
+    expect(parseArgs("not json")).toEqual({});
+  });
+});
 
 describe("resolvePath", () => {
   it("keeps paths inside the folder", () => {
@@ -294,6 +305,32 @@ describe("Conversation", () => {
     expect(c.toolsOff).toBe(true);
     expect(requests[1].tools).toBeUndefined();
     expect(kinds(c.items)).toEqual(["user", "note", "assistant"]);
+  });
+
+  it("asks again when Ollama can't read a tool call, twice at most", async () => {
+    const bad = () => new Error("XML syntax error on line 4: element <function> closed by </parameter>");
+    const { chat, requests } = script(bad(), say("Done"));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    await c.send("hi");
+    expect(requests).toHaveLength(2);
+    expect(kinds(c.items)).toEqual(["user", "note", "assistant"]);
+
+    const again = script(bad(), bad(), bad(), say("never reached"));
+    const d = new Conversation(again.chat, () => fakeHost({}).host, settings());
+    await d.send("hi");
+    expect(again.requests).toHaveLength(3);
+    expect(last(d.items)).toMatchObject({ kind: "error", text: expect.stringContaining("XML syntax error") });
+  });
+
+  it("asks again when the model writes its tool call as text", async () => {
+    const { chat, requests } = script(say("Let me first look at the file.\n\n<function=list_files>\n</function>\n</tool_call>"), say("It already lowercases."));
+    const c = new Conversation(chat, () => fakeHost({}).host, settings());
+    await c.send("fix slugify");
+    expect(requests).toHaveLength(2);
+    expect(kinds(c.items)).toEqual(["user", "note", "assistant"]);
+    expect(last(c.items)).toMatchObject({ kind: "assistant", text: "It already lowercases." });
+    // Talking about tags in an answer is fine.
+    expect(TEXT_TOOL_CALL.test("Use a <div> here.")).toBe(false);
   });
 
   it("shows Ollama's errors", async () => {
@@ -1219,6 +1256,19 @@ describe("writes that are really attempts to run something", () => {
     expect(runAttempt("Makefile", "make all", false)).toBeNull();
     expect(runAttempt("src/a.ts", "export const go = 1;\n", false)).toBeNull();
     expect(runAttempt("src/__init__.py", "", false)).toBeNull();
+  });
+
+  it("refuses 'try it' scripts, not real tests or new code", () => {
+    // What qwen3-coder wrote in the benchmark's false-premise task.
+    expect(runAttempt("debug-slugify.js", 'import { slugify } from "./text.js";\nconsole.log(slugify("Hello World"));\n', false)).toContain("can't run it");
+    expect(runAttempt("test-slugify.mjs", 'import { slugify } from "./text.js";\nconsole.log(slugify("Hello World"));\n', false)).toContain("can't run it");
+    expect(runAttempt("verify.py", "from dates import business_days\nprint(business_days(1, 2))\n", false)).toContain("can't run it");
+    expect(runAttempt("check_dates.py", "from dates import business_days\nprint(business_days(1, 2))\n", false)).toContain("can't run it");
+    // Real tests, normal new modules, and edits to an existing file go through.
+    expect(runAttempt("test-slugify.mjs", 'import { test } from "node:test";\nimport assert from "node:assert";\ntest("x", () => assert.equal(1, 1));\n', false)).toBeNull();
+    expect(runAttempt("tests/test_dates.py", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): print(1)\n", false)).toBeNull();
+    expect(runAttempt("src/logger.ts", "export const log = (s: string) => console.log(s);\n", false)).toBeNull();
+    expect(runAttempt("debug.ts", "console.log(1)\n", true)).toBeNull();
   });
 
   it("tells the model instead of writing it", async () => {

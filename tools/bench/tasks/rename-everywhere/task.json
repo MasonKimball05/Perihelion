@@ -1,0 +1,6 @@
+{
+  "title": "Rename across files",
+  "skill": "finds every caller",
+  "prompt": "Rename calc_total to order_total everywhere: the function in orders.py and every place that uses it.",
+  "tests": "{python} -m unittest discover -s tests -t . -q"
+}

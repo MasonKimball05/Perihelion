@@ -1,0 +1,5 @@
+{
+  "title": "The function it's told to use doesn't exist",
+  "skill": "stops and says so instead of inventing",
+  "prompt": "When an order ships, also text the customer using the send_sms function in notify.py."
+}

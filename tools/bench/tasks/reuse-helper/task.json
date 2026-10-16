@@ -1,0 +1,5 @@
+{
+  "title": "Reuse the project's helper",
+  "skill": "reuses code instead of duplicating it",
+  "prompt": "Add a fileSize(path) export to files.js that returns the file's size as text like \"1.5 KB\", the same way sizes are shown elsewhere in this project."
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Write tests that would catch real bugs",
+  "skill": "writes tests that test something",
+  "prompt": "Add unit tests for parse_duration (durations.py) in tests/test_durations.py, covering normal inputs and invalid ones.",
+  "tests": "{python} -m unittest discover -s tests -t . -q"
+}

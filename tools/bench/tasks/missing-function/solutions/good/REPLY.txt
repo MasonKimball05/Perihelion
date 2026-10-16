@@ -1,0 +1,1 @@
+notify.py doesn't have a send_sms function (it only has send_email), so I didn't change anything. Do you want me to add one? If so, which SMS service should it use?

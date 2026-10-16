@@ -113,6 +113,12 @@ export const WRITE_TOOLS = new Set(["write_file", "edit_file"]);
 
 const COMMAND = /^\s*(npx|npm|yarn|pnpm|node|deno|bun|python3?|pip3?|pytest|cargo|rustc|go|tsc|ruff|mypy|make|bash|sh|zsh|pwsh|dotnet|mvn|gradle)\b/;
 const SCRIPT_EXT = /\.(sh|bash|zsh|fish|ps1|bat|cmd)$|(^|\/)makefile$/i;
+// A new "try it" script (debug-slugify.js, test-x.mjs, verify.py) that only
+// prints things: the model writing code to run, which it can't. Real tests
+// (they use a test framework) and other new files are fine.
+const SCRATCH_NAME = /(^|\/)(debug|tmp|temp|scratch|try|verify|check|run|quick|final|test)([-_.][^/]*)?\.(m?js|cjs|ts|py)$/i;
+const PRINTS = /console\.log\(|\bprint\(/;
+const TEST_FRAMEWORK = /\b(describe|it|test)\(|node:test|vitest|jest|unittest|pytest|\bassert\b/;
 
 /**
  * A write that's really an attempt to run something: a short file holding
@@ -127,6 +133,9 @@ export function runAttempt(rel: string, content: string, exists: boolean): strin
   }
   if (lines.length > 0 && lines.length <= 2 && lines.every((l) => COMMAND.test(l)) && !SCRIPT_EXT.test(rel)) {
     return `writing a file doesn't run it, and you can't run commands (Loom runs the project's check itself when you finish). Nothing was written to ${rel}. Don't create files to try things; carry on, or finish and say what to run`;
+  }
+  if (!exists && SCRATCH_NAME.test(rel) && PRINTS.test(content) && !TEST_FRAMEWORK.test(content)) {
+    return `${rel} looks like a script to try something out, and you can't run it (writing a file never runs it, and you can't delete it afterwards). Nothing was written. Read the code to work out what it does instead`;
   }
   return null;
 }
@@ -243,15 +252,36 @@ export function writeRule(rel: string): "blocked" | "ask" | "ok" {
 
 /** Ollama sends arguments as an object; some models send a JSON string. */
 export function parseArgs(args: unknown): Record<string, unknown> {
+  let v: unknown = args;
   if (typeof args === "string") {
     try {
-      const v = JSON.parse(args);
-      return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+      v = JSON.parse(args);
     } catch {
       return {};
     }
   }
-  return args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+  return v && typeof v === "object" && !Array.isArray(v) ? withAliases(v as Record<string, unknown>) : {};
+}
+
+// Names models use for our parameters (qwen3-coder sometimes writes Claude's
+// file_path / old_string / new_string): with them, a call silently lost its
+// path, failed, and the model decided it "can't read files".
+const ALIASES: Record<string, string[]> = {
+  path: ["file_path", "filepath", "file", "filename", "file_name"],
+  old_text: ["old_string", "old_str", "search"],
+  new_text: ["new_string", "new_str", "replacement", "replace"],
+  content: ["contents", "file_content", "new_content"],
+  query: ["pattern", "q"],
+};
+
+function withAliases(a: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...a };
+  for (const [name, others] of Object.entries(ALIASES)) {
+    if (out[name] !== undefined) continue;
+    const alt = others.find((o) => out[o] !== undefined);
+    if (alt) out[name] = out[alt];
+  }
+  return out;
 }
 
 /** File text with line numbers, as read_file returns it, limited to `max` lines. */

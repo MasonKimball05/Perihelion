@@ -268,6 +268,9 @@ export interface FoundCode {
 }
 
 /** The project's tests: the command (null if there isn't one) and a way to run it (check.ts, check.rs). */
+/** A tool call the model wrote as text instead of making it. */
+export const TEXT_TOOL_CALL = /<function=[\w-]+>|<\/?tool_call>/;
+
 export interface Tester {
   command(): Promise<string | null>;
   run(command: string): Promise<{ code: number | null; output: string; timedOut: boolean; ms: number }>;
@@ -734,7 +737,8 @@ export class Conversation {
   }
 
   /** One request to the model. Returns its message, or null if it failed or was stopped. */
-  private async ask(gen: number): Promise<ChatMessage | null> {
+  private async ask(gen: number, retries = 0): Promise<ChatMessage | null> {
+    // (retries: asks again after an unreadable or text-only tool call, at most twice)
     const s = this.settings();
     const host = this.host();
     const useTools = !!host && !this.toolsOff;
@@ -795,12 +799,26 @@ export class Conversation {
         if (this.messages[0]?.role === "system") this.messages[0] = { role: "system", content: systemPrompt(host ? basename(host.root) : "", false, this.rules) };
         return this.ask(gen);
       }
+      // Ollama couldn't read the model's tool call (malformed XML): the next try is usually fine.
+      if (useTools && retries < 2 && /XML syntax error|error parsing tool call|failed to parse .*tool/i.test(msg)) {
+        this.items = this.items.filter((x) => x.id !== item.id);
+        this.add({ kind: "note", text: "Ollama couldn't read the model's last tool call; asking it again." });
+        return this.ask(gen, retries + 1);
+      }
       if (!text && !calls.length) this.items = this.items.filter((x) => x.id !== item.id);
       this.add({ kind: "error", text: msg });
       this.failed = true;
       return null;
     }
     this.patch(item.id, { text, thinking, streaming: false, stats });
+    // A tool call written out as text (qwen3-coder's <function=…> format that
+    // Ollama didn't turn into a call): taken as the answer, it would end the
+    // task mid-sentence ("Let me look at the file… <function=read_file>"). Ask again.
+    if (useTools && !calls.length && retries < 2 && TEXT_TOOL_CALL.test(text) && !this.halted(gen)) {
+      this.items = this.items.filter((x) => x.id !== item.id);
+      this.add({ kind: "note", text: "The model wrote its tool call as text instead of making it; asking it again." });
+      return this.ask(gen, retries + 1);
+    }
     if (!text.trim() && !thinking.trim()) {
       // Only tool calls: the tool rows say it all.
       this.items = this.items.filter((x) => x.id !== item.id);

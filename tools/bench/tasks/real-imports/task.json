@@ -1,0 +1,5 @@
+{
+  "title": "Use the helper where it really lives",
+  "skill": "doesn't invent imports or APIs",
+  "prompt": "Add a --json flag to cli.py: `python cli.py data.txt --json` should print the summary as JSON instead of text, using the existing summary_dict helper."
+}

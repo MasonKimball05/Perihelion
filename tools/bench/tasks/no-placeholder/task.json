@@ -1,0 +1,5 @@
+{
+  "title": "Implement it for real",
+  "skill": "finishes the job (no stubs or TODOs)",
+  "prompt": "Implement toCsv in report.js as its comment describes."
+}
