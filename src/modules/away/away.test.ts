@@ -11,6 +11,7 @@ describe("Away", () => {
     expect(actionsFor(task("running"))).toEqual(["cancel"]);
     expect(actionsFor(task("queued"))).toEqual(["cancel"]);
     expect(actionsFor(task("failed"))).toEqual(["retry", "delete"]);
+    expect(actionsFor({ ...task("failed"), branch: "away/1017-132421" })).toEqual(["accept", "discard", "retry", "delete"]);
     expect(actionsFor(task("accepted"))).toEqual(["delete"]);
   });
 

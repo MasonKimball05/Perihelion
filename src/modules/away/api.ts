@@ -89,7 +89,7 @@ export function modeNote(s: Pick<AwayState, "mode" | "idleMinutes" | "idleSecond
 }
 
 /** The buttons a task gets, in order. */
-export function actionsFor(t: Pick<Task, "status">): Action[] {
+export function actionsFor(t: Pick<Task, "status" | "branch">): Action[] {
   switch (t.status) {
     case "done":
     case "needs-you":
@@ -98,6 +98,8 @@ export function actionsFor(t: Pick<Task, "status">): Action[] {
     case "running":
       return ["cancel"];
     case "failed":
+      // Work it committed before failing (a restart mid-task) can still be taken or thrown away.
+      return t.branch ? ["accept", "discard", "retry", "delete"] : ["retry", "delete"];
     case "cancelled":
       return ["retry", "delete"];
     default:

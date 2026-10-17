@@ -18,9 +18,10 @@ const MODES: { mode: Mode; label: string }[] = [
 const ACTION_LABEL: Record<Action, string> = { accept: "Accept", discard: "Discard", retry: "Try again", cancel: "Cancel", delete: "Remove" };
 
 const CONFIRM: Partial<Record<Action, (t: Task) => { text: string; ok: string }>> = {
-  accept: (t) => ({ text: `Merge ${t.branch} into ${t.base} in ${t.project} on the PC?`, ok: "Merge" }),
+  accept: (t) => ({ text: `Merge ${t.branch} into ${t.base} in ${t.project} on the PC?${t.status === "failed" ? " It wasn't reviewed." : ""}`, ok: "Merge" }),
   discard: () => ({ text: "Delete this branch and its changes?", ok: "Discard" }),
-  retry: (t) => ({ text: t.status === "done" || t.status === "needs-you" ? "Throw this attempt away and queue the task again?" : "Queue it again?", ok: "Try again" }),
+  retry: (t) => ({ text: t.status === "done" || t.status === "needs-you" || t.branch ? "Throw this attempt away and queue the task again?" : "Queue it again?", ok: "Try again" }),
+  delete: (t) => (t.branch ? { text: "Remove it and delete its branch?", ok: "Remove" } : undefined) as { text: string; ok: string },
   cancel: (t) => ({ text: t.status === "running" ? "Stop it now? Its work so far is thrown away." : "Take it out of the queue?", ok: "Cancel task" }),
 };
 
