@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TEXT_TOOL_CALL, Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
-import { applyEdit, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
+import { applyEdit, testTarget, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
 import { handoffPrompt } from "./handoff";
@@ -1156,6 +1156,34 @@ describe("run_tests", () => {
     await c.send("again");
     expect(runs.length).toBe(2);
     expect(c.allowEdits).toBe(false); // "allow" was about the tests, not edits
+  });
+
+  it("runs just the target when the model gives one", async () => {
+    const { host } = fakeHost({});
+    const call = (target: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: { target } } }] } }, { done: true }];
+    const { chat, requests } = script(call("src.tests.users.test_house_utils"), say("ok"), call("x; rm -rf ~"), say("ok"));
+    const c = new Conversation(chat, () => host, settings(true));
+    const { runs, t } = tester(0);
+    c.tester = t;
+    const sending = c.send("test it");
+    await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
+    c.answer(c.items.find((i) => i.kind === "tool")!.id, true, true);
+    await sending;
+    expect(runs).toEqual(["npm test --silent src.tests.users.test_house_utils"]);
+    expect(c.items.find((i) => i.kind === "tool")).toMatchObject({ label: "Run the tests: src.tests.users.test_house_utils" });
+    // Anything a shell would act on is refused, not run.
+    await c.send("again");
+    expect(runs.length).toBe(1);
+    expect(String(requests[3].messages[requests[3].messages.length - 1].content)).toContain("target must be test files or module names");
+  });
+
+  it("accepts test files and modules as targets, nothing else", () => {
+    expect(testTarget(undefined)).toBe("");
+    expect(testTarget("  ")).toBe("");
+    expect(testTarget("tests/test_dates.py")).toBe("tests/test_dates.py");
+    expect(testTarget("src.tests.users src.tests.kai.test_x")).toBe("src.tests.users src.tests.kai.test_x");
+    expect(testTarget("src/a.test.ts:12")).toBe("src/a.test.ts:12");
+    for (const bad of ["a; rm -rf ~", "a && b", "$(id)", "a|b", "--settings=evil", "../../etc", "a`b`", "a > out"]) expect(testTarget(bad)).toBeNull();
   });
 
   it("tells the model when you say no", async () => {

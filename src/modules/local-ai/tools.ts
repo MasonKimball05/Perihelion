@@ -93,8 +93,14 @@ export const RUN_TESTS_TOOL: ToolSpec = {
   function: {
     name: "run_tests",
     description:
-      "Run the project's tests (its usual test command; the user approves it first) and get the result. Use it after changing behaviour, to see if anything broke. It takes no arguments and can be slow.",
-    parameters: { type: "object", properties: {}, required: [] },
+      "Run the project's tests (its usual test command; the user approves it first) and get the result. Use it after changing behaviour, to see if anything broke. Give a target to run only the tests that matter: the whole suite of a big project can take many minutes.",
+    parameters: {
+      type: "object",
+      properties: {
+        target: str("Optional: which tests, added to the test command, e.g. a test file (tests/test_dates.py, src/a.test.ts) or a module (src.tests.users.test_house_utils). Leave it out to run everything."),
+      },
+      required: [],
+    },
   },
 };
 
@@ -251,6 +257,13 @@ export function writeRule(rel: string): "blocked" | "ask" | "ok" {
 }
 
 /** Ollama sends arguments as an object; some models send a JSON string. */
+/** A run_tests target: test files or module names, space-separated, nothing a shell would act on. */
+export function testTarget(v: unknown): string | null {
+  if (typeof v !== "string" || !v.trim()) return "";
+  const t = v.trim();
+  return t.length <= 300 && /^[A-Za-z0-9_.\/:-]+( [A-Za-z0-9_.\/:-]+)*$/.test(t) && !t.split(" ").some((p) => p.startsWith("-") || p.split(/[\/]/).includes("..")) ? t : null;
+}
+
 export function parseArgs(args: unknown): Record<string, unknown> {
   let v: unknown = args;
   if (typeof args === "string") {

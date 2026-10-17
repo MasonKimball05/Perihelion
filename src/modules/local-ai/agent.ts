@@ -12,7 +12,7 @@
 import { rejectionNotes, type Review } from "./review";
 import type { EditorContext } from "./editorContext";
 import { checkFeedback, MAX_CHECK_ROUNDS, testReport, type CheckOutcome } from "./check";
-import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, testTarget, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -213,7 +213,7 @@ function withTools(base: string, canTest = false, canFind = false): string {
     `Read a file before editing it. Make the change the user asked for rather than describing it, then say briefly what you changed. ` +
     `The user may need to approve a write before it happens; if one is rejected, don't retry it unchanged, ask what they'd like instead. ` +
     (canTest
-      ? `- run_tests runs the project's tests (the user approves it first). Use it after changing behaviour; don't run it after every small edit.\n` +
+      ? `- run_tests runs the project's tests (the user approves it first). Use it after changing behaviour; don't run it after every small edit. Give it a target (the test file or module for what you changed) unless the project is small.\n` +
         `Apart from the tests you can't run programs: when something else needs running, tell the user the command.`
       : `You can't run programs: when something needs running, tell the user the command.`)
   );
@@ -233,7 +233,7 @@ function label(name: string, args: Record<string, unknown>): string {
     case "edit_file":
       return `Edit ${p}`;
     case "run_tests":
-      return "Run the tests";
+      return typeof args.target === "string" && args.target.trim() ? `Run the tests: ${args.target.trim()}` : "Run the tests";
     case "search_code":
       return `Find code: ${String(args.query ?? "")}`;
     default:
@@ -709,9 +709,12 @@ export class Conversation {
   }
 
   /** run_tests: the project's test command, after you've said yes (once per conversation if you like). */
-  private async runTests(itemId: number, tester: Tester, fail: (e: string) => string): Promise<string> {
-    const command = await tester.command();
-    if (!command) return fail("this project has no test command (set one in Settings → Git & AI)");
+  private async runTests(itemId: number, tester: Tester, fail: (e: string) => string, args: Record<string, unknown>): Promise<string> {
+    const base = await tester.command();
+    if (!base) return fail("this project has no test command (set one in Settings → Git & AI)");
+    const target = testTarget(args.target);
+    if (target === null) return fail("target must be test files or module names (letters, digits, . / _ : -), space-separated");
+    const command = target ? `${base} ${target}` : base;
     this.patch(itemId, { args: { command } });
     if (!this.testsAllowed) {
       if (this.stopped) return fail("stopped");
@@ -845,7 +848,7 @@ export class Conversation {
     };
     if (!host) return fail("no folder is open");
     try {
-      if (name === "run_tests" && this.tester) return await this.runTests(item.id, this.tester, fail);
+      if (name === "run_tests" && this.tester) return await this.runTests(item.id, this.tester, fail, args);
       if (name === "search_code" && this.finder) {
         const q = typeof args.query === "string" ? args.query.trim() : "";
         if (!q) return fail("query is required");
