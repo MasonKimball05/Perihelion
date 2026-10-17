@@ -1177,6 +1177,32 @@ describe("run_tests", () => {
     expect(String(requests[3].messages[requests[3].messages.length - 1].content)).toContain("target must be test files or module names");
   });
 
+  it("won't re-run tests that passed when nothing has changed since", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const call = (target: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: { target } } }] } }, { done: true }];
+    const { chat, requests } = script(call("tests.test_a"), call("tests.test_a"), call("tests.test_b"), say("Done: the tests pass."));
+    const c = new Conversation(chat, () => host, settings(true));
+    const { runs, t } = tester(0, "OK");
+    c.tester = t;
+    c.testsAllowed = true;
+    await c.send("test it");
+    // The repeat isn't run; a different target is.
+    expect(runs).toEqual(["npm test --silent tests.test_a", "npm test --silent tests.test_b"]);
+    expect(String(requests[2].messages[requests[2].messages.length - 1].content)).toContain("already passed");
+  });
+
+  it("does re-run them after a change", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const run: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: { target: "tests" } } }] } }, { done: true }];
+    const { chat } = script(run, call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }), run, say("Done"));
+    const c = new Conversation(chat, () => host, settings(true));
+    const { runs, t } = tester(0, "OK");
+    c.tester = t;
+    c.testsAllowed = true;
+    await c.send("go");
+    expect(runs).toHaveLength(2);
+  });
+
   it("accepts test files and modules as targets, nothing else", () => {
     expect(testTarget(undefined)).toBe("");
     expect(testTarget("  ")).toBe("");

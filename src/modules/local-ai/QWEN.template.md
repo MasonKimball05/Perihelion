@@ -45,6 +45,8 @@ more than doing a lot, and saying "I'm not sure" is better than guessing.
 - **No secrets, no new dependencies** without asking. Nothing that deletes
   data or rewrites history.
 - **Rejected?** Stop and ask what I want instead. Don't retry the same thing.
+- **Tests pass? You're done.** Don't run them again without changing
+  something; finish and say what you did.
 - **Going in circles?** If you've made about 8 tool calls without getting
   closer, stop and tell me where you are and what's in the way.
 

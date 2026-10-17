@@ -370,6 +370,10 @@ export class Conversation {
   tester: Tester | null = null;
   /** "Allow for this conversation" on running the tests. */
   testsAllowed = false;
+  /** Writes that went through, ever (a run_tests result is stale once this moves). */
+  private writeCount = 0;
+  /** The last run_tests that passed: its command, and writeCount when it ran. */
+  private lastPass: { command: string; writes: number } | null = null;
   /** The current (or last) message's number, for tagging its edits (Local History). */
   turnNo = 0;
   /** Files changed during the current message, and whether that's been checked since the last change. */
@@ -414,6 +418,7 @@ export class Conversation {
     this.queued = [];
     this.allowEdits = false;
     this.testsAllowed = false;
+    this.lastPass = null;
     this.usage = noUsage();
     this.rules = [];
     this.changed();
@@ -715,6 +720,13 @@ export class Conversation {
     const target = testTarget(args.target);
     if (target === null) return fail("target must be test files or module names (letters, digits, . / _ : -), space-separated");
     const command = target ? `${base} ${target}` : base;
+    // The same tests again with nothing changed since they passed: nothing to
+    // learn. qwen3-coder re-ran a passing file five times in a row, thinking
+    // for minutes between, instead of finishing.
+    if (this.lastPass && this.lastPass.command === command && this.lastPass.writes === this.writeCount) {
+      this.patch(itemId, { args: { command }, status: "done", result: "Already passed" });
+      return `Not run: these tests already passed, and no file has changed since. You're done with them: finish by telling the user what you changed and that the tests pass.`;
+    }
     this.patch(itemId, { args: { command } });
     if (!this.testsAllowed) {
       if (this.stopped) return fail("stopped");
@@ -728,6 +740,7 @@ export class Conversation {
       this.patch(itemId, { status: "running" });
     }
     const run = await tester.run(command);
+    this.lastPass = run.code === 0 && !run.timedOut ? { command, writes: this.writeCount } : null;
     const report = testReport(command, run);
     this.patch(itemId, { status: run.code === 0 ? "done" : "error", result: run.timedOut ? "Timed out" : run.code === 0 ? "Passed" : `Failed (exit ${run.code})` });
     return report;
@@ -971,6 +984,7 @@ export class Conversation {
       }
       await host.writeText(real, after);
       host.afterWrite(where.path);
+      this.writeCount++;
       this.patch(item.id, { status: "done", change, result: before === null ? "Created" : `+${change.added} −${change.removed}` });
       this.changedThisTurn.add(where.rel);
       this.unchecked = true;
