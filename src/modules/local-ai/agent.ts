@@ -12,7 +12,7 @@
 import { rejectionNotes, type Review } from "./review";
 import type { EditorContext } from "./editorContext";
 import { checkFeedback, MAX_CHECK_ROUNDS, testReport, type CheckOutcome } from "./check";
-import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, testTarget, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, testTarget, tidyWhitespace, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -915,14 +915,14 @@ export class Conversation {
       let after: string;
       if (name === "edit_file") {
         if (before === null) return fail(`${where.rel} doesn't exist (use write_file to create it)`);
-        const r = applyEdit(before, args.old_text, args.new_text);
+        const r = applyEdit(before, args.old_text, typeof args.new_text === "string" ? tidyWhitespace(where.rel, args.new_text, false) : args.new_text);
         if (!r.ok) return fail(r.error);
         after = r.text;
       } else {
         if (typeof args.content !== "string") return fail("content is required");
         const refused = runAttempt(where.rel, args.content, before !== null);
         if (refused) return fail(refused);
-        after = args.content;
+        after = tidyWhitespace(where.rel, args.content, true);
       }
       if (before === after) {
         this.patch(item.id, { status: "done", result: "No change" });

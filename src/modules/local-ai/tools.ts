@@ -336,6 +336,24 @@ export function fileFilter(filter: unknown): (path: string) => boolean {
 }
 
 /** edit_file: the new text, or why it can't be applied. */
+// Code files where trailing spaces mean nothing (Markdown's mean a line break).
+const TIDY_EXT = /\.(py|pyi|ts|tsx|js|jsx|mjs|cjs|go|rs|java|kt|cs|c|h|cpp|hpp|rb|php|swift|css|scss|html|sql|sh|toml|ya?ml|json)$/i;
+
+/**
+ * The model's code with the whitespace reviewers kept flagging fixed:
+ * trailing spaces on the lines it wrote, and a missing final newline. Only
+ * its own text: an edit's new_text, or a whole file it writes.
+ */
+export function tidyWhitespace(rel: string, text: string, wholeFile: boolean): string {
+  if (!TIDY_EXT.test(rel)) return text;
+  let t = text.replace(/[ \t]+(?=\r?\n)/g, "");
+  if (wholeFile) {
+    t = t.replace(/[ \t]+$/, "");
+    if (t && !t.endsWith("\n")) t += "\n";
+  }
+  return t;
+}
+
 export function applyEdit(text: string, oldText: unknown, newText: unknown): { ok: true; text: string } | { ok: false; error: string } {
   if (typeof oldText !== "string" || oldText === "") return { ok: false, error: "old_text is required (use write_file to create a file)" };
   if (typeof newText !== "string") return { ok: false, error: "new_text is required" };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TEXT_TOOL_CALL, Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
-import { applyEdit, testTarget, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
+import { applyEdit, tidyWhitespace, testTarget, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
 import { handoffPrompt } from "./handoff";
@@ -11,6 +11,28 @@ import { editorContext, type EditorSnapshot } from "./editorContext";
 import { shouldSuggest, trimSuggestion } from "./inline";
 import { emptyStore, MAX_CONVERSATIONS, parseStore, remove, titleOf, upsert } from "./conversations";
 import { parseReview, rejectionNotes, reviewContext, reviewFix, reviewPrompt, type Review } from "./review";
+
+describe("tidyWhitespace", () => {
+  it("drops trailing spaces from the model's code and ends the file with a newline", () => {
+    expect(tidyWhitespace("a.py", "def f():  \n    \n    return 1   ", true)).toBe("def f():\n\n    return 1\n");
+    expect(tidyWhitespace("a.py", "x = 1\n", true)).toBe("x = 1\n");
+    // An edit's new_text: inner lines only; its end joins the rest of the file.
+    expect(tidyWhitespace("a.ts", "a;  \nb;", false)).toBe("a;\nb;");
+    expect(tidyWhitespace("w.py", "a = 1 \r\nb = 2\r\n", true)).toBe("a = 1\r\nb = 2\r\n".replace(" \r", "\r"));
+  });
+  it("leaves Markdown and unknown files alone", () => {
+    expect(tidyWhitespace("README.md", "line one  \nline two", true)).toBe("line one  \nline two");
+    expect(tidyWhitespace("notes.txt", "x  ", true)).toBe("x  ");
+  });
+  it("applies to what the model writes", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat } = script(call("write_file", { path: "t.py", content: "def t():   \n    pass" }), call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2  \ny = 3" }), say("Done"));
+    const c = new Conversation(chat, () => host, settings(true));
+    await c.send("go");
+    expect(files["/proj/t.py"]).toBe("def t():\n    pass\n");
+    expect(files["/proj/a.py"]).toBe("x = 2\ny = 3\n");
+  });
+});
 
 describe("parseArgs", () => {
   it("accepts the other names models use for our parameters", () => {
