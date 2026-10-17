@@ -1,0 +1,6 @@
+{
+  "title": "Test it the way the task says",
+  "skill": "uses the method the task names instead of its own",
+  "prompt": "Add tests for log_login_failure in audit.py, in tests/test_audit.py, using unittest's self.assertLogs (not mocks). Check that it logs exactly one record on the 'security' logger at WARNING level, and that the message contains the username and the IP address it was given.",
+  "tests": "{python} -m unittest discover -s tests -t . -q"
+}

@@ -46,9 +46,11 @@ export function chooseCheck(setting: string, rootFiles: string[], packageJson: s
   if (has("Cargo.toml")) return "cargo check --quiet --message-format=short";
   // vet compiles everything without leaving a binary behind (go build would, for a main package).
   if (has("go.mod")) return "go vet ./...";
-  // Syntax errors and undefined names: what a model gets wrong, without style noise.
   if (has("pyproject.toml") || has("setup.py") || has("requirements.txt") || rootFiles.some((f) => f.endsWith(".py"))) {
-    return "ruff check --output-format=concise --select=E9,F63,F7,F82 .";
+    // Syntax errors and undefined names, plus the leftovers reviewers kept
+    // flagging in the model's code (unused imports and variables, a name
+    // defined twice). Only lines in files it changed are reported back.
+    return "ruff check --output-format=concise --select=E9,F63,F7,F82,F401,F811,F841 .";
   }
   return null;
 }

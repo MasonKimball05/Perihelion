@@ -1,0 +1,6 @@
+{
+  "title": "Use the code's names and cover every listed case",
+  "skill": "uses named constants and covers every case the task lists",
+  "prompt": "Add tests for token_warnings in monitor.py, in tests/test_monitor.py, using unittest. Cover every case: no token (None) and an empty token give no warnings; a token shorter than MIN_TOKEN_LENGTH gives exactly one warning; a token exactly MIN_TOKEN_LENGTH long gives none.",
+  "tests": "{python} -m unittest discover -s tests -t . -q"
+}
