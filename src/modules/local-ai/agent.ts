@@ -78,7 +78,23 @@ export interface Settings {
   approval: ApprovalRules;
   /** Tool calls allowed per message before it pauses for you (MAX_STEPS when unset). */
   maxToolCalls?: number;
+  /** Before finishing a message that changed files, check the work against the request once (SELF_CHECK). Default on. */
+  selfCheck?: boolean;
 }
+
+/**
+ * What the model is asked once it says it's done, when it changed files. Its
+ * misses on real tasks were nearly all "not exactly what was asked": a listed
+ * case left out, the same test written twice, tests for something nobody
+ * asked about. Reviewers caught them; this catches them first, on the local
+ * model's own time.
+ */
+export const SELF_CHECK =
+  "Before you finish, check your work against the request. List each thing it asked for, one line each, " +
+  "with where your change does it (the file, and the test or function name). Then look for three things: " +
+  "something it asked for that's missing; two tests or functions that do the same thing; anything you added " +
+  "that it didn't ask for. If you find any, fix it now. If everything is covered once and nothing is extra, " +
+  "reply with the list and stop.";
 
 export interface ProposedChange {
   rel: string;
@@ -378,6 +394,8 @@ export class Conversation {
   turnNo = 0;
   /** Files changed during the current message, and whether that's been checked since the last change. */
   private changedThisTurn = new Set<string>();
+  /** The self-check (SELF_CHECK) has been asked for in this message. */
+  private selfChecked = false;
   private unchecked = false;
   private checkRounds = 0;
   private pairRounds = new Map<string, number>();
@@ -592,6 +610,7 @@ export class Conversation {
     this.pairRounds = new Map();
     this.pairCapNoted = false;
     this.changedThisTurn = new Set();
+    this.selfChecked = false;
     this.unchecked = false;
     this.checkRounds = 0;
     this.changed();
@@ -638,6 +657,15 @@ export class Conversation {
         // It thinks it's done: if it changed files, check them first.
         if (await this.checkChanges(gen)) {
           // Fixing the check's errors is new work: the going-in-circles counts start over.
+          writes.clear();
+          lastText = "";
+          continue;
+        }
+        // Once per message: its work against the request, before it hands over.
+        if (!this.selfChecked && this.changedThisTurn.size > 0 && this.settings().selfCheck !== false && !this.halted(gen)) {
+          this.selfChecked = true;
+          this.add({ kind: "note", text: "Asked it to check its work against the request before finishing." });
+          this.messages.push({ role: "user", content: SELF_CHECK });
           writes.clear();
           lastText = "";
           continue;

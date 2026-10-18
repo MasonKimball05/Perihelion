@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEXT_TOOL_CALL, Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
+import { SELF_CHECK, TEXT_TOOL_CALL, Conversation, similarText, toolCallLimit, type SavedConversation, type ChatChunk, type ChatFn, type ChatRequest, type Item, type ToolHost } from "./agent";
 import { applyEdit, tidyWhitespace, testTarget, fileFilter, globMatch, insideRoot, runAttempt, skipsApproval, lineDiff, numberLines, parseArgs, resolvePath, writeRule } from "./tools";
 import { localPrompt } from "./prompts";
 import { clock, tokens } from "./usage";
@@ -178,7 +178,8 @@ function fakeHost(files: Record<string, string>, opts: { dirty?: string[]; links
   return { host, files, written };
 }
 
-const settings = (autoApproveEdits = false) => () => ({ model: "qwen3-coder:30b", contextLength: 0, approval: { approve: autoApproveEdits ? ("all" as const) : ("ask" as const), askFor: "", skipFor: "" } });
+// The self-check (SELF_CHECK) adds a round; most tests script exact rounds, so it's off unless a test turns it on.
+const settings = (autoApproveEdits = false, selfCheck = false) => () => ({ model: "qwen3-coder:30b", contextLength: 0, approval: { approve: autoApproveEdits ? ("all" as const) : ("ask" as const), askFor: "", skipFor: "" }, selfCheck });
 const kinds = (items: Item[]) => items.map((i) => (i.kind === "tool" ? `tool:${i.name}:${i.status}` : i.kind));
 
 describe("Conversation", () => {
@@ -353,6 +354,36 @@ describe("Conversation", () => {
     expect(last(c.items)).toMatchObject({ kind: "assistant", text: "It already lowercases." });
     // Talking about tags in an answer is fine.
     expect(TEXT_TOOL_CALL.test("Use a <div> here.")).toBe(false);
+  });
+
+  it("checks its work against the request once before finishing, when it changed files", async () => {
+    const { host, files } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const { chat, requests } = script(
+      call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }),
+      say("Done."),
+      // Asked to check: it finds a missing case and fixes it, then says done again.
+      call("edit_file", { path: "a.py", old_text: "x = 2", new_text: "x = 2\ny = 3" }),
+      say("Covered: x in a.py, y in a.py."),
+    );
+    const c = new Conversation(chat, () => host, settings(true, true));
+    await c.send("set x to 2 and add y = 3");
+    expect(requests).toHaveLength(4);
+    expect(String(requests[2].messages[requests[2].messages.length - 1].content)).toBe(SELF_CHECK);
+    expect(files["/proj/a.py"]).toBe("x = 2\ny = 3\n");
+    expect(c.items.filter((i) => i.kind === "note").map((i) => ("text" in i ? i.text : ""))).toContain("Asked it to check its work against the request before finishing.");
+  });
+
+  it("doesn't self-check a plain answer, or twice in one message", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const plain = script(say("x is 1."));
+    const c = new Conversation(plain.chat, () => host, settings(true, true));
+    await c.send("what is x?");
+    expect(plain.requests).toHaveLength(1);
+
+    const once = script(call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }), say("Done."), call("edit_file", { path: "a.py", old_text: "x = 2", new_text: "x = 3" }), say("Fixed."));
+    const d = new Conversation(once.chat, () => host, settings(true, true));
+    await d.send("change x");
+    expect(once.requests).toHaveLength(4); // one check, not a second after the fix
   });
 
   it("shows Ollama's errors", async () => {
