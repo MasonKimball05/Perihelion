@@ -23,6 +23,7 @@ describe("Away", () => {
     expect(modeNote({ mode: "off", idleMinutes: 20, idleSeconds: 5 })).toMatch(/Paused/);
     expect(modeNote({ mode: "idle", idleMinutes: 20, idleSeconds: null })).toMatch(/idle reporter isn't running/);
     expect(modeNote({ mode: "idle", idleMinutes: 20, idleSeconds: 1500 })).toMatch(/Idle for 25 min/);
+    expect(modeNote({ mode: "off", idleMinutes: 20, idleSeconds: 5, stopped: "the local model couldn't run: boom" })).toMatch(/^Switched itself off: the local model couldn't run: boom\./);
   });
 
   it("formats durations", () => {

@@ -10,7 +10,7 @@ export type Status = "queued" | "running" | "done" | "needs-you" | "failed" | "a
 export type Action = "cancel" | "retry" | "accept" | "discard" | "delete";
 
 export interface Round {
-  who: "qwen" | "review" | "claude-fix" | string;
+  who: "qwen" | "tests" | "check" | "review" | "claude-fix" | string;
   verdict?: string;
   notes?: string;
   seconds: number;
@@ -42,6 +42,8 @@ export interface AwayState {
   /** null: the idle reporter isn't running on the PC. */
   idleSeconds: number | null;
   running?: string;
+  /** Why Away switched itself off (the local model broke), until the mode is set again. */
+  stopped?: string;
   tasks: Task[];
 }
 
@@ -70,7 +72,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   cancelled: "Cancelled",
 };
 
-export const ROUND_LABEL: Record<string, string> = { qwen: "Local model", review: "Claude reviewed", "claude-fix": "Claude fixed it" };
+export const ROUND_LABEL: Record<string, string> = { qwen: "Local model", tests: "Its tests", check: "Quick check", review: "Claude reviewed", "claude-fix": "Claude fixed it" };
 
 export function duration(s: number): string {
   if (s < 60) return `${Math.round(s)} s`;
@@ -81,7 +83,8 @@ export function duration(s: number): string {
 export const ago = (iso: string, now = Date.now()) => `${duration(Math.max(0, (now - Date.parse(iso)) / 1000))} ago`;
 
 /** What the mode line says. */
-export function modeNote(s: Pick<AwayState, "mode" | "idleMinutes" | "idleSeconds">): string {
+export function modeNote(s: Pick<AwayState, "mode" | "idleMinutes" | "idleSeconds" | "stopped">): string {
+  if (s.stopped) return `Switched itself off: ${s.stopped}. Tasks wait in the queue; fix it, then switch Away back on.`;
   if (s.mode === "off") return "Paused. Tasks wait in the queue.";
   if (s.mode === "on") return "Working through the queue now, even if someone is at the PC.";
   if (s.idleSeconds === null) return `Waits for the PC to be idle ${s.idleMinutes} min, but the idle reporter isn't running there (homebase -idle-report), so it won't start.`;
