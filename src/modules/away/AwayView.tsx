@@ -6,7 +6,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { toast, useStore } from "../../store";
 import { openView } from "../../workspace";
 import { isRemote, parseRemote, remoteProjects, type RemoteProject } from "../../remote";
-import { act, actionsFor, addTask, ago, duration, modeNote, ROUND_LABEL, setMode, STATUS_LABEL, type Action, type Mode, type Task } from "./api";
+import { act, actionsFor, addTask, ago, duration, modeNote, ROUND_LABEL, setMode, STATUS_LABEL, visibleTasks, waiting, type Action, type Mode, type Show, type Task } from "./api";
 import { refreshAway, setAway, useAway, watchAway } from "./state";
 
 const MODES: { mode: Mode; label: string }[] = [
@@ -14,6 +14,31 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: "idle", label: "When idle" },
   { mode: "on", label: "On" },
 ];
+
+const SHOWS: { show: Show; label: string }[] = [
+  { show: "you", label: "Needs you" },
+  { show: "active", label: "In progress" },
+  { show: "finished", label: "Finished" },
+  { show: "all", label: "All" },
+];
+
+const EMPTY: Record<Show, string> = {
+  you: "Nothing is waiting for you.",
+  active: "Nothing queued or working.",
+  finished: "Nothing finished yet.",
+  all: "Nothing queued yet.",
+};
+
+// The filter is remembered between launches; a broken or missing entry is the default.
+const VIEW_KEY = "loom.away.view";
+function loadView(): { show: Show; project: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+    return { show: SHOWS.some((s) => s.show === v.show) ? v.show : "all", project: typeof v.project === "string" ? v.project : "" };
+  } catch {
+    return { show: "all", project: "" };
+  }
+}
 
 const ACTION_LABEL: Record<Action, string> = { accept: "Accept", discard: "Discard", retry: "Try again", cancel: "Cancel", delete: "Remove" };
 
@@ -28,6 +53,20 @@ const CONFIRM: Partial<Record<Action, (t: Task) => { text: string; ok: string }>
 export function AwayView() {
   const { state, error } = useAway();
   useEffect(() => watchAway(), []);
+  const [view, setView] = useState(loadView);
+  const changeView = (next: Partial<typeof view>) => {
+    const v = { ...view, ...next };
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    } catch {
+      // Not remembered this time; the filter still applies.
+    }
+  };
+  const all = state?.tasks ?? [];
+  const projects = [...new Set(all.map((t) => t.project))].sort();
+  const project = projects.includes(view.project) ? view.project : "";
+  const { tasks, counts } = visibleTasks(all, view.show, project);
 
   const change = async (mode: Mode) => {
     try {
@@ -49,9 +88,31 @@ export function AwayView() {
       {state && <p className="away-note">{modeNote(state)}</p>}
       {error && <p className="away-error">{error}</p>}
       <AddTask />
-      {state && !state.tasks.length && <div className="sidebar-empty">Nothing queued yet.</div>}
+      {all.length > 0 && (
+        <div className="away-filter">
+          <div className="away-mode" role="radiogroup" aria-label="Show tasks">
+            {SHOWS.map((s) => (
+              <button key={s.show} type="button" role="radio" aria-checked={view.show === s.show} className={view.show === s.show ? "on" : ""} onClick={() => changeView({ show: s.show })}>
+                {s.label}
+                {counts[s.show] > 0 && <span className="away-count">{counts[s.show]}</span>}
+              </button>
+            ))}
+          </div>
+          {projects.length > 1 && (
+            <select value={project} onChange={(e) => changeView({ project: e.target.value })} aria-label="Project">
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+      {state && !tasks.length && <div className="sidebar-empty">{EMPTY[view.show]}</div>}
       <ul className="away-tasks">
-        {state?.tasks.map((t) => (
+        {tasks.map((t) => (
           <TaskRow key={t.id} t={t} />
         ))}
       </ul>
@@ -202,6 +263,6 @@ function TaskRow({ t }: { t: Task }) {
 /** The badge: tasks waiting for you. */
 export function AwayBadge() {
   const { state } = useAway();
-  const n = state?.tasks.filter((t) => t.status === "done" || t.status === "needs-you").length ?? 0;
+  const n = state ? waiting(state.tasks) : 0;
   return n ? <span className="activity-badge">{n}</span> : null;
 }

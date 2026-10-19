@@ -4,6 +4,10 @@
 .away-mode button { flex: 1; padding: 5px 0; font-size: 12px; background: transparent; }
 .away-mode button + button { border-left: 1px solid var(--border); }
 .away-mode button.on { background: var(--accent); color: var(--onAccent); }
+.away-filter { display: flex; flex-direction: column; gap: 6px; }
+.away-filter .away-mode button { font-size: 11.5px; padding: 4px 2px; }
+.away-filter select { font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--editor); color: var(--text); }
+.away-count { margin-left: 4px; font-weight: 700; opacity: 0.75; }
 .away-note, .away-meta { margin: 0; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
 .away-error { margin: 0; font-size: 12px; color: var(--error); overflow-wrap: anywhere; }
 

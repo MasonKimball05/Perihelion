@@ -111,4 +111,42 @@ export function actionsFor(t: Pick<Task, "status" | "branch">): Action[] {
 }
 
 /** Tasks waiting for you (the activity-bar badge). */
-export const waiting = (tasks: Task[]) => tasks.filter((t) => t.status === "done" || t.status === "needs-you").length;
+export const waiting = (tasks: Task[]) => tasks.filter((t) => taskGroup(t) === "you").length;
+
+/** Which tasks the list shows: waiting for you, in progress, finished, or all. */
+export type Show = "you" | "active" | "finished" | "all";
+
+/**
+ * "you": waiting for your Accept or Discard (or a look, for a failure that
+ * left a branch); "active": queued or working; "finished": nothing left to do.
+ */
+export function taskGroup(t: Pick<Task, "status" | "branch">): Exclude<Show, "all"> {
+  if (t.status === "done" || t.status === "needs-you" || (t.status === "failed" && !!t.branch)) return "you";
+  if (t.status === "running" || t.status === "queued") return "active";
+  return "finished";
+}
+
+const GROUP_ORDER = { you: 0, active: 1, finished: 2 };
+
+/**
+ * Waiting for you first, then what's in progress (the running task, then the
+ * queue in the order it'll run), then the rest, newest first. Same order as
+ * Homebase's Away page.
+ */
+export function arrangeTasks<T extends Pick<Task, "status" | "branch" | "created">>(tasks: T[]): T[] {
+  const rank = (t: T) => (t.status === "running" ? -1 : 0);
+  return [...tasks].sort((a, b) => {
+    const ga = taskGroup(a), gb = taskGroup(b);
+    if (ga !== gb) return GROUP_ORDER[ga] - GROUP_ORDER[gb];
+    if (ga === "active") return rank(a) - rank(b) || Date.parse(a.created) - Date.parse(b.created);
+    return Date.parse(b.created) - Date.parse(a.created);
+  });
+}
+
+/** The tasks to list for a filter and a project ("" for all), in order, and how many each filter would show. */
+export function visibleTasks<T extends Pick<Task, "status" | "branch" | "created" | "project">>(tasks: T[], show: Show, project: string) {
+  const inProject = tasks.filter((t) => !project || t.project === project);
+  const counts: Record<Show, number> = { you: 0, active: 0, finished: 0, all: inProject.length };
+  for (const t of inProject) counts[taskGroup(t)]++;
+  return { tasks: arrangeTasks(show === "all" ? inProject : inProject.filter((t) => taskGroup(t) === show)), counts };
+}

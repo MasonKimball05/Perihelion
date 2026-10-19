@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, ago, duration, modeNote, waiting, type Task } from "./api";
+import { actionsFor, ago, arrangeTasks, duration, modeNote, taskGroup, visibleTasks, waiting, type Task } from "./api";
 import { parseDiff } from "./AwayDiffTab";
 
 const task = (status: Task["status"]): Task => ({ id: "1015-120000", project: "p", text: "t", status, rounds: [], changed: 0, created: "2026-10-15T12:00:00Z" });
@@ -60,3 +60,35 @@ describe("Away", () => {
     expect(files[0].lines.map((l) => l.kind)).toEqual(["hunk", "ctx", "del", "add"]);
   });
 });
+
+describe("which tasks show, in what order", () => {
+  const t = (id: string, status: Task["status"], created: string, extra: Partial<Task> = {}) =>
+    ({ id, status, created, project: "P", branch: "", ...extra }) as Task;
+  const tasks = [
+    t("old-merged", "accepted", "2026-10-19T09:00:00Z"),
+    t("queued-2", "queued", "2026-10-19T12:00:00Z"),
+    t("ready", "done", "2026-10-19T10:00:00Z", { branch: "away/1" }),
+    t("running", "running", "2026-10-19T11:30:00Z"),
+    t("queued-1", "queued", "2026-10-19T11:00:00Z"),
+    t("failed-kept", "failed", "2026-10-19T08:00:00Z", { branch: "away/2" }),
+    t("failed-gone", "failed", "2026-10-19T13:00:00Z"),
+    t("other", "needs-you", "2026-10-19T07:00:00Z", { project: "Q" }),
+  ];
+
+  it("puts what waits for you first, then the running task and the queue in run order, then the rest", () => {
+    expect(arrangeTasks(tasks).map((x) => x.id)).toEqual(["ready", "failed-kept", "other", "running", "queued-1", "queued-2", "failed-gone", "old-merged"]);
+  });
+
+  it("a failure that left a branch waits for you; one that didn't is finished", () => {
+    expect(taskGroup({ status: "failed", branch: "away/2" })).toBe("you");
+    expect(taskGroup({ status: "failed", branch: "" })).toBe("finished");
+  });
+
+  it("filters by group and project, and counts every group", () => {
+    const { tasks: shown, counts } = visibleTasks(tasks, "you", "P");
+    expect(shown.map((x) => x.id)).toEqual(["ready", "failed-kept"]);
+    expect(counts).toEqual({ you: 2, active: 3, finished: 2, all: 7 });
+    expect(visibleTasks(tasks, "all", "").tasks).toHaveLength(8);
+  });
+});
+
