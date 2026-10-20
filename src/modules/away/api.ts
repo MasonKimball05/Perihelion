@@ -72,7 +72,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   cancelled: "Cancelled",
 };
 
-export const ROUND_LABEL: Record<string, string> = { qwen: "Local model", tests: "Its tests", check: "Quick check", review: "Claude reviewed", "claude-fix": "Claude fixed it" };
+export const ROUND_LABEL: Record<string, string> = { qwen: "Local model", tests: "Its tests", check: "Quick check", mutants: "Mutation check", review: "Claude reviewed", "claude-fix": "Claude fixed it" };
 
 export function duration(s: number): string {
   if (s < 60) return `${Math.round(s)} s`;
