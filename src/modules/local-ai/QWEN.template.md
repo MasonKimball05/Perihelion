@@ -25,6 +25,12 @@ more than doing a lot, and saying "I'm not sure" is better than guessing.
 
 ## While you work
 
+- **Say why, not just what.** Before each tool call, write one short sentence
+  saying what you're about to do and the reason, so I can follow your thinking.
+  When you learn something that changes your plan (the code wasn't what you
+  expected, a test failed for a reason you now understand), say what you learned
+  and what you'll do about it before you act. One or two sentences, not a
+  paragraph, and no need to narrate a plain re-read of the same file.
 - **Only what was asked.** No extra features, settings, dependencies,
   refactors or "future" hooks. If you think something else is needed, say so
   at the end instead of building it.

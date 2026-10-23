@@ -153,9 +153,18 @@ export async function runTask(dir: string, task: string, o: RunOptions) {
   return { conversation: c, items: c.items, usage: c.usage, ms: Date.now() - started };
 }
 
-/** One line per item, for whoever is watching. */
+/** One line per item, for whoever is watching. Shows the model's narration
+ * (what it says before each tool call) and any thinking, not just the tool
+ * names, so the log says why it did a thing and not only that it did it. */
 export function itemLine(i: Item): string {
-  const what = i.kind === "tool" ? `[tool] ${i.label}` : i.kind === "check" ? `[check]` : i.kind === "assistant" ? `[qwen]` : `[${i.kind}] ${"text" in i ? i.text.slice(0, 100) : ""}`;
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 300);
+  let what: string;
+  if (i.kind === "tool") what = `[tool] ${i.label}`;
+  else if (i.kind === "check") what = `[check]`;
+  else if (i.kind === "assistant") {
+    const parts = [i.thinking.trim() && `(thinking) ${flat(i.thinking)}`, flat(i.text)].filter(Boolean);
+    what = `[qwen] ${parts.join(" / ") || "(no text)"}`;
+  } else what = `[${i.kind}] ${"text" in i ? flat(i.text) : ""}`;
   return `${new Date().toISOString().slice(11, 19)} ${what}`;
 }
 

@@ -4,13 +4,13 @@
 // the krakenlite and repo-radar repos), loaded in an iframe. It talks to the
 // kl_* Rust commands in src-tauri/src/repos/, exactly as in Repo Radar.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { registerCommand } from "../../commands";
 import { registerSidebarView, registerTabView, type LoomModule, type ViewTab } from "../../moduleApi";
 import * as api from "../../api";
 import { basename, dirname } from "../../api";
 import { getState, toast } from "../../store";
-import { openFolder, openFolderInNewWindow, openView } from "../../workspace";
+import { openFile, openFolder, openFolderInNewWindow, openView } from "../../workspace";
 import { ICONS } from "../../ui/Icon";
 import { ReposDashboard } from "./ReposDashboard";
 
@@ -33,7 +33,20 @@ function DashboardTab({ tab, active }: { tab: ViewTab; active: boolean }) {
 
 function HistoryTab({ tab }: { tab: ViewTab }) {
   const src = `graph.html?${new URLSearchParams({ root: tab.props.root, repo: tab.props.repo })}`;
-  return <iframe className="history-frame" title={tab.title} src={src} />;
+  const frame = useRef<HTMLIFrameElement>(null);
+  // The History page asks to open a file (e.g. one with conflicts) in an
+  // editor tab. Only from this tab's own frame, and only inside its repo.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || e.data?.kl !== "open-file") return;
+      const rel = String(e.data.path || "");
+      if (!rel || rel.startsWith("/") || rel.split("/").includes("..")) return;
+      openFile(`${tab.props.root}/${tab.props.repo}/${rel}`);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [tab.props.root, tab.props.repo]);
+  return <iframe ref={frame} className="history-frame" title={tab.title} src={src} />;
 }
 
 /** A sidebar list of repos: click to open one in Loom, or see its history. */

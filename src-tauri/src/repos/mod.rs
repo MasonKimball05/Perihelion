@@ -6,6 +6,7 @@
 pub mod ci;
 pub mod git;
 pub mod history;
+pub mod write;
 pub mod scan;
 
 use serde::Serialize;
@@ -100,6 +101,103 @@ pub async fn kl_diff(
 #[tauri::command]
 pub async fn kl_blob(root: String, repo: String, kind: String, path: String, base: Option<String>) -> Result<history::Blob, String> {
     blocking(move || history::blob(&history::repo_path(&root, &repo)?, &kind, &path, base.as_deref())).await
+}
+
+// The only commands that change a repo (see write.rs).
+
+#[tauri::command]
+pub async fn kl_stage(root: String, repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || write::stage(&history::repo_path(&root, &repo)?, &paths)).await
+}
+
+#[tauri::command]
+pub async fn kl_unstage(root: String, repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || write::unstage(&history::repo_path(&root, &repo)?, &paths)).await
+}
+
+#[tauri::command]
+pub async fn kl_make_commit(root: String, repo: String, message: String, amend: Option<bool>) -> Result<String, String> {
+    blocking(move || write::commit(&history::repo_path(&root, &repo)?, &message, amend.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_discard(root: String, repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || write::discard(&history::repo_path(&root, &repo)?, &paths)).await
+}
+
+#[tauri::command]
+pub async fn kl_apply_hunks(root: String, repo: String, path: String, side: String, headers: Vec<String>) -> Result<(), String> {
+    blocking(move || write::apply_hunks(&history::repo_path(&root, &repo)?, &path, &side, &headers)).await
+}
+
+#[tauri::command]
+pub async fn kl_apply_lines(root: String, repo: String, path: String, side: String, picks: Vec<write::Pick>) -> Result<(), String> {
+    blocking(move || write::apply_lines(&history::repo_path(&root, &repo)?, &path, &side, &picks)).await
+}
+
+#[tauri::command]
+pub async fn kl_create_branch(root: String, repo: String, name: String, at: String, switch: bool) -> Result<(), String> {
+    blocking(move || write::create_branch(&history::repo_path(&root, &repo)?, &name, &at, switch)).await
+}
+
+#[tauri::command]
+pub async fn kl_stash_push(root: String, repo: String, message: String) -> Result<(), String> {
+    blocking(move || write::stash_push(&history::repo_path(&root, &repo)?, &message)).await
+}
+
+#[tauri::command]
+pub async fn kl_stash_apply(root: String, repo: String, index: usize, pop: bool) -> Result<bool, String> {
+    blocking(move || write::stash_apply(&history::repo_path(&root, &repo)?, index, pop)).await
+}
+
+#[tauri::command]
+pub async fn kl_stash_drop(root: String, repo: String, index: usize) -> Result<(), String> {
+    blocking(move || write::stash_drop(&history::repo_path(&root, &repo)?, index)).await
+}
+
+#[tauri::command]
+pub async fn kl_discard_parts(root: String, repo: String, path: String, headers: Vec<String>, picks: Vec<write::Pick>) -> Result<(), String> {
+    blocking(move || write::discard_parts(&history::repo_path(&root, &repo)?, &path, &headers, &picks)).await
+}
+
+#[tauri::command]
+pub async fn kl_cherry_pick(root: String, repo: String, sha: String, keep: Option<bool>) -> Result<write::Replay, String> {
+    blocking(move || write::cherry_pick(&history::repo_path(&root, &repo)?, &sha, keep.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_revert(root: String, repo: String, sha: String, keep: Option<bool>) -> Result<write::Replay, String> {
+    blocking(move || write::revert(&history::repo_path(&root, &repo)?, &sha, keep.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_merge(root: String, repo: String, branch: String, keep: Option<bool>) -> Result<write::Replay, String> {
+    blocking(move || write::merge(&history::repo_path(&root, &repo)?, &branch, keep.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_continue_op(root: String, repo: String) -> Result<String, String> {
+    blocking(move || write::continue_operation(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+pub async fn kl_abort_op(root: String, repo: String) -> Result<(), String> {
+    blocking(move || write::abort_operation(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+pub async fn kl_undo_to(root: String, repo: String, from: String, to: String, soft: bool) -> Result<(), String> {
+    blocking(move || write::undo_to(&history::repo_path(&root, &repo)?, &from, &to, soft)).await
+}
+
+#[tauri::command]
+pub async fn kl_delete_branch(root: String, repo: String, name: String, at: String) -> Result<(), String> {
+    blocking(move || write::delete_branch(&history::repo_path(&root, &repo)?, &name, &at)).await
+}
+
+#[tauri::command]
+pub async fn kl_checkout(root: String, repo: String, branch: String) -> Result<String, String> {
+    blocking(move || write::checkout(&history::repo_path(&root, &repo)?, &branch)).await
 }
 
 #[tauri::command]

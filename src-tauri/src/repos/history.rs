@@ -64,6 +64,19 @@ pub struct Refs {
     pub remote: Vec<RefItem>,
     pub tags: Vec<RefItem>,
     pub stashes: usize,
+    /// Newest first, as `git stash list` shows them.
+    pub stash_list: Vec<StashItem>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashItem {
+    /// N in `stash@{N}`.
+    pub index: usize,
+    pub hash: String,
+    pub time: i64,
+    /// "On main: message" or "WIP on main: abc123 subject".
+    pub message: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -103,9 +116,14 @@ pub struct CommitDetail {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkingTree {
     pub staged: Vec<FileChange>,
     pub unstaged: Vec<FileChange>,
+    /// Files with unresolved conflicts (left out of `staged` / `unstaged`).
+    pub conflicted: Vec<String>,
+    /// "cherry-pick", "revert", "merge" or "rebase" while one is under way.
+    pub operation: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -220,8 +238,21 @@ fn refs(repo: &Path) -> Result<Refs, String> {
             refs.tags.push(item(n, "", ""));
         }
     }
-    refs.stashes = git::run_lenient(repo, &["stash", "list"])?.lines().count();
+    let format = format!("--format=%gd{US}%H{US}%ct{US}%gs");
+    refs.stash_list = parse_stashes(&git::run_lenient(repo, &["stash", "list", &format])?);
+    refs.stashes = refs.stash_list.len();
     Ok(refs)
+}
+
+pub fn parse_stashes(out: &str) -> Vec<StashItem> {
+    out.lines()
+        .filter_map(|line| {
+            let mut f = line.split(US);
+            let index = f.next()?.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
+            let (hash, time, message) = (f.next()?, f.next()?, f.next().unwrap_or(""));
+            Some(StashItem { index, hash: hash.into(), time: time.parse().unwrap_or(0), message: message.into() })
+        })
+        .collect()
 }
 
 /// `--name-status` lines: "M\tpath", or "R100\told\tnew" for a rename.
@@ -292,12 +323,30 @@ pub fn commit(repo: &Path, sha: &str) -> Result<CommitDetail, String> {
 }
 
 pub fn status(repo: &Path) -> Result<WorkingTree, String> {
-    let staged = changes(repo, &["--cached", "-M"])?;
+    let conflicted = conflicted(repo)?;
+    let mut staged = changes(repo, &["--cached", "-M"])?;
     let mut unstaged = changes(repo, &[])?;
+    // An unmerged file shows up in both diffs as "U"; it has its own list.
+    staged.retain(|f| !conflicted.contains(&f.path));
+    unstaged.retain(|f| !conflicted.contains(&f.path));
     for path in untracked(repo)? {
         unstaged.push(FileChange { status: "?".into(), path, old_path: None, add: None, del: None });
     }
-    Ok(WorkingTree { staged, unstaged })
+    Ok(WorkingTree { staged, unstaged, conflicted, operation: operation(repo) })
+}
+
+pub fn conflicted(repo: &Path) -> Result<Vec<String>, String> {
+    Ok(git::run(repo, &["diff", "--name-only", "--diff-filter=U"])?.lines().map(String::from).collect())
+}
+
+/// Which multi-step operation is under way, from the marker files git leaves.
+pub fn operation(repo: &Path) -> Option<String> {
+    let markers = [("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"), ("MERGE_HEAD", "merge"),
+        ("rebase-merge", "rebase"), ("rebase-apply", "rebase")];
+    markers.iter().find_map(|(file, name)| {
+        let p = git::run(repo, &["rev-parse", "--git-path", file]).ok()?;
+        repo.join(p.trim()).exists().then(|| name.to_string())
+    })
 }
 
 fn untracked(repo: &Path) -> Result<Vec<String>, String> {
@@ -341,6 +390,18 @@ pub fn diff(
 /// Unchanged lines are the same on both sides, and the old side always comes
 /// from git (a commit, HEAD or the index), never from files on disk.
 pub fn blob(repo: &Path, kind: &str, path: &str, base: Option<&str>) -> Result<Blob, String> {
+    if kind == "conflict" {
+        // A conflicted file as it is on disk, markers and all; only files git
+        // lists as conflicted.
+        if !conflicted(repo)?.iter().any(|p| p == path) {
+            return Err(format!("Not a conflicted file: {path}"));
+        }
+        let text = std::fs::read(repo.join(path)).map_err(|e| e.to_string())?;
+        if text.len() > 5_000_000 {
+            return Err("file is too large to show".into());
+        }
+        return Ok(Blob { text: String::from_utf8_lossy(&text).into_owned() });
+    }
     let rev = old_rev(kind, base)?;
     if path.is_empty() {
         return Err("path is required".into());
@@ -484,7 +545,7 @@ pub fn signature(repo: &Path) -> Result<Signature, String> {
 }
 
 /// A hex object id. Also guarantees the value can't be read as a git option.
-fn check_sha(s: &str) -> Result<(), String> {
+pub fn check_sha(s: &str) -> Result<(), String> {
     let ok = (4..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
     ok.then_some(()).ok_or_else(|| format!("bad sha: {s}"))
 }
