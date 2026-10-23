@@ -176,6 +176,26 @@ pub async fn kl_merge(root: String, repo: String, branch: String, keep: Option<b
 }
 
 #[tauri::command]
+pub async fn kl_rebase(root: String, repo: String, onto: String, keep: Option<bool>) -> Result<write::Replay, String> {
+    blocking(move || write::rebase(&history::repo_path(&root, &repo)?, &onto, keep.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_fetch(root: String, repo: String) -> Result<(), String> {
+    blocking(move || write::fetch(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
+pub async fn kl_pull(root: String, repo: String, keep: Option<bool>) -> Result<write::Replay, String> {
+    blocking(move || write::pull(&history::repo_path(&root, &repo)?, keep.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_push(root: String, repo: String) -> Result<String, String> {
+    blocking(move || write::push(&history::repo_path(&root, &repo)?)).await
+}
+
+#[tauri::command]
 pub async fn kl_continue_op(root: String, repo: String) -> Result<String, String> {
     blocking(move || write::continue_operation(&history::repo_path(&root, &repo)?)).await
 }

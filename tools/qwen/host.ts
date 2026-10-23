@@ -116,11 +116,20 @@ export async function runTask(dir: string, task: string, o: RunOptions) {
   c.subscribe(() => {
     for (const i of c.items) if (i.kind === "tool" && i.status === "waiting") c.answer(i.id, true);
   });
-  let shown = 0;
-  if (o.onItem)
-    c.subscribe(() => {
-      for (; shown < c.items.length; shown++) o.onItem!(c.items[shown]);
-    });
+  const shown = new Set<number>();
+  // An assistant turn is added empty and fills in as it streams: show it once
+  // it's done (10-23: every turn logged as "(no text)"), and hold what comes
+  // after it so the log stays in order. By id, since turns can be removed.
+  const show = (all: boolean) => {
+    for (const i of c.items) {
+      if (shown.has(i.id)) continue;
+      if (i.kind === "assistant" && i.streaming && !all) return;
+      shown.add(i.id);
+      if (i.kind === "assistant" && !i.text.trim() && !i.thinking.trim()) continue; // only tool calls: their rows say it
+      o.onItem!(i);
+    }
+  };
+  if (o.onItem) c.subscribe(() => show(false));
   if (o.check !== "off") {
     c.checker = async (changed) => {
       const files = fs.readdirSync(root);
@@ -150,6 +159,7 @@ export async function runTask(dir: string, task: string, o: RunOptions) {
     };
   }
   await c.send(task);
+  if (o.onItem) show(true); // anything still held (a turn that never finished)
   return { conversation: c, items: c.items, usage: c.usage, ms: Date.now() - started };
 }
 

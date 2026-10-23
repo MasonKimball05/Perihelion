@@ -38,6 +38,9 @@ $('toast').addEventListener('click', () => $('toast').classList.remove('show'));
 const PARENT = (() => { try { return window.parent !== window && window.parent.document ? window.parent : null; } catch { return null; } })();
 const EMBEDDED = !!PARENT;
 const TAURI = window.__TAURI_INTERNALS__ || PARENT?.__TAURI_INTERNALS__;
+// Write actions exist only inside Repo Radar and Loom, whose Rust side has
+// write.rs. server.py has no write commands, so the standalone page stays read-only.
+const CAN_WRITE = !!TAURI;
 const PARAMS = new URLSearchParams(location.search);
 const APP_NAME = document.title;
 async function api(cmd, args = {}) {
@@ -110,7 +113,7 @@ async function loadAll(keep) {
   S.cache.delete('WIP');
   computeNew();
   if (S.filter.path) await loadPathSet(S.filter.path);
-  renderHeader(); renderSide(); renderFilterBar();
+  renderHeader(); renderSide(); renderFilterBar(); renderActions();
   const range = keep && S.range;
   applyFilters(prevHash ?? (dirty ? 'WIP' : repo.head), !keep);
   // A live refresh keeps an open two-commit comparison open.
@@ -277,7 +280,41 @@ function renderHeader() {
   $('branchPill').innerHTML = ICON.branch + `<span>${esc(branch)}</span>`;
   $('branchPill').title = `${branch}: click to jump to HEAD (h)`;
   document.title = `${r.name} — ${APP_NAME}`;
+  renderSync();
 }
+
+/* ---------- Fetch / pull / push (Repo Radar and Loom) ---------- */
+// Next to the branch name, with how far ahead / behind its upstream it is
+// (as of the last fetch). Never forces a push.
+const syncBox = Object.assign(document.createElement('span'), { className: 'sync', hidden: !CAN_WRITE });
+$('branchPill').after(syncBox);
+function renderSync() {
+  if (!CAN_WRITE || !S.repo) return;
+  const cur = S.refs?.local.find(b => b.name === S.repo.branch);
+  const a = +(/ahead (\d+)/.exec(cur?.track || '')?.[1] || 0), b = +(/behind (\d+)/.exec(cur?.track || '')?.[1] || 0);
+  const blocked = !cur || !!S.status?.operation;
+  const why = !cur ? 'Check out a branch first' : S.status?.operation ? `Finish the ${S.status.operation} first` : '';
+  syncBox.innerHTML = `<button class="btn" data-sync="fetch" title="Fetch every remote (changes nothing locally)">Fetch</button>`
+    + (cur?.upstream
+      ? `<button class="btn" data-sync="pull" ${blocked ? 'disabled' : ''} title="${esc(why || `Bring in ${cur.upstream}`)}">Pull${b ? ` ↓${b}` : ''}</button>`
+        + `<button class="btn" data-sync="push" ${blocked ? 'disabled' : ''} title="${esc(why || `Push to ${cur.upstream}`)}">Push${a ? ` ↑${a}` : ''}</button>`
+      : `<button class="btn" data-sync="push" ${blocked ? 'disabled' : ''} title="${esc(why || 'Push this branch and connect it to the remote')}">Publish</button>`);
+}
+syncBox.addEventListener('click', e => {
+  const btn = e.target.closest('[data-sync]'); if (!btn || writing) return;
+  const kind = btn.dataset.sync, cur = S.refs.local.find(x => x.name === S.repo.branch);
+  btn.textContent = { fetch: 'Fetching…', pull: 'Pulling…', push: 'Pushing…' }[kind];
+  syncBox.classList.add('busy');
+  const done = () => syncBox.classList.remove('busy');
+  if (kind === 'fetch') write('fetch', {}, () => { done(); remember('Fetched every remote'); });
+  else if (kind === 'pull') write('pull', { keep: false }, (res, before) => { done(); pullResult(res, before, cur.upstream); });
+  else write('push', {}, up => { done(); remember(`Pushed ${S.repo.branch} to ${up}`); });
+});
+const pullResult = (res, before, upstream) => {
+  if (res.hash === before.head) return remember(`Pulled: ${before.branch} was already up to date`);
+  if (res.hash) { jumpToHead(); return undoMove(`Pulled ${upstream} into ${before.branch}`, res.hash, before.head, false); }
+  integrateConflict('pull', upstream, res, before);
+};
 
 /* ---------- Sidebar ---------- */
 function renderSide() {
@@ -291,7 +328,9 @@ function renderSide() {
   };
   const item = (icon, name, hash, extra = '', cls = '', checkout = '') =>
     `<div class="ref ${cls}" data-hash="${hash}" title="${esc(name)}">${icon}<span class="nm">${esc(name)}</span>${extra}`
-    + `${CAN_WRITE && checkout ? `<button class="ref-act" data-checkout="${esc(checkout)}" title="Check out ${esc(checkout)}">Checkout</button>` : ''}</div>`;
+    + `${CAN_WRITE && checkout ? `<button class="ref-act" data-checkout="${esc(checkout)}" title="Check out ${esc(checkout)}">Checkout</button>` : ''}`
+    + `${CAN_WRITE && checkout && S.repo.branch !== 'HEAD' ? `<button class="ref-act" data-merge="${esc(checkout)}" title="Merge ${esc(checkout)} into ${esc(S.repo.branch)}">Merge</button>`
+      + `<button class="ref-act" data-rebase="${esc(checkout)}" title="Rebase ${esc(S.repo.branch)} onto ${esc(checkout)}">Rebase</button>` : ''}</div>`;
   const byRemote = {};
   for (const r of R.remote) { const k = r.name.split('/')[0]; (byRemote[k] ||= []).push(r); }
   const sec = (title, n, body, open = true) =>
@@ -333,18 +372,19 @@ $('side').addEventListener('click', e => {
     if (d.stashAsk !== undefined) { S.dropAsk = +d.stashAsk; return renderSide(); }
     if (d.stashCancel !== undefined) { S.dropAsk = null; return renderSide(); }
     S.dropAsk = null;
-    if (d.stashDrop !== undefined) return write('stash_drop', { index: +d.stashDrop }, () => toast('Stash dropped'));
+    if (d.stashDrop !== undefined) return write('stash_drop', { index: +d.stashDrop }, () => remember('Dropped a stash'));
     const pop = d.stashPop !== undefined, index = +(pop ? d.stashPop : d.stashApply);
-    return write('stash_apply', { index, pop }, kept => toast(`Stash ${pop ? 'popped' : 'applied'}${kept ? '' : ', with every change unstaged (the staged part couldn’t be restored)'}`));
+    return write('stash_apply', { index, pop }, kept => remember(`Stash ${pop ? 'popped' : 'applied'}${kept ? '' : ', with every change unstaged (the staged part couldn’t be restored)'}`));
   }
+  const mg = e.target.closest('[data-merge], [data-rebase]');
+  if (mg) { toggleSide(false); return mg.dataset.merge ? integrate('merge', mg.dataset.merge, false) : integrate('rebase', mg.dataset.rebase, false); }
   const co = e.target.closest('[data-checkout]');
   if (co) {
     toggleSide(false);
     return write('checkout', { branch: co.dataset.checkout }, (local, before) => {
       jumpToHead();
-      if (before.branch && before.branch !== 'HEAD' && before.branch !== local)
-        offerUndo(`Switched to ${local}`, () => write('checkout', { branch: before.branch }, () => { toast(`Back on ${before.branch}`); jumpToHead(); }));
-      else toast(`Switched to ${local}`);
+      const back = before.branch && before.branch !== 'HEAD' && before.branch !== local;
+      remember(`Switched to ${local}`, back ? [{ cmd: 'checkout', args: { branch: before.branch } }] : null);
     });
   }
   const cmp = e.target.closest('[data-compare]');
@@ -775,9 +815,7 @@ $('rows').addEventListener('click', e => {
 });
 
 /* ---------- Write actions: stage, unstage, commit ---------- */
-// Only inside Repo Radar and Loom, whose Rust side has write.rs. server.py has
-// no write commands at all, so the standalone (network) page stays read-only.
-const CAN_WRITE = !!TAURI;
+// (CAN_WRITE is defined at the top: only inside Repo Radar and Loom.)
 const drafts = {};  // commit message per repo, kept across refreshes and repo switches
 let writing = false;
 function commitBox(staged) {
@@ -821,6 +859,8 @@ async function write(cmd, args, after) {
   } finally {
     writing = false;
     $('details').classList.remove('busy');
+    syncBox.classList.remove('busy');  // a failed pull / push puts its button back too
+    renderSync();
   }
 }
 // Puts the last write's error in the panel's error box, if there is one.
@@ -839,13 +879,13 @@ function writeClick(e) {
   if (t.hasAttribute('data-confirm-no')) { S.confirm = null; renderWip(); return true; }
   if (t.hasAttribute('data-confirm-yes')) {
     const { paths } = S.confirm; S.confirm = null;
-    write('discard', { paths }, () => toast(paths.length === 1 ? `Discarded ${paths[0].split('/').pop()}` : `Discarded ${paths.length} files`));
+    write('discard', { paths }, () => remember(`Discarded ${paths.length === 1 ? paths[0].split('/').pop() : `${paths.length} files`} (a copy is in the Trash)`));
     return true;
   }
   S.confirm = null;
   // Staging and unstaging undo each other.
   const flip = (cmd, paths, done) => write(cmd, { paths },
-    () => offerUndo(done, () => write(cmd === 'stage' ? 'unstage' : 'stage', { paths }, () => toast('Undone'))));
+    () => remember(done, [{ cmd: cmd === 'stage' ? 'unstage' : 'stage', args: { paths } }]));
   const n = k => `${k.length} file${k.length === 1 ? '' : 's'}`;
   if (t.dataset.stage !== undefined) flip('stage', [t.dataset.stage], `Staged ${t.dataset.stage.split('/').pop()}`);
   else if (t.dataset.unstage !== undefined) flip('unstage', [t.dataset.unstage], `Unstaged ${t.dataset.unstage.split('/').pop()}`);
@@ -917,7 +957,7 @@ function commitActions(d) {
     : `<button class="btn" data-replay="cherry_pick" title="Copy this commit onto ${esc(here)}">Cherry-pick onto ${esc(here)}</button>`;
   const off = S.conflictOffer?.sha === d.hash ? S.conflictOffer : null;
   const offer = !off ? '' : `<div class="conflict-offer">
-      <b>${off.cmd === 'revert' ? 'Reverting' : 'Cherry-picking'} this conflicts with ${esc(here)}</b> in ${off.files.map(f => `<code>${esc(f)}</code>`).join(', ')}.
+      <b>${INTEGRATE[off.cmd] ? esc(INTEGRATE[off.cmd].offer(off.branch, here)) : `${off.cmd === 'revert' ? 'Reverting' : 'Cherry-picking'} this conflicts with ${esc(here)}`}</b> in ${off.files.map(f => `<code>${esc(f)}</code>`).join(', ')}.
       Nothing was changed.
       <div class="cb-row"><button class="btn primary" data-keep-open>Do it anyway and resolve the conflicts</button><button class="btn" data-leave>Leave it</button></div></div>`;
   return `<div class="d-actions"><button class="btn" data-form="branch">New branch here</button>`
@@ -933,9 +973,9 @@ function formGo() {
       S.form = null;
       if (sw) jumpToHead(); else renderCommit(S.cache.get(f.sha));
       // Undo: switch back first if we switched, then delete the branch (only while it's untouched).
-      const del = () => write('delete_branch', { name, at: f.sha }, () => toast(`Deleted ${name}`));
-      offerUndo(sw ? `Switched to new branch ${name}` : `Created ${name}`, sw && before.branch && before.branch !== 'HEAD'
-        ? () => write('checkout', { branch: before.branch }, () => { jumpToHead(); setTimeout(del); }) : del);
+      const del = { cmd: 'delete_branch', args: { name, at: f.sha } };
+      remember(sw ? `Switched to new branch ${name}` : `Created branch ${name}`,
+        sw && before.branch && before.branch !== 'HEAD' ? [{ cmd: 'checkout', args: { branch: before.branch } }, del] : sw ? null : [del]);
     });
   } else {
     const message = $('rwmsg').value;
@@ -951,11 +991,15 @@ $('details').addEventListener('click', e => {
   if (e.target.closest('[data-form-cancel]')) { const sha = S.form?.sha; S.form = null; return renderCommit(S.cache.get(sha)); }
   if (e.target.closest('[data-form-go]')) return formGo();
   if (e.target.closest('[data-stash-push]'))
-    return write('stash_push', { message: '' }, () => offerUndo('Changes stashed', () => write('stash_apply', { index: 0, pop: true }, () => toast('Undone'))));
+    return write('stash_push', { message: '' }, () =>
+      remember('Stashed all changes', [{ cmd: 'stash_apply', args: { pop: true }, stash: S.refs.stashList?.[0]?.hash }]));
   const replay = e.target.closest('[data-replay]');
   if (replay) return replayCommit(replay.dataset.replay, S.ctxs.c.sha, false);
   const keep = e.target.closest('[data-keep-open]');
-  if (keep) { const { cmd, sha } = S.conflictOffer; S.conflictOffer = null; return replayCommit(cmd, sha, true); }
+  if (keep) {
+    const off = S.conflictOffer; S.conflictOffer = null;
+    return INTEGRATE[off.cmd] ? integrate(off.cmd, off.branch, true) : replayCommit(off.cmd, off.sha, true);
+  }
   if (e.target.closest('[data-leave]')) { S.conflictOffer = null; return renderCommit(S.cache.get(S.ctxs.c.sha)); }
 });
 $('details').addEventListener('input', e => {
@@ -977,7 +1021,7 @@ function replayCommit(cmd, sha, keep) {
   write(cmd, { sha, keep }, (res, before) => {
     if (res.hash) {
       jumpToHead();
-      return undoMove(`${cmd === 'revert' ? 'Reverted' : 'Cherry-picked'}: ${res.hash.slice(0, 7)}`, res.hash, before.head, false);
+      return undoMove(`${cmd === 'revert' ? 'Reverted' : 'Cherry-picked'} ${S.all[S.allIndex.get(sha)]?.subject || sha.slice(0, 7)}`, res.hash, before.head, false);
     }
     if (res.aborted) { S.conflictOffer = { cmd, sha, files: res.conflicts }; return renderCommit(S.cache.get(sha)); }
     // Kept open: go to the uncommitted-changes row, where the conflicts are.
@@ -985,6 +1029,38 @@ function replayCommit(cmd, sha, keep) {
     const w = S.index.get('WIP');
     if (w !== undefined) select(w, { scroll: true, center: true });
   });
+}
+// Merge a branch into the current one; conflicts get the same offer as a
+// cherry-pick, shown on the branch's newest commit.
+// Merge a branch in, rebase onto one, or pull the upstream. A conflict gets
+// the same offer as a cherry-pick, shown on that branch's newest commit.
+const INTEGRATE = {
+  merge: { args: b => ({ branch: b }), done: (b, here) => `Merged ${b} into ${here}`, offer: (b, here) => `Merging ${b} into ${here} conflicts` },
+  rebase: { args: b => ({ onto: b }), done: (b, here) => `Rebased ${here} onto ${b}`, offer: (b, here) => `Rebasing ${here} onto ${b} conflicts` },
+  pull: { args: () => ({}), done: (b, here) => `Pulled ${b} into ${here}`, offer: (b, here) => `Pulling ${b} into ${here} conflicts` },
+};
+function integrate(cmd, branch, keep) {
+  write(cmd, { ...INTEGRATE[cmd].args(branch), keep }, (res, before) => {
+    if (res.hash) {
+      if (res.hash === before.head) return remember(`${branch} had nothing new: ${before.branch} is up to date`);
+      jumpToHead();
+      return undoMove(INTEGRATE[cmd].done(branch, before.branch), res.hash, before.head, false);
+    }
+    integrateConflict(cmd, branch, res, before);
+  });
+}
+function integrateConflict(cmd, branch, res, before) {
+  const tip = [...S.refs.local, ...S.refs.remote].find(b => b.name === branch)?.hash;
+  if (res.aborted) {
+    S.conflictOffer = { cmd, branch, sha: tip, files: res.conflicts };
+    const i = S.index.get(tip);
+    if (i !== undefined) return select(i, { scroll: true, center: true });
+    return toast(`${INTEGRATE[cmd].offer(branch, before.branch)} in ${res.conflicts.join(', ')}. Nothing was changed.`, true);
+  }
+  // Kept open: go to the uncommitted-changes row, where the conflicts are.
+  toast(`${res.conflicts.length} file${res.conflicts.length === 1 ? '' : 's'} to resolve`);
+  const w = S.index.get('WIP');
+  if (w !== undefined) select(w, { scroll: true, center: true });
 }
 function operationBanner(s) {
   const n = s.conflicted.length;
@@ -1018,8 +1094,11 @@ $('details').addEventListener('click', e => {
   e.stopPropagation();
   if (open) openInEditor(open.dataset.openFile);
   else if (res) write('stage', { paths: [res.dataset.resolved] }, () => toast(`${res.dataset.resolved.split('/').pop()} marked resolved`));
-  else if (cont) write('continue_op', {}, (hash, before) => { jumpToHead(); undoMove(`Finished: ${hash.slice(0, 7)}`, hash, before.head, false); });
-  else write('abort_op', {}, () => toast('Aborted: everything is as it was'));
+  else if (cont) {
+    const op = S.status.operation || 'operation';
+    write('continue_op', {}, (hash, before) => { jumpToHead(); undoMove(`Finished the ${op} (${hash.slice(0, 7)})`, hash, before.head, false); });
+  }
+  else write('abort_op', {}, () => remember(`Aborted the ${S.status.operation || 'operation'}: everything is as it was`));
 }, true);
 // A conflicted file as it is on disk, with each side of every conflict tinted.
 async function showConflict(ctx, i) {
@@ -1050,30 +1129,122 @@ $('dbody').addEventListener('click', e => {
   if (res) write('stage', { paths: [res.dataset.resolved] }, () => { toast('Marked resolved'); closeDiff(); });
 });
 
-/* ---------- Undo the last write ---------- */
-// One step back, offered for a few seconds after each write that can be
-// undone safely: commit / amend / reword (back to the old HEAD, changes kept
-// staged), cherry-pick / revert / continue (back to the old HEAD), checkout,
-// new branch, stage / unstage, stash. Discards don't need it: they go to the
-// Trash. The backend refuses if anything has moved since.
-const undoBar = Object.assign(document.createElement('div'), { className: 'undobar', hidden: true });
-document.body.append(undoBar);
-let undoRun = null;
-function offerUndo(label, run) {
-  undoRun = run;
-  undoBar.innerHTML = `<span>${esc(label)}</span><button data-undo>Undo</button><button data-undo-close title="Dismiss">×</button>`;
-  undoBar.hidden = false;
-  clearTimeout(undoBar._h);
-  undoBar._h = setTimeout(() => { undoBar.hidden = true; undoRun = null; }, 20000);
+/* ---------- Recent actions and undo ---------- */
+// Every write is remembered per repo (in this browser), newest first. Each
+// entry's `undo` is the list of backend steps that reverses it, stored as data
+// so it survives reloads: e.g. move the branch back (undo_to), switch back,
+// unstage. Undo works like a stack: the newest action that can be undone goes
+// first. Discards have no undo step (their copy is in the Trash), and they
+// don't block older entries. The backend refuses any step once the repo has
+// moved on, so an undo never guesses.
+const MAX_ACTIONS = 30;
+const actionsKey = () => `actions:${S.reposRoot}/${S.repoName}`;
+function loadActions() { try { return JSON.parse(lsGet(actionsKey())) || []; } catch { return []; } }
+function saveActions(list) { lsSet(actionsKey(), JSON.stringify(list.slice(0, MAX_ACTIONS))); }
+// An action whose undo was refused (the repo moved on) stays in the list but
+// no longer blocks the older ones.
+const nextUndo = list => list.find(a => !a.undone && !a.stale && a.undo);
+function remember(label, undo = null) {
+  const list = loadActions();
+  list.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, label, time: Date.now() / 1000, undo, undone: false });
+  saveActions(list);
+  if (undo) showUndoBar(); else toast(label);
+  renderActions();
 }
 function undoMove(label, from, to, soft) {
-  if (!to) return toast(label);  // the repo's first commit: nothing to go back to
-  offerUndo(label, () => write('undo_to', { from, to, soft }, () => { toast('Undone'); jumpToHead(); }));
+  remember(label, to ? [{ cmd: 'undo_to', args: { from, to, soft } }] : null);  // a repo's first commit has nothing to go back to
+}
+async function undoAction(id) {
+  S.actError = null;
+  const list = loadActions(), a = list.find(x => x.id === id);
+  if (!a || a.undone || !a.undo || a !== nextUndo(list) || writing) return;
+  writing = true;
+  $('details').classList.add('busy');
+  const head = S.repo.head;
+  try {
+    for (const step of a.undo) {
+      const args = { ...step.args };
+      if (step.stash) {  // stashes are found by hash: their numbers shift
+        const st = S.refs.stashList?.find(x => x.hash === step.stash);
+        if (!st) throw new Error('That stash isn’t there any more, so there’s nothing to undo');
+        args.index = st.index;
+      }
+      await api(step.cmd, { repo: S.repoName, ...args });
+      await loadAll(true);
+    }
+    a.undone = true;
+    saveActions(list);
+    S.writeError = null;
+    toast(`Undone: ${a.label}`);
+    if (S.repo.head !== head) jumpToHead();
+  } catch (e) {
+    a.stale = true;
+    saveActions(list);
+    // Shown where the Undo was clicked: in the open list, else as usual.
+    if (!actPanel.hidden) S.actError = { id, msg: e.message };
+    else {
+      S.writeError = { msg: e.message, until: Date.now() + 30000 };
+      if (!showWriteError()) toast(e.message, true);
+    }
+  } finally {
+    writing = false;
+    $('details').classList.remove('busy');
+    undoBar.hidden = true;
+    renderActions();
+  }
+}
+
+// The bar: the newest action, for a few seconds after it happens.
+const undoBar = Object.assign(document.createElement('div'), { className: 'undobar', hidden: true });
+document.body.append(undoBar);
+function showUndoBar() {
+  const a = nextUndo(loadActions());
+  if (!a) return;
+  undoBar.innerHTML = `<span>${esc(a.label)}</span><button data-undo="${a.id}">Undo</button>`
+    + `<button data-actions title="Everything you've done here">History</button><button data-undo-close title="Dismiss">×</button>`;
+  undoBar.hidden = false;
+  clearTimeout(undoBar._h);
+  undoBar._h = setTimeout(() => { undoBar.hidden = true; }, 20000);
 }
 undoBar.addEventListener('click', e => {
-  if (e.target.closest('[data-undo]') && undoRun) { const run = undoRun; undoRun = null; undoBar.hidden = true; run(); }
-  if (e.target.closest('[data-undo-close]')) { undoBar.hidden = true; undoRun = null; }
+  const u = e.target.closest('[data-undo]');
+  if (u) undoAction(u.dataset.undo);
+  if (e.target.closest('[data-actions]')) toggleActions(true);
+  if (e.target.closest('[data-undo-close]')) undoBar.hidden = true;
 });
+
+// The list: a header button opens it any time.
+const actBtn = Object.assign(document.createElement('button'), { className: 'btn', title: 'Recent actions in this repo, and undo', hidden: !CAN_WRITE });
+$('refresh').before(actBtn);
+const actPanel = Object.assign(document.createElement('div'), { className: 'actpanel', hidden: true });
+document.body.append(actPanel);
+function toggleActions(open = actPanel.hidden) { actPanel.hidden = !open; S.actError = null; renderActions(); }
+actBtn.onclick = () => toggleActions();
+function renderActions() {
+  if (!CAN_WRITE || !S.repoName) return;
+  const list = loadActions(), next = nextUndo(list);
+  actBtn.textContent = '↶ Undo';
+  actBtn.disabled = !list.length;
+  if (actPanel.hidden) return;
+  actPanel.innerHTML = `<div class="ap-head"><b>Recent actions</b><span class="muted">${esc(S.repoName)}</span>`
+    + `${list.length ? '<button class="ap-clear" data-clear-actions>Clear</button>' : ''}<button class="ap-close" data-close-actions>×</button></div>`
+    + (list.map(a => {
+      const state = a.undone ? '<span class="ap-state">undone</span>'
+        : a.stale ? '<span class="ap-state" title="The repo has moved on since">can’t now</span>'
+        : !a.undo ? '<span class="ap-state" title="Can’t be undone from here">—</span>'
+        : a === next ? `<button class="btn primary" data-undo="${a.id}">Undo</button>`
+        : '<button class="btn" disabled title="Undo the newer actions first">Undo</button>';
+      const err = S.actError?.id === a.id ? `<div class="ap-error">${esc(S.actError.msg)}</div>` : '';
+      return `<div class="ap-row ${a.undone ? 'undone' : ''}"><span class="ap-label">${esc(a.label)}</span><span class="ap-time">${relTime(a.time)}</span>${state}</div>${err}`;
+    }).join('') || '<div class="ap-empty">Nothing yet. Stage, commit, check out… and it shows up here.</div>');
+}
+actPanel.addEventListener('click', e => {
+  const u = e.target.closest('[data-undo]');
+  if (u) return undoAction(u.dataset.undo);
+  if (e.target.closest('[data-clear-actions]')) { saveActions([]); renderActions(); }
+  if (e.target.closest('[data-close-actions]')) toggleActions(false);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !actPanel.hidden) toggleActions(false); });
 
 /* ---------- Compare any two commits (shift-click) ---------- */
 // Shows everything that changed from the older commit to the newer one.
@@ -1625,7 +1796,8 @@ $('dbody').addEventListener('mousedown', e => { if (e.shiftKey && e.target.close
 $('dbody').addEventListener('click', e => {
   const side = hunkSide(), path = S.ctx?.files[S.fileIdx]?.path;
   const b = e.target.closest('[data-hunks]');
-  if (b) return write('apply_hunks', { path, side, headers: JSON.parse(b.dataset.hunks) }, () => reopen(path, side));
+  if (b) return write('apply_hunks', { path, side, headers: JSON.parse(b.dataset.hunks) },
+    () => { remember(`${side === 'unstaged' ? 'Staged' : 'Unstaged'} part of ${path.split('/').pop()}`); reopen(path, side); });
   if (e.target.closest('[data-clear-picks]')) { S.picked.clear(); return drawDiff(); }
   const ask = e.target.closest('[data-discard-ask]');
   if (ask) { S.hunkAsk = JSON.parse(ask.dataset.discardAsk).join(); return drawDiff(); }
@@ -1635,10 +1807,11 @@ $('dbody').addEventListener('click', e => {
     const heads = JSON.parse(yes.dataset.confirmDiscard), picks = picksFor(heads);
     S.hunkAsk = null;
     return write('discard_parts', { path, headers: picks.length ? [] : heads, picks },
-      () => { toast('Discarded (a copy is in the Trash)'); reopen(path, side); });
+      () => { remember(`Discarded part of ${path.split('/').pop()} (a copy is in the Trash)`); reopen(path, side); });
   }
   const go = e.target.closest('[data-pick-lines]');
-  if (go) return write('apply_lines', { path, side, picks: picksFor(JSON.parse(go.dataset.pickLines)) }, () => reopen(path, side));
+  if (go) return write('apply_lines', { path, side, picks: picksFor(JSON.parse(go.dataset.pickLines)) },
+    () => { remember(`${side === 'unstaged' ? 'Staged' : 'Unstaged'} lines of ${path.split('/').pop()}`); reopen(path, side); });
   const row = e.target.closest('tr[data-ln]');
   if (!row || !side || window.getSelection().toString()) return;  // selecting text to copy isn't picking
   const l = S.rowLines[+row.dataset.ln];

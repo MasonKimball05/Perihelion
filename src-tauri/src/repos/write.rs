@@ -385,6 +385,12 @@ pub struct Replay {
     pub aborted: bool,
 }
 
+impl Replay {
+    fn done(repo: &Path) -> Result<Replay, String> {
+        Ok(Replay { hash: Some(git::run(repo, &["rev-parse", "HEAD"])?.trim().to_string()), conflicts: vec![], aborted: false })
+    }
+}
+
 /// Copies a commit onto the current branch. Refuses one that's already on it.
 /// On a conflict it reports the files and, unless `keep` is set, undoes the
 /// attempt so the repo is exactly as before.
@@ -442,6 +448,101 @@ pub fn merge(repo: &Path, branch: &str, keep: bool) -> Result<Replay, String> {
     }
 }
 
+/// Replays the current branch's own commits on top of `onto` (a local or
+/// remote branch). Needs a clean working tree. Conflicts work like merge:
+/// undone unless `keep`; kept, each stop is resolved and continued in turn.
+pub fn rebase(repo: &Path, onto: &str, keep: bool) -> Result<Replay, String> {
+    let refs = git::run(repo, &["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"])?;
+    let exists = ["refs/heads/", "refs/remotes/"].iter().any(|p| refs.lines().any(|l| l == format!("{p}{onto}")));
+    if !exists || onto.starts_with('-') {
+        return Err(format!("No branch named {onto}"));
+    }
+    let current = git::run(repo, &["branch", "--show-current"])?.trim().to_string();
+    if current.is_empty() {
+        return Err("Check out a branch first (HEAD is detached)".into());
+    }
+    if git::run(repo, &["merge-base", "--is-ancestor", onto, "HEAD"]).is_ok() {
+        return Err(format!("{current} is already based on {onto}"));
+    }
+    if history::operation(repo).is_some() {
+        return Err("Finish or abort the operation in progress first".into());
+    }
+    let wt = history::status(repo)?;
+    if !wt.staged.is_empty() || wt.unstaged.iter().any(|f| f.status != "?") {
+        return Err("Commit or stash your changes before rebasing".into());
+    }
+    match git::run(repo, &["-c", "core.editor=true", "rebase", "-q", onto]) {
+        Ok(_) => Replay::done(repo),
+        Err(e) => {
+            if history::operation(repo).as_deref() == Some("rebase") {
+                let conflicts = history::conflicted(repo)?;
+                if !keep {
+                    git::run(repo, &["rebase", "--abort"])?;
+                }
+                return Ok(Replay { hash: None, conflicts, aborted: !keep });
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Fetches every remote (and prunes branches deleted there).
+pub fn fetch(repo: &Path) -> Result<(), String> {
+    git::run_network(repo, &["fetch", "--all", "--prune", "-q"]).map(|_| ()).map_err(friendly_network_error)
+}
+
+/// Brings in the current branch's upstream: fetch, then merge it (a
+/// fast-forward when there's nothing local). Conflicts work like `merge`.
+pub fn pull(repo: &Path, keep: bool) -> Result<Replay, String> {
+    let upstream = git::run(repo, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+        .map_err(|_| "This branch isn't connected to a remote branch yet. Push it first.".to_string())?;
+    let upstream = upstream.trim();
+    let remote = upstream.split_once('/').map(|(r, _)| r).unwrap_or(upstream);
+    // The remote name comes from your git config, so it can't be an option.
+    git::run_network(repo, &["fetch", "-q", "--prune", remote]).map_err(friendly_network_error)?;
+    match merge(repo, upstream, keep) {
+        Err(e) if e.contains("already has everything") => Replay::done(repo),  // up to date
+        other => other,
+    }
+}
+
+/// Pushes the current branch. The first push of a new branch sets its
+/// upstream (on "origin" if there is one). Never forces.
+pub fn push(repo: &Path) -> Result<String, String> {
+    let branch = git::run(repo, &["branch", "--show-current"])?.trim().to_string();
+    if branch.is_empty() {
+        return Err("Check out a branch first (HEAD is detached)".into());
+    }
+    let upstream = git::run(repo, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    if let Ok(up) = upstream {
+        git::run_network(repo, &["push", "-q"]).map_err(friendly_network_error)?;
+        return Ok(up.trim().to_string());
+    }
+    let remotes: Vec<String> = git::run(repo, &["remote"])?.lines().map(String::from).collect();
+    let remote = if remotes.iter().any(|r| r == "origin") { "origin".to_string() } else {
+        remotes.first().cloned().ok_or("This repo has no remote to push to")?
+    };
+    git::run_network(repo, &["push", "-q", "-u", &remote, "HEAD"]).map_err(friendly_network_error)?;
+    Ok(format!("{remote}/{branch}"))
+}
+
+/// Git's network errors, said plainly. The original text is kept underneath.
+fn friendly_network_error(e: String) -> String {
+    let says = |s: &str| e.contains(s);
+    let plain = if says("terminal prompts disabled") || says("could not read Username") || says("Authentication failed")
+        || says("Permission denied (publickey") || says("Host key verification failed") {
+        "Git needs to sign in to this remote and can't ask for a password here. Push or pull once from a terminal \
+         (or set up a credential helper or SSH key), then try again."
+    } else if says("non-fast-forward") || says("fetch first") || says("[rejected]") {
+        "The remote has commits you don't have yet. Pull first, then push."
+    } else if says("Could not resolve host") || says("Connection timed out") || says("Operation timed out") || says("unable to access") {
+        "Couldn't reach the remote. Check your connection and try again."
+    } else {
+        return e;
+    };
+    format!("{plain}\n\n{e}")
+}
+
 /// Finishes a cherry-pick, revert, merge or rebase once every conflict is
 /// resolved and staged, keeping git's prepared message (no editor opens).
 pub fn continue_operation(repo: &Path) -> Result<String, String> {
@@ -452,8 +553,13 @@ pub fn continue_operation(repo: &Path) -> Result<String, String> {
     }
     if op == "merge" {
         git::run(repo, &["commit", "-q", "--no-edit"])?;
-    } else {
-        git::run(repo, &["-c", "core.editor=true", &op, "--continue"])?;
+    } else if let Err(e) = git::run(repo, &["-c", "core.editor=true", &op, "--continue"]) {
+        // A rebase replays commits one by one: the next one can conflict too.
+        let next = history::conflicted(repo)?;
+        if history::operation(repo).is_some() && !next.is_empty() {
+            return Err(format!("That one's done; the next commit conflicts too, in {}. Resolve and continue again.", next.join(", ")));
+        }
+        return Err(e);
     }
     Ok(git::run(repo, &["rev-parse", "HEAD"])?.trim().to_string())
 }
@@ -976,6 +1082,106 @@ mod tests {
         undo_to(&r.0, &merged, &head, false).unwrap();
         assert_eq!(r.git(&["rev-parse", "HEAD"]).trim(), head);
         assert!(merge(&r.0, "nope", false).is_err());
+    }
+
+    /// A repo with a bare "remote" (a folder, so tests stay offline) and a
+    /// second clone of it standing in for someone else.
+    fn with_remote() -> (TempRepo, TempRepo, TempRepo) {
+        let r = TempRepo::new();
+        r.write("f.txt", "one\n");
+        stage(&r.0, &paths(&["f.txt"])).unwrap();
+        commit(&r.0, "first", false).unwrap();
+        let bare = TempRepo::new();
+        bare.git(&["config", "--bool", "core.bare", "true"]);
+        r.git(&["remote", "add", "origin", &bare.0.join(".git").to_string_lossy()]);
+        assert_eq!(push(&r.0).unwrap(), "origin/main");  // first push sets the upstream
+        let other = TempRepo::new();
+        other.git(&["remote", "add", "origin", &bare.0.join(".git").to_string_lossy()]);
+        other.git(&["fetch", "-q", "origin"]);
+        other.git(&["reset", "-q", "--hard", "origin/main"]);
+        (r, bare, other)
+    }
+
+    #[test]
+    fn pushes_pulls_and_explains_rejections() {
+        let (r, _bare, other) = with_remote();
+        // Someone else pushes; our push is rejected with a plain explanation.
+        other.write("g.txt", "theirs\n");
+        other.git(&["add", "g.txt"]);
+        other.git(&["commit", "-q", "-m", "theirs"]);
+        other.git(&["push", "-q", "origin", "HEAD:main"]);
+        r.write("h.txt", "ours\n");
+        stage(&r.0, &paths(&["h.txt"])).unwrap();
+        commit(&r.0, "ours", false).unwrap();
+        let err = push(&r.0).unwrap_err();
+        assert!(err.starts_with("The remote has commits you don't have yet"), "{err}");
+        // Pull merges them in; then the push goes through.
+        let pulled = pull(&r.0, false).unwrap();
+        assert!(pulled.hash.is_some() && r.0.join("g.txt").exists());
+        push(&r.0).unwrap();
+        // Up to date: a pull that changes nothing still succeeds.
+        let head = r.git(&["rev-parse", "HEAD"]).trim().to_string();
+        assert_eq!(pull(&r.0, false).unwrap().hash.unwrap(), head);
+        fetch(&r.0).unwrap();
+    }
+
+    #[test]
+    fn pull_without_upstream_and_unreachable_remote() {
+        let r = TempRepo::new();
+        r.write("f.txt", "x\n");
+        stage(&r.0, &paths(&["f.txt"])).unwrap();
+        commit(&r.0, "x", false).unwrap();
+        assert!(pull(&r.0, false).unwrap_err().contains("isn't connected"));
+        assert!(push(&r.0).unwrap_err().contains("no remote"));
+        r.git(&["remote", "add", "origin", "/definitely/not/a/repo"]);
+        assert!(fetch(&r.0).is_err());
+    }
+
+    #[test]
+    fn rebases_and_handles_conflicts() {
+        let r = TempRepo::new();
+        r.write("f.txt", "base\n");
+        stage(&r.0, &paths(&["f.txt"])).unwrap();
+        let base = commit(&r.0, "base", false).unwrap();
+        r.write("main.txt", "m\n");
+        stage(&r.0, &paths(&["main.txt"])).unwrap();
+        commit(&r.0, "on main", false).unwrap();
+        r.git(&["switch", "-q", "-c", "topic", &base]);
+        r.write("t.txt", "t\n");
+        stage(&r.0, &paths(&["t.txt"])).unwrap();
+        let before = commit(&r.0, "on topic", false).unwrap();
+        // Clean rebase: topic now sits on main.
+        let after = rebase(&r.0, "main", false).unwrap().hash.unwrap();
+        assert!(r.git(&["merge-base", "--is-ancestor", "main", "HEAD"]).is_empty());
+        assert!(rebase(&r.0, "main", false).unwrap_err().contains("already based"));
+        undo_to(&r.0, &after, &before, false).unwrap();  // undo puts the old topic back
+        assert_eq!(r.git(&["rev-parse", "HEAD"]).trim(), before);
+        // Dirty tree: refused.
+        r.write("t.txt", "edited\n");
+        assert!(rebase(&r.0, "main", false).unwrap_err().contains("Commit or stash"));
+        r.git(&["checkout", "-q", "--", "t.txt"]);
+        // Conflict: undone, or kept and continued.
+        r.write("main.txt", "topic's version\n");
+        stage(&r.0, &paths(&["main.txt"])).unwrap();
+        let head = commit(&r.0, "clashes with main", false).unwrap();
+        let res = rebase(&r.0, "main", false).unwrap();
+        assert_eq!((res.conflicts, res.aborted), (vec!["main.txt".to_string()], true));
+        assert_eq!(r.git(&["rev-parse", "HEAD"]).trim(), head);
+        assert!(!rebase(&r.0, "main", true).unwrap().aborted);
+        assert_eq!(history::operation(&r.0).as_deref(), Some("rebase"));
+        r.write("main.txt", "both\n");
+        stage(&r.0, &paths(&["main.txt"])).unwrap();
+        continue_operation(&r.0).unwrap();
+        assert!(history::operation(&r.0).is_none());
+        assert_eq!(r.git(&["branch", "--show-current"]).trim(), "topic");
+    }
+
+    #[test]
+    fn network_errors_are_explained() {
+        assert!(friendly_network_error("fatal: could not read Username for 'https://x': terminal prompts disabled".into())
+            .starts_with("Git needs to sign in"));
+        assert!(friendly_network_error("ssh: Could not resolve host: x".into()).starts_with("Couldn't reach"));
+        assert_eq!(friendly_network_error("something else".into()), "something else");
     }
 
     #[test]

@@ -137,8 +137,32 @@ pub fn run_bytes(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Like `run`, for commands that talk to a remote (fetch, pull, push). Never
+/// waits for a password: HTTPS uses your credential helper, SSH your agent in
+/// batch mode with a 20 s connect timeout, unless you've set your own SSH
+/// command (then that's respected).
+pub fn run_network(repo: &Path, args: &[&str]) -> Result<String, String> {
+    let own_ssh = std::env::var_os("GIT_SSH_COMMAND").is_some()
+        || run(repo, &["config", "--get", "core.sshCommand"]).is_ok_and(|s| !s.trim().is_empty());
+    let mut cmd = command(repo, args);
+    if !own_ssh {
+        cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=20");
+    }
+    let out = cmd.output().map_err(|e| format!("couldn't run git: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
 fn output(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("git")
+    command(repo, args).output().map_err(|e| format!("couldn't run git: {e}"))
+}
+
+fn command(repo: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new("git");
+    cmd
         .arg("-C")
         .arg(repo)
         // Print paths as-is instead of octal-escaping non-ASCII names.
@@ -148,9 +172,8 @@ fn output(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
         // committing in at the same moment.
         .env("GIT_OPTIONAL_LOCKS", "0")
         // Never block waiting for a password prompt nobody can see.
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .map_err(|e| format!("couldn't run git: {e}"))
+        .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
 }
 
 // `#[cfg(test)]` compiles this module only for `cargo test`.
