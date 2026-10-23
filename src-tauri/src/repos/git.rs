@@ -127,6 +127,16 @@ pub fn run_lenient(repo: &Path, args: &[&str]) -> Result<String, String> {
     output(repo, args).map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Like `run`, but returns raw bytes, for binary files such as images.
+pub fn run_bytes(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let out = output(repo, args)?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
 fn output(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
     Command::new("git")
         .arg("-C")

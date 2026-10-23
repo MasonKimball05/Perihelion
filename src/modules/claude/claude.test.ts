@@ -221,6 +221,35 @@ describe("claude markdown", () => {
     ]);
   });
 
+  it("parses images, and a link whose text is an image (a README badge)", () => {
+    expect(parseInline('See ![the logo](img/logo.png "Logo") and [![build](https://ci/badge.svg)](https://ci/run).')).toEqual([
+      { kind: "text", text: "See " },
+      { kind: "image", text: "the logo", url: "img/logo.png" },
+      { kind: "text", text: " and " },
+      { kind: "link", text: "build", url: "https://ci/run" },
+      { kind: "text", text: "." },
+    ]);
+  });
+
+  it("parses quotes, rules and tables", () => {
+    const blocks = parseMarkdown("> **Note**\n> two\n>\n> - a\n\n---\n\n| Name | Size |  |\n|:-----|-----:|:-:|\n| a \\| b | `1` |\n| c |\n\nafter");
+    expect(blocks.map((b) => b.kind)).toEqual(["quote", "rule", "table", "para"]);
+    expect(blocks[0].kind === "quote" && blocks[0].blocks.map((b) => b.kind)).toEqual(["para", "list"]);
+    expect(blocks[2]).toEqual({
+      kind: "table",
+      align: ["left", "right", "center"],
+      head: [[{ kind: "text", text: "Name" }], [{ kind: "text", text: "Size" }], []],
+      rows: [
+        [[{ kind: "text", text: "a | b" }], [{ kind: "code", text: "1" }], []],
+        [[{ kind: "text", text: "c" }], [], []],
+      ],
+    });
+  });
+
+  it("keeps a line with a pipe but no separator row as text", () => {
+    expect(parseMarkdown("a | b\nc").map((b) => b.kind)).toEqual(["para"]);
+  });
+
   it("keeps HTML in the text as text", () => {
     expect(parseMarkdown("<img src=x onerror=alert(1)>")).toEqual([
       { kind: "para", inlines: [{ kind: "text", text: "<img src=x onerror=alert(1)>" }] },

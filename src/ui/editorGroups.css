@@ -10,6 +10,12 @@
 .editor-group.multi:not(.focused) .tab.active { color: var(--muted); }
 .editor-group.multi:not(.focused) .tab.active::after { background: var(--hairline); }
 
+/* Buttons for the active tab (registerEditorAction), kept at the bar's right end while its tabs scroll. */
+.editor-actions {
+  position: sticky; right: 0; margin-left: auto; padding: 0 2px 5px 8px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 2px; background: inherit;
+}
+
 /* A file deleted on disk keeps its tab, struck through. */
 .tab.deleted .tab-title { text-decoration: line-through; opacity: 0.75; }
 

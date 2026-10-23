@@ -42,8 +42,31 @@ pub async fn kl_repo(root: String, repo: String) -> Result<history::RepoInfo, St
 }
 
 #[tauri::command]
-pub async fn kl_log(root: String, repo: String) -> Result<history::Log, String> {
-    blocking(move || history::log(&history::repo_path(&root, &repo)?)).await
+pub async fn kl_log(root: String, repo: String, limit: Option<usize>) -> Result<history::Log, String> {
+    blocking(move || history::log(&history::repo_path(&root, &repo)?, limit)).await
+}
+
+#[tauri::command]
+pub async fn kl_range(root: String, repo: String, from: String, to: String) -> Result<history::RangeFiles, String> {
+    blocking(move || history::range(&history::repo_path(&root, &repo)?, &from, &to)).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn kl_image(
+    root: String,
+    repo: String,
+    kind: String,
+    side: String,
+    path: String,
+    sha: Option<String>,
+    base: Option<String>,
+) -> Result<history::Image, String> {
+    blocking(move || {
+        let dir = history::repo_path(&root, &repo)?;
+        history::image(&dir, &kind, &side, &path, sha.as_deref(), base.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -72,6 +95,16 @@ pub async fn kl_diff(
         history::diff(&dir, &kind, &path, old_path.as_deref(), sha.as_deref(), base.as_deref())
     })
     .await
+}
+
+#[tauri::command]
+pub async fn kl_blob(root: String, repo: String, kind: String, path: String, base: Option<String>) -> Result<history::Blob, String> {
+    blocking(move || history::blob(&history::repo_path(&root, &repo)?, &kind, &path, base.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn kl_pathlog(root: String, repo: String, path: String) -> Result<history::PathLog, String> {
+    blocking(move || history::path_log(&history::repo_path(&root, &repo)?, &path)).await
 }
 
 #[tauri::command]

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 /// Diffing a root commit against this (git's empty tree) shows every file as added.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const LOG_LIMIT: usize = 1500;
+const MAX_LOG: usize = 20_000;
+const MAX_IMAGE: usize = 10_000_000;
 // Field and record separators for `--format`: bytes that can't appear in a subject.
 const US: char = '\x1f';
 const RS: char = '\x1e';
@@ -51,6 +53,8 @@ pub struct RefItem {
     pub hash: String,
     /// "[ahead 1, behind 2]" for local branches with an upstream, else empty.
     pub track: String,
+    /// The branch it tracks, like "origin/main"; empty if none (and for remotes and tags).
+    pub upstream: String,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -110,6 +114,27 @@ pub struct Diff {
 }
 
 #[derive(Debug, Serialize)]
+pub struct RangeFiles {
+    pub files: Vec<FileChange>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Image {
+    pub mime: String,
+    pub data: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Blob {
+    pub text: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PathLog {
+    pub hashes: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Signature {
     pub sig: String,
 }
@@ -145,8 +170,9 @@ pub fn info(repo: &Path) -> Result<RepoInfo, String> {
     })
 }
 
-pub fn log(repo: &Path) -> Result<Log, String> {
-    let limit = format!("-n{LOG_LIMIT}");
+/// `limit` defaults to 1,500 commits; "Load more" asks for more, up to 20,000.
+pub fn log(repo: &Path, limit: Option<usize>) -> Result<Log, String> {
+    let limit = format!("-n{}", limit.unwrap_or(LOG_LIMIT).min(MAX_LOG));
     let format = format!("--format=%H{US}%P{US}%an{US}%ae{US}%at{US}%s{US}%D{RS}");
     let out = git::run_lenient(repo, &["log", "--all", "--date-order", &limit, &format])?;
     Ok(Log { commits: parse_log(&out), refs: refs(repo)? })
@@ -171,21 +197,27 @@ pub fn parse_log(out: &str) -> Vec<LogCommit> {
 }
 
 fn refs(repo: &Path) -> Result<Refs, String> {
-    let format = format!("--format=%(refname){US}%(objectname){US}%(upstream:track)");
+    let format = format!("--format=%(refname){US}%(objectname){US}%(upstream:track){US}%(upstream:short)");
     let out = git::run(repo, &["for-each-ref", "--sort=-committerdate", &format])?;
     let mut refs = Refs::default();
     for line in out.lines() {
         let mut f = line.split(US);
-        let (Some(name), Some(hash), track) = (f.next(), f.next(), f.next().unwrap_or("")) else { continue };
-        let item = |n: &str, track: &str| RefItem { name: n.into(), hash: hash.into(), track: track.into() };
+        let (Some(name), Some(hash)) = (f.next(), f.next()) else { continue };
+        let (track, upstream) = (f.next().unwrap_or(""), f.next().unwrap_or(""));
+        let item = |n: &str, track: &str, upstream: &str| RefItem {
+            name: n.into(),
+            hash: hash.into(),
+            track: track.into(),
+            upstream: upstream.into(),
+        };
         if let Some(n) = name.strip_prefix("refs/heads/") {
-            refs.local.push(item(n, track));
+            refs.local.push(item(n, track, upstream));
         } else if let Some(n) = name.strip_prefix("refs/remotes/") {
             if !n.ends_with("/HEAD") {
-                refs.remote.push(item(n, ""));
+                refs.remote.push(item(n, "", ""));
             }
         } else if let Some(n) = name.strip_prefix("refs/tags/") {
-            refs.tags.push(item(n, ""));
+            refs.tags.push(item(n, "", ""));
         }
     }
     refs.stashes = git::run_lenient(repo, &["stash", "list"])?.lines().count();
@@ -305,6 +337,142 @@ pub fn diff(
     Ok(Diff { diff: git::run_lenient(repo, &args)? })
 }
 
+/// The old side of a diff, for showing unchanged lines around its hunks.
+/// Unchanged lines are the same on both sides, and the old side always comes
+/// from git (a commit, HEAD or the index), never from files on disk.
+pub fn blob(repo: &Path, kind: &str, path: &str, base: Option<&str>) -> Result<Blob, String> {
+    let rev = old_rev(kind, base)?;
+    if path.is_empty() {
+        return Err("path is required".into());
+    }
+    // Starts with a sha, "HEAD" or ':', so git can't read it as an option.
+    let text = git::run(repo, &["show", &format!("{rev}:{path}")])?;
+    if text.len() > 5_000_000 {
+        return Err("file is too large to expand".into());
+    }
+    Ok(Blob { text })
+}
+
+/// Where a diff's old side lives: the base commit, HEAD, or the index ("", as in ":path").
+fn old_rev<'a>(kind: &str, base: Option<&'a str>) -> Result<&'a str, String> {
+    match kind {
+        "commit" => {
+            let base = base.unwrap_or("");
+            check_sha(base)?;
+            Ok(base)
+        }
+        "staged" => Ok("HEAD"),
+        "unstaged" => Ok(""),
+        _ => Err(format!("no old version for {kind}")),
+    }
+}
+
+/// Files changed between any two commits (the shift-click comparison).
+pub fn range(repo: &Path, from: &str, to: &str) -> Result<RangeFiles, String> {
+    check_sha(from)?;
+    check_sha(to)?;
+    Ok(RangeFiles { files: changes(repo, &["-M", from, to])? })
+}
+
+/// One side of a changed image, base64-encoded, for the before/after view.
+pub fn image(
+    repo: &Path,
+    kind: &str,
+    side: &str,
+    path: &str,
+    sha: Option<&str>,
+    base: Option<&str>,
+) -> Result<Image, String> {
+    let mime = image_type(path).ok_or("not an image")?;
+    let data = if side == "old" {
+        git::run_bytes(repo, &["show", &format!("{}:{path}", old_rev(kind, base)?)])?
+    } else {
+        match kind {
+            "commit" => {
+                let sha = sha.unwrap_or("");
+                check_sha(sha)?;
+                git::run_bytes(repo, &["show", &format!("{sha}:{path}")])?
+            }
+            "staged" => git::run_bytes(repo, &["show", &format!(":{path}")])?,
+            "unstaged" | "untracked" => {
+                // The new side is the file on disk: only for files git lists as changed or untracked.
+                let mut listed = untracked(repo)?;
+                listed.extend(git::run(repo, &["diff", "--name-only"])?.lines().map(String::from));
+                let full = repo.join(path).canonicalize().map_err(|e| e.to_string())?;
+                let inside = full.starts_with(repo.canonicalize().map_err(|e| e.to_string())?);
+                if !inside || !listed.iter().any(|p| p == path) {
+                    return Err(format!("Not a changed file: {path}"));
+                }
+                std::fs::read(&full).map_err(|e| e.to_string())?
+            }
+            _ => return Err(format!("unknown kind: {kind}")),
+        }
+    };
+    if data.len() > MAX_IMAGE {
+        return Err("image is too large to show".into());
+    }
+    Ok(Image { mime: mime.into(), data: base64(&data) })
+}
+
+fn image_type(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        _ => return None,
+    })
+}
+
+/// Standard base64 with padding; small enough not to need a crate.
+fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, &b)| n | (b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// The commits (on any branch) that changed `path`, for the File filter.
+/// The path goes after `--`, so it can only ever be read as a path.
+pub fn path_log(repo: &Path, path: &str) -> Result<PathLog, String> {
+    if path.is_empty() {
+        return Err("path is required".into());
+    }
+    // --full-history keeps merges; --diff-merges=first-parent then lists files only
+    // for merges whose diff against the first parent touches the path, which is
+    // the diff the commit details show. Each commit prints "@<hash>" then names.
+    let out = git::run_lenient(
+        repo,
+        &["log", "--all", "-n5000", "--full-history", "--diff-merges=first-parent", "--format=@%H", "--name-only", "--", path],
+    )?;
+    Ok(PathLog { hashes: parse_path_log(&out) })
+}
+
+pub fn parse_path_log(out: &str) -> Vec<String> {
+    let mut hashes: Vec<String> = Vec::new();
+    let mut current = None;
+    for line in out.lines() {
+        if let Some(h) = line.strip_prefix('@') {
+            current = Some(h);
+        } else if let (false, Some(h)) = (line.trim().is_empty(), current) {
+            if hashes.last().map(String::as_str) != Some(h) {
+                hashes.push(h.to_string());
+            }
+        }
+    }
+    hashes
+}
+
 /// Changes whenever a ref moves, HEAD changes, or the working tree changes;
 /// the window polls it to know when to reload.
 pub fn signature(repo: &Path) -> Result<Signature, String> {
@@ -346,6 +514,31 @@ mod tests {
         assert_eq!(files[0], FileChange { status: "M".into(), path: "src/a.rs".into(), old_path: None, add: Some(3), del: Some(1) });
         assert_eq!(files[1].old_path.as_deref(), Some("old.txt"));
         assert_eq!((files[2].add, files[2].del), (None, None));
+    }
+
+    #[test]
+    fn path_log_keeps_commits_that_list_the_file() {
+        // A merge with no first-parent change prints no names and is dropped.
+        let out = "@aaa\n\ndocs/x.md\n@mmm\n@bbb\n\ndocs/x.md\n";
+        assert_eq!(parse_path_log(out), ["aaa", "bbb"]);
+    }
+
+    #[test]
+    fn base64_matches_the_standard_encoding() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+        assert_eq!(base64(&[0xff, 0xfe, 0x00]), "//4A");
+    }
+
+    #[test]
+    fn only_image_files_are_images() {
+        assert_eq!(image_type("a/logo.PNG"), Some("image/png"));
+        assert_eq!(image_type("icon.svg"), Some("image/svg+xml"));
+        assert_eq!(image_type("main.rs"), None);
+        assert_eq!(image_type("Makefile"), None);
     }
 
     #[test]

@@ -37,6 +37,11 @@
 .claude-md p, .claude-md ul, .claude-md ol { margin: 6px 0; }
 .claude-md ul, .claude-md ol { padding-left: 20px; }
 .claude-md h4 { margin: 10px 0 4px; font-size: 12.5px; font-weight: 600; }
+.claude-md blockquote { margin: 6px 0; padding-left: 10px; color: var(--muted); border-left: 2px solid var(--border); }
+.claude-md hr { margin: 10px 0; border: 0; border-top: 1px solid var(--border); }
+.claude-md .md-table { margin: 6px 0; overflow-x: auto; }
+.claude-md table { border-collapse: collapse; font-size: 12px; }
+.claude-md th, .claude-md td { padding: 3px 8px; border: 1px solid var(--border); }
 .claude-md pre { margin: 6px 0; padding: 8px 10px; background: var(--bg); border-radius: 6px; font-family: var(--editor-font); font-size: 12px; white-space: pre-wrap; }
 .claude-md code { font-family: var(--editor-font); font-size: 0.95em; background: var(--bg); padding: 1px 4px; border-radius: 4px; }
 .claude-md .md-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }

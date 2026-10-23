@@ -6,6 +6,7 @@
 //   tab views      – things that open as editor tabs but aren't files (Repos dashboard, History)
 //   status items   – bits of the status bar
 //   side panes     – a pane docked right of the editor (the Preview)
+//   editor actions – buttons at the right end of a tab bar (Markdown's Open Preview)
 //   commands       – via registerCommand (commands.ts)
 //
 // To add your own: make a folder in src/modules/, export a LoomModule, and
@@ -54,6 +55,22 @@ export interface SidePane {
   component: ComponentType;
 }
 
+/**
+ * A button at the right end of an editor group's tab bar, for that group's
+ * active tab (VS Code's editor title actions). Clicking it focuses the group
+ * and runs the command, so the command sees that tab as the active one.
+ */
+export interface EditorAction {
+  id: string;
+  order: number;
+  /** An SVG path (24×24 viewBox, stroked), like a sidebar view's icon. */
+  icon: string;
+  /** The command it runs; its title and key make the tooltip. */
+  command: string;
+  /** Shown only when this is true for the group's active tab. */
+  when: (tab: Tab) => boolean;
+}
+
 export interface LoomModule {
   id: string;
   name: string;
@@ -71,6 +88,7 @@ export const registry = {
   tabViews: new Map<string, TabView>(),
   status: [] as StatusItem[],
   sidePanes: [] as SidePane[],
+  editorActions: [] as EditorAction[],
   modules: [] as LoomModule[],
 };
 
@@ -96,6 +114,10 @@ export function registerStatusItem(v: StatusItem) {
 }
 export function registerSidePane(v: SidePane) {
   upsert(registry.sidePanes, v);
+}
+
+export function registerEditorAction(v: EditorAction) {
+  upsert(registry.editorActions, v);
 }
 
 export async function activateModules(mods: LoomModule[]) {

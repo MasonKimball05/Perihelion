@@ -12,7 +12,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState, update, type Tab } from "../store";
-import { editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
+import { docChanged, editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
 import { baseExtensions } from "./setup";
 import { languageFor } from "./languages";
 import { snippetExtension } from "../snippets/store";
@@ -64,6 +64,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
               const same = saved !== undefined && saved.length === u.state.doc.length && u.state.doc.toString() === saved;
               setPathTabs(tab.path, { dirty: !same });
             }
+            docChanged(tab.path);
           }
           if ((u.selectionSet || u.docChanged) && getState().active === tab.id) reportCursor(u.state);
         }),

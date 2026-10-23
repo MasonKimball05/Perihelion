@@ -150,6 +150,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     { command: "view.zen", label: "Focus on the Editor" },
     { command: "view.splitEditor", label: "Split Editor Right" },
     { command: "preview.toggle", label: "Toggle Preview" },
+    { command: "markdown.previewToSide", label: "Open Markdown Preview to the Side" },
     "-",
     { submenu: "Folding", items: [
       { command: "edit.fold", label: "Fold" },

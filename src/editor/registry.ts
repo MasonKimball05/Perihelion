@@ -31,6 +31,19 @@ export function viewForPath(path: string): EditorView | undefined {
   return viewsForPath(path)[0];
 }
 
+/**
+ * Told a file's path after any change to its text in an editor: typing, undo,
+ * a reload from disk. Fires once per view of the file, so batch the work.
+ */
+const docListeners = new Set<(path: string) => void>();
+export function onDocChanged(f: (path: string) => void) {
+  docListeners.add(f);
+  return () => void docListeners.delete(f);
+}
+export function docChanged(path: string) {
+  for (const f of docListeners) f(path);
+}
+
 export function activeEditor(): EditorView | undefined {
   const id = getState().active;
   return id ? editors.get(id) : undefined;

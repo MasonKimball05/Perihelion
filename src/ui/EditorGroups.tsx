@@ -10,7 +10,7 @@ import { relativePath } from "../api";
 import { isWindows } from "../platform";
 import { tabsToClose, type CloseWhich } from "./tabMenu";
 import { registry } from "../moduleApi";
-import { update, useStore, type Tab } from "../store";
+import { toast, update, useStore, type Tab } from "../store";
 import type { EditorGroup } from "../editor/groups";
 import { resizePair } from "../editor/groups";
 import { FileEditor } from "../editor/FileEditor";
@@ -19,7 +19,7 @@ import { closeTab } from "../workspace";
 import { Icon } from "./Icon";
 import { FileIcon } from "./FileIcon";
 import "./editorGroups.css";
-import { keyFor } from "../commands";
+import { allCommands, keyFor, runCommand } from "../commands";
 import { displayBinding } from "../keys";
 
 const key = (id: string) => displayBinding(keyFor(id));
@@ -114,6 +114,32 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
               <Icon d="M7 7l10 10M17 7L7 17" />
             </button>
           </div>
+        );
+      })}
+      <EditorActions tab={tabs.find((t) => t.id === group.active)} />
+    </div>
+  );
+}
+
+/** The active tab's buttons (registerEditorAction), pinned to the right end of the bar. */
+function EditorActions({ tab }: { tab: Tab | undefined }) {
+  useStore((s) => s.settings.keybindings); // the tooltips show your keys
+  const actions = tab ? registry.editorActions.filter((a) => a.when(tab)) : [];
+  if (!actions.length) return null;
+  return (
+    <div className="editor-actions">
+      {actions.map((a) => {
+        const title = allCommands().find((c) => c.id === a.command)?.title ?? a.command;
+        const k = key(a.command);
+        return (
+          <button
+            key={a.id}
+            className="icon-btn"
+            title={k ? `${title} (${k})` : title}
+            onClick={() => runCommand(a.command).catch((e) => toast(String(e), "error"))}
+          >
+            <Icon d={a.icon} size={16} />
+          </button>
         );
       })}
     </div>
