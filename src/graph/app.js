@@ -12,7 +12,7 @@ const ICON = {
 };
 
 // since/until: a custom date range from the timeline (unix seconds; until is exclusive).
-const NO_FILTER = () => ({ author: '', branch: '', days: 0, since: 0, until: 0, path: '', newOnly: false });
+const NO_FILTER = () => ({ author: '', branch: '', days: 0, since: 0, until: 0, path: '', changes: '', newOnly: false });
 const PAGE = 1500, MAX_COMMITS = 20000;
 const S = { repo: null, repos: [], repoName: null, all: [], limit: PAGE, hasMore: false, range: null, filter: NO_FILTER(), compare: null, pathSet: new Set(), segs: [],
   hide: lsGet('hide') === '1', list: [], refs: null, status: null, nodes: [], sel: -1, cache: new Map(),
@@ -113,9 +113,11 @@ async function loadAll(keep) {
   S.cache.delete('WIP');
   computeNew();
   if (S.filter.path) await loadPathSet(S.filter.path);
+  if (S.filter.changes) await loadChangeSet(S.filter.changes);
   renderHeader(); renderSide(); renderFilterBar(); renderActions();
   const range = keep && S.range;
   applyFilters(prevHash ?? (dirty ? 'WIP' : repo.head), !keep);
+  loadCi();
   // A live refresh keeps an open two-commit comparison open.
   if (range && S.index.has(range.from) && S.index.has(range.to)) showRange(range.from, range.to);
   if (!S.all.length) $('details').innerHTML = '<div class="empty">No commits yet.</div>';
@@ -127,16 +129,17 @@ async function loadAll(keep) {
 // the way `git log --author=...` rewrites parents.
 function passes(c, ignoreDates = false) {
   const f = S.filter;
-  if (c.wip) return !S.compare && !f.newOnly && (!f.path || [...S.status.staged, ...S.status.unstaged].some(x => x.path === f.path));
+  if (c.wip) return !S.compare && !f.newOnly && !f.changes && (!f.path || [...S.status.staged, ...S.status.unstaged].some(x => x.path === f.path));
   return (!f.author || c.author === f.author)
     && (ignoreDates || !f.days || c.time >= Date.now() / 1000 - f.days * 86400)
     && (ignoreDates || !f.since || (c.time >= f.since && c.time < f.until))
     && (!f.newOnly || S.newSet.has(c.hash))
     && (!f.branch || S.reach.has(c.hash))
     && (!f.path || S.pathSet.has(c.hash))
+    && (!f.changes || S.changeSet.has(c.hash))
     && (!S.compare || S.cmp.keep.has(c.hash));
 }
-function filtering() { const f = S.filter; return !!(f.author || f.branch || f.days || f.since || f.path || f.newOnly || S.compare); }
+function filtering() { const f = S.filter; return !!(f.author || f.branch || f.days || f.since || f.path || f.changes || f.newOnly || S.compare); }
 // Comparing always hides the shared history: the point is to see the two sides.
 const hiding = () => S.hide || !!S.compare;
 
@@ -194,7 +197,7 @@ function applyFilters(selectHash, scroll = true) {
   const shown = S.all.filter(c => !c.wip && S.pass.has(c.hash)).length, total = S.all.filter(c => !c.wip).length;
   $('fCount').textContent = on ? `${shown} of ${total} commits` : `${total} commits`;
   $('fClear').hidden = !on;
-  renderPathChip(); renderCompareBar(); renderNewChip(); renderTimeline(); filtersToUrl();
+  renderPathChip(); renderChangeChip(); renderCompareBar(); renderNewChip(); renderTimeline(); filtersToUrl();
   document.querySelectorAll('.fbar .seg button').forEach(b => b.classList.toggle('on', (b.dataset.fmode === 'hide') === S.hide));
   let i = S.index.get(prev);
   if (i === undefined || !S.pass.has(prev)) i = S.list.findIndex(c => S.pass.has(c.hash));
@@ -206,7 +209,7 @@ function applyFilters(selectHash, scroll = true) {
 // Filters live in the URL, so a refresh (or a copied link) keeps them.
 function filtersToUrl() {
   const f = S.filter;
-  const vals = { author: f.author, branch: f.branch, days: f.days || '', file: f.path,
+  const vals = { author: f.author, branch: f.branch, days: f.days || '', file: f.path, changes: f.changes,
     since: f.since ? ymd(f.since) : '', until: f.since ? ymd(f.until - 1) : '',
     compare: S.compare?.a || '', with: S.compare?.b || '' };
   for (const [k, v] of Object.entries(vals)) v ? PARAMS.set(k, v) : PARAMS.delete(k);
@@ -218,7 +221,7 @@ const dayStart = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); retur
 function filtersFromUrl() {
   const since = dayStart(PARAMS.get('since')), until = dayStart(PARAMS.get('until'));
   S.filter = { ...NO_FILTER(), author: PARAMS.get('author') || '', branch: PARAMS.get('branch') || '',
-    days: +PARAMS.get('days') || 0, path: PARAMS.get('file') || '' };
+    days: +PARAMS.get('days') || 0, path: PARAMS.get('file') || '', changes: PARAMS.get('changes') || '' };
   if (since && until >= since) Object.assign(S.filter, { since, until: until + 86400, days: 0 });
   const a = PARAMS.get('compare'), b = PARAMS.get('with');
   S.compare = a && b ? { a, b } : null;
@@ -280,8 +283,71 @@ function renderHeader() {
   $('branchPill').innerHTML = ICON.branch + `<span>${esc(branch)}</span>`;
   $('branchPill').title = `${branch}: click to jump to HEAD (h)`;
   document.title = `${r.name} — ${APP_NAME}`;
+  repoGh.innerHTML = ghLink(r.github && (ghBranch(r.branch) || gh('')), '↗', `Open ${r.github} on GitHub`);
   renderSync();
 }
+
+/* ---------- CI status on commits (Repo Radar and Loom, through gh) ---------- */
+// The newest GitHub Actions run for each recent commit (push and pull-request
+// runs), fetched at most once a minute per repo. Uses your own `gh` login.
+S.ci = new Map();
+async function loadCi() {
+  if (!TAURI || !S.repo?.github) { S.ci = new Map(); return; }
+  if (S.ciFor === S.repoName && Date.now() - S.ciAt < 60000) return;
+  const repo = S.repoName;
+  S.ciFor = repo; S.ciAt = Date.now();
+  let runs;
+  try { runs = await api('ci_runs', { repo }); } catch { return; }  // no gh, not logged in, offline: just no marks
+  if (S.repoName !== repo) return;
+  S.ci = new Map(Object.entries(runs));
+  // Put the marks on the rows already drawn, and on the open commit.
+  [...$('rows').children].forEach((r, i) => {
+    const c = S.list[i], msg = r.querySelector('.c-msg');
+    if (!c || c.wip || !msg) return;
+    msg.querySelector('.ci')?.remove();
+    msg.insertAdjacentHTML('afterbegin', ciMark(c.hash));
+  });
+  const d = S.ctxs?.c && S.cache.get(S.ctxs.c.sha);
+  if (d && !S.form && S.list[S.sel]?.hash === d.hash) renderCommit(d);
+}
+const ciState = r => r.status !== 'completed' ? 'running' : r.conclusion === 'success' ? 'ok' : ['failure', 'timed_out', 'startup_failure'].includes(r.conclusion) ? 'bad' : 'other';
+const CI_GLYPH = { ok: '✓', bad: '✗', running: '●', other: '–' };
+function ciMark(hash) {
+  const r = S.ci.get(hash);
+  if (!r) return '';
+  const st = ciState(r);
+  return `<a class="gh ci ci-${st}" data-url="${esc(r.url)}" title="${esc(`${r.workflowName}: ${r.status === 'completed' ? r.conclusion : r.status.replace('_', ' ')}`)}">${CI_GLYPH[st]}</a>`;
+}
+function ciLine(hash) {
+  const r = S.ci.get(hash);
+  if (!r) return '';
+  const st = ciState(r), what = r.status === 'completed' ? r.conclusion : r.status.replace('_', ' ');
+  return `<div class="d-ci ci-${st}">${CI_GLYPH[st]} CI ${esc(what)} · ${esc(r.workflowName)} ${ghLink(r.url, '↗ run', 'Open this run on GitHub')}</div>`;
+}
+
+/* ---------- Open on GitHub ---------- */
+// Links for repos whose origin is on GitHub. In the apps they open in your
+// browser (through a command that only accepts github.com pages).
+const gh = (...parts) => S.repo?.github && `https://github.com/${S.repo.github}/${parts.join('/')}`;
+const ghPath = p => p.split('/').map(encodeURIComponent).join('/');
+// A branch's page: remote branches on origin, or a local branch's origin upstream.
+function ghBranch(name) {
+  const local = S.refs?.local.find(b => b.name === name);
+  const remote = local ? local.upstream : name;
+  return remote?.startsWith('origin/') ? gh('tree', ghPath(remote.slice(7))) : null;
+}
+function openUrl(url) {
+  if (!url) return;
+  if (TAURI) api('open_url', { url }).catch(e => toast(e.message, true));
+  else window.open(url, '_blank', 'noopener');
+}
+const ghLink = (url, label = '↗ GitHub', title = 'Open on GitHub') => url ? `<a class="gh" data-url="${esc(url)}" title="${esc(title)}">${label}</a>` : '';
+document.addEventListener('click', e => {
+  const a = e.target.closest('a.gh[data-url]');
+  if (a) { e.preventDefault(); e.stopPropagation(); openUrl(a.dataset.url); }
+}, true);
+const repoGh = Object.assign(document.createElement('span'), { className: 'repo-gh' });
+$('repoSel').after(repoGh);
 
 /* ---------- Fetch / pull / push (Repo Radar and Loom) ---------- */
 // Next to the branch name, with how far ahead / behind its upstream it is
@@ -294,21 +360,37 @@ function renderSync() {
   const a = +(/ahead (\d+)/.exec(cur?.track || '')?.[1] || 0), b = +(/behind (\d+)/.exec(cur?.track || '')?.[1] || 0);
   const blocked = !cur || !!S.status?.operation;
   const why = !cur ? 'Check out a branch first' : S.status?.operation ? `Finish the ${S.status.operation} first` : '';
-  syncBox.innerHTML = `<button class="btn" data-sync="fetch" title="Fetch every remote (changes nothing locally)">Fetch</button>`
+  const pop = S.forceAsk && cur?.upstream && a && b ? `<div class="forcepop">
+      <b>${esc(S.repo.branch)} and ${esc(cur.upstream)} have diverged.</b> ${a} commit${a === 1 ? ' is' : 's are'} only here and ${b} only on
+      ${esc(cur.upstream)}, as happens after an amend or a rebase.
+      <ul><li><b>Pull</b> merges them, keeping both.</li>
+        <li><b>Force push</b> replaces ${esc(cur.upstream)} with your ${esc(S.repo.branch)}: the ${b} commit${b === 1 ? '' : 's'} only there ${b === 1 ? 'is' : 'are'} dropped from it.
+          It's refused if anyone pushed since your last fetch.</li></ul>
+      <div class="cb-row"><button class="btn" data-force="pull">Pull</button><button class="btn danger" data-force="push">Force push</button><button class="btn" data-force="cancel">Cancel</button></div></div>` : '';
+  syncBox.innerHTML = pop + `<button class="btn" data-sync="fetch" title="Fetch every remote (changes nothing locally)">Fetch</button>`
     + (cur?.upstream
       ? `<button class="btn" data-sync="pull" ${blocked ? 'disabled' : ''} title="${esc(why || `Bring in ${cur.upstream}`)}">Pull${b ? ` ↓${b}` : ''}</button>`
-        + `<button class="btn" data-sync="push" ${blocked ? 'disabled' : ''} title="${esc(why || `Push to ${cur.upstream}`)}">Push${a ? ` ↑${a}` : ''}</button>`
+        + `<button class="btn ${a && b ? 'diverged' : ''}" data-sync="push" ${blocked ? 'disabled' : ''} title="${esc(why || (a && b ? `${S.repo.branch} and ${cur.upstream} have diverged` : `Push to ${cur.upstream}`))}">Push${a ? ` ↑${a}` : ''}${a && b ? ` ↓${b}` : ''}</button>`
       : `<button class="btn" data-sync="push" ${blocked ? 'disabled' : ''} title="${esc(why || 'Push this branch and connect it to the remote')}">Publish</button>`);
 }
 syncBox.addEventListener('click', e => {
+  const f = e.target.closest('[data-force]');
+  if (f) {
+    S.forceAsk = false;
+    if (f.dataset.force === 'cancel') return renderSync();
+    if (f.dataset.force === 'pull') { renderSync(); return syncBox.querySelector('[data-sync="pull"]').click(); }
+    syncBox.classList.add('busy');
+    return write('push', { force: true }, up => remember(`Force-pushed ${S.repo.branch} to ${up}`));
+  }
   const btn = e.target.closest('[data-sync]'); if (!btn || writing) return;
   const kind = btn.dataset.sync, cur = S.refs.local.find(x => x.name === S.repo.branch);
+  if (kind === 'push' && btn.classList.contains('diverged')) { S.forceAsk = true; return renderSync(); }
   btn.textContent = { fetch: 'Fetching…', pull: 'Pulling…', push: 'Pushing…' }[kind];
   syncBox.classList.add('busy');
   const done = () => syncBox.classList.remove('busy');
   if (kind === 'fetch') write('fetch', {}, () => { done(); remember('Fetched every remote'); });
   else if (kind === 'pull') write('pull', { keep: false }, (res, before) => { done(); pullResult(res, before, cur.upstream); });
-  else write('push', {}, up => { done(); remember(`Pushed ${S.repo.branch} to ${up}`); });
+  else write('push', { force: false }, up => { done(); remember(`Pushed ${S.repo.branch} to ${up}`); });
 });
 const pullResult = (res, before, upstream) => {
   if (res.hash === before.head) return remember(`Pulled: ${before.branch} was already up to date`);
@@ -328,6 +410,7 @@ function renderSide() {
   };
   const item = (icon, name, hash, extra = '', cls = '', checkout = '') =>
     `<div class="ref ${cls}" data-hash="${hash}" title="${esc(name)}">${icon}<span class="nm">${esc(name)}</span>${extra}`
+    + `${checkout && ghBranch(checkout) ? `<a class="gh ref-act" data-url="${esc(ghBranch(checkout))}" title="Open on GitHub">↗</a>` : ''}`
     + `${CAN_WRITE && checkout ? `<button class="ref-act" data-checkout="${esc(checkout)}" title="Check out ${esc(checkout)}">Checkout</button>` : ''}`
     + `${CAN_WRITE && checkout && S.repo.branch !== 'HEAD' ? `<button class="ref-act" data-merge="${esc(checkout)}" title="Merge ${esc(checkout)} into ${esc(S.repo.branch)}">Merge</button>`
       + `<button class="ref-act" data-rebase="${esc(checkout)}" title="Rebase ${esc(S.repo.branch)} onto ${esc(checkout)}">Rebase</button>` : ''}</div>`;
@@ -343,7 +426,13 @@ function renderSide() {
   html += sec('Local', R.local.length, R.local.map(b => item(ICON.local, b.name, b.hash, trk(b), b.name === head ? 'head' : '', b.name === head ? '' : b.name)).join(''));
   html += sec('Remote', R.remote.length, Object.entries(byRemote).map(([k, list]) =>
     `<div class="subhead">${esc(k)}</div>` + list.map(b => item(ICON.remote, b.name.slice(k.length + 1), b.hash, '', '', b.name)).join('')).join(''));
-  html += sec('Tags', R.tags.length, R.tags.map(t => item(ICON.tag, t.name, t.hash)).join(''), R.tags.length < 15);
+  html += sec('Tags', R.tags.length, R.tags.map(t => {
+    const acts = !CAN_WRITE ? '' : S.tagAsk === t.name
+      ? `<span class="confirm">Delete? <button data-tag-del="${esc(t.name)}">Yes</button><button data-tag-cancel>No</button></span>`
+      : `<span class="stash-acts"><button class="ref-act" data-tag-push="${esc(t.name)}" title="Push this tag to the remote">Push</button>`
+        + `<button class="ref-act" data-tag-ask="${esc(t.name)}" title="Delete this tag here (not on the remote)">Delete</button></span>`;
+    return `<div class="ref" data-hash="${t.hash}" title="${esc(t.name)}">${ICON.tag}<span class="nm">${esc(t.name)}</span>${acts}</div>`;
+  }).join(''), R.tags.length < 15);
   if (R.stashes) html += sec('Stashes', R.stashes, (R.stashList || []).map(st => {
     const msg = st.message.replace(/^(WIP on|On) [^:]+: /, '');
     const acts = !CAN_WRITE ? '' : S.dropAsk === st.index
@@ -375,6 +464,17 @@ $('side').addEventListener('click', e => {
     if (d.stashDrop !== undefined) return write('stash_drop', { index: +d.stashDrop }, () => remember('Dropped a stash'));
     const pop = d.stashPop !== undefined, index = +(pop ? d.stashPop : d.stashApply);
     return write('stash_apply', { index, pop }, kept => remember(`Stash ${pop ? 'popped' : 'applied'}${kept ? '' : ', with every change unstaged (the staged part couldn’t be restored)'}`));
+  }
+  const tg = e.target.closest('[data-tag-push], [data-tag-ask], [data-tag-del], [data-tag-cancel]');
+  if (tg) {
+    const d = tg.dataset;
+    if (d.tagAsk !== undefined) { S.tagAsk = d.tagAsk; return renderSide(); }
+    S.tagAsk = null;
+    if (d.tagCancel !== undefined) return renderSide();
+    if (d.tagPush) return write('push_tag', { name: d.tagPush }, remote => remember(`Pushed tag ${d.tagPush} to ${remote}`));
+    // Undo puts back exactly the same tag (message and all).
+    return write('delete_tag', { name: d.tagDel }, object =>
+      remember(`Deleted tag ${d.tagDel}`, [{ cmd: 'restore_tag', args: { name: d.tagDel, object } }]));
   }
   const mg = e.target.closest('[data-merge], [data-rebase]');
   if (mg) { toggleSide(false); return mg.dataset.merge ? integrate('merge', mg.dataset.merge, false) : integrate('rebase', mg.dataset.rebase, false); }
@@ -466,7 +566,7 @@ function renderGraph() {
     const lc = COLORS[nodes[i].color];
     return `<div class="row ${faded(c) ? 'fdim' : ''} ${side(c)} ${S.newSet.has(c.hash) ? 'new' : ''}" data-i="${i}" style="--lc:${lc}" title="${c.wip ? '' : c.hash.slice(0, 10)}">`
       + `<div class="c-refs" data-tip="${c.hash}">${refPills(c, local)}</div><div></div>`
-      + `<div class="c-msg ${c.wip ? 'wip' : ''}">${esc(c.wip ? wipLabel() : c.subject)}</div>`
+      + `<div class="c-msg ${c.wip ? 'wip' : ''}">${c.wip ? '' : ciMark(c.hash)}${esc(c.wip ? wipLabel() : c.subject)}</div>`
       + `<div class="c-author">${esc(c.author)}</div>`
       + `<div class="c-date" title="${fullTime(c.time)}">${c.wip ? '' : relTime(c.time)}</div></div>`;
   }).join('');
@@ -827,6 +927,7 @@ function commitBox(staged) {
       <textarea id="cmsg" rows="3" spellcheck="true" placeholder="Commit message (summary on the first line)">${esc(msg)}</textarea>
       ${pushed ? `<div class="cb-warn">The last commit is already on ${esc(pushed)}. Amending rewrites it, so you'd have to force-push.</div>` : ''}
       <div class="cb-row">${S.repo.head ? `<label class="amend"><input type="checkbox" id="camend" ${S.amend ? 'checked' : ''}> Amend last commit</label>` : ''}
+        ${staged ? '<button class="fh-act" data-draft title="Write a first draft from the staged files">Draft</button>' : ''}
         <span class="cb-hint">${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+Enter</span>
         <button class="btn primary" id="cbtn" ${canCommit(msg, staged) ? '' : 'disabled'}>${label}</button></div>
       <div class="wip-error" id="werr" hidden></div>
@@ -871,6 +972,22 @@ function showWriteError() {
   return true;
 }
 function writeClick(e) {
+  const ig = e.target.closest('[data-ignore-ask], [data-ignore], [data-ignore-cancel]');
+  if (ig) {
+    if (ig.dataset.ignoreAsk !== undefined) { S.ignoreAsk = ig.dataset.ignoreAsk; S.confirm = null; renderWip(); return true; }
+    const path = S.ignoreAsk; S.ignoreAsk = null;
+    if (ig.dataset.ignore) write('ignore', { path, kind: ig.dataset.ignore }, pattern => remember(`Ignored ${pattern}`, [{ cmd: 'unignore', args: { pattern } }]));
+    else renderWip();
+    return true;
+  }
+  if (e.target.closest('[data-draft]')) {
+    const box = $('cmsg');
+    if (box.value.trim()) { toast('Clear the message first: Draft won’t overwrite what you wrote'); return true; }
+    box.value = draftMessage(S.status.staged);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.focus(); box.setSelectionRange(0, box.value.indexOf('\n') < 0 ? box.value.length : box.value.indexOf('\n'));
+    return true;
+  }
   const t = e.target.closest('[data-stage], [data-unstage], [data-stage-all], [data-unstage-all], #cbtn, [data-discard], [data-discard-all], [data-confirm-yes], [data-confirm-no]');
   if (!t) return false;
   // Discard asks first, right where you clicked; Yes / No answer it.
@@ -893,6 +1010,26 @@ function writeClick(e) {
   else if (t.hasAttribute('data-unstage-all')) { const p = S.status.staged.map(f => f.path); flip('unstage', p, `Unstaged ${n(p)}`); }
   else commitNow();
   return true;
+}
+// A first draft from the staged files: a subject that names them (or counts
+// them, with the folder they share), and a list of the files with their
+// line counts. Plain rules, no AI: it's a starting point to edit.
+function draftMessage(files) {
+  const VERB = { A: 'Add', '?': 'Add', M: 'Update', D: 'Remove', R: 'Rename', C: 'Copy', T: 'Change' };
+  const base = p => p.split('/').pop();
+  if (files.length === 1) {
+    const f = files[0];
+    return f.status === 'R' && f.oldPath ? `Rename ${base(f.oldPath)} to ${base(f.path)}` : `${VERB[f.status] || 'Update'} ${base(f.path)}`;
+  }
+  const verbs = new Set(files.map(f => VERB[f.status] || 'Update'));
+  const verb = verbs.size === 1 ? [...verbs][0] : 'Update';
+  const dirs = files.map(f => f.path.split('/').slice(0, -1));
+  const shared = dirs.reduce((a, d) => a.slice(0, [...a, null].findIndex((x, i) => x !== d[i])), dirs[0]).join('/');
+  const names = files.map(f => base(f.path));
+  const subject = files.length <= 3 ? `${verb} ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    : `${verb} ${files.length} files${shared ? ` in ${shared}/` : ''}`;
+  const lines = files.map(f => `- ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}${f.add != null ? ` (+${f.add} −${f.del})` : ''}`);
+  return `${subject}\n\n${lines.join('\n')}`;
 }
 function commitNow() {
   const msg = drafts[S.repoName] || '';
@@ -942,6 +1079,12 @@ function commitActions(d) {
       <button class="btn primary" data-form-go>Create</button><button class="btn" data-form-cancel>Cancel</button>
       <div class="wip-error" id="werr" hidden></div></div>`;
   }
+  if (f?.kind === 'tag') {
+    return `<div class="inline-form col"><input id="nbname" placeholder="v1.2.0" spellcheck="false" value="${esc(f.value || '')}">
+      <textarea id="tgmsg" rows="2" placeholder="Message (optional: makes an annotated tag)">${esc(f.message || '')}</textarea>
+      <div class="cb-row"><button class="btn primary" data-form-go>Create tag</button><button class="btn" data-form-cancel>Cancel</button></div>
+      <div class="wip-error" id="werr" hidden></div></div>`;
+  }
   if (f?.kind === 'reword') {
     const staged = S.status.staged.length, pushed = headPushedTo();
     return `<div class="inline-form col"><textarea id="rwmsg" rows="3">${esc(f.value ?? d.message)}</textarea>
@@ -960,12 +1103,20 @@ function commitActions(d) {
       <b>${INTEGRATE[off.cmd] ? esc(INTEGRATE[off.cmd].offer(off.branch, here)) : `${off.cmd === 'revert' ? 'Reverting' : 'Cherry-picking'} this conflicts with ${esc(here)}`}</b> in ${off.files.map(f => `<code>${esc(f)}</code>`).join(', ')}.
       Nothing was changed.
       <div class="cb-row"><button class="btn primary" data-keep-open>Do it anyway and resolve the conflicts</button><button class="btn" data-leave>Leave it</button></div></div>`;
-  return `<div class="d-actions"><button class="btn" data-form="branch">New branch here</button>`
+  return `<div class="d-actions"><button class="btn" data-form="branch">New branch here</button><button class="btn" data-form="tag">New tag here</button>`
     + `${isHead ? '<button class="btn" data-form="reword">Edit message</button>' : ''}${replay}</div>${offer}`
     + '<div class="wip-error" id="werr" hidden></div>';
 }
 function formGo() {
   const f = S.form; if (!f) return;
+  if (f.kind === 'tag') {
+    const name = ($('nbname').value || '').trim(), message = $('tgmsg').value;
+    if (!name) return $('nbname').focus();
+    return write('create_tag', { name, at: f.sha, message }, () => {
+      S.form = null; renderCommit(S.cache.get(f.sha));
+      remember(`Tagged ${S.all[S.allIndex.get(f.sha)]?.subject || f.sha.slice(0, 7)} as ${name}`, [{ cmd: 'delete_tag', args: { name } }]);
+    });
+  }
   if (f.kind === 'branch') {
     const name = ($('nbname').value || '').trim(), sw = $('nbswitch').checked;
     if (!name) return $('nbname').focus();
@@ -1005,6 +1156,7 @@ $('details').addEventListener('click', e => {
 $('details').addEventListener('input', e => {
   if (!S.form) return;
   if (e.target.id === 'nbname' || e.target.id === 'rwmsg') S.form.value = e.target.value;
+  if (e.target.id === 'tgmsg') S.form.message = e.target.value;
   if (e.target.id === 'nbswitch') S.form.switch = e.target.checked;
   S.writeError = null;
   const err = $('werr'); if (err) err.hidden = true;
@@ -1281,7 +1433,7 @@ async function showRange(from, to) {
       <div class="d-subj">Comparing two commits</div>
       <div class="range"><div><span class="rk from">from</span>${ref(a, from)}</div><div><span class="rk to">to</span>${ref(b, to)}</div></div>
       ${line ? `<div class="d-body">${line}</div>` : ''}
-      <div class="range-actions"><button class="btn" data-swap>⇄ Swap</button><span class="muted">Click any commit to stop comparing</span></div>
+      <div class="range-actions"><button class="btn" data-swap>⇄ Swap</button>${ghLink(gh('compare', `${from}...${to}`), '↗ Compare on GitHub')}<span class="muted">Click any commit to stop comparing</span></div>
     </div>
     ${summary(res.files)}
     <div class="fh">Changed files<span class="n">${res.files.length}</span></div>
@@ -1326,8 +1478,16 @@ function fileRow(f, i, ctx) {
     : `<span class="ad"><span class="a">+${f.add}</span> <span class="d">−${f.del}</span><span class="bar">${'<i class="a"></i>'.repeat(na)}${'<i class="d"></i>'.repeat(boxes - na)}${'<i></i>'.repeat(5 - boxes)}</span></span>`;
   const hist = f.status === '?' ? '' : `<button class="fhist" data-hist="${esc(f.path)}" title="History of this file">${ICON.clock}</button>`;
   const asking = ctx === 'u' && S.confirm && !S.confirm.all && S.confirm.paths[0] === f.path;
-  const write = !CAN_WRITE ? '' : asking ? confirmButtons(f.status === '?' ? 'Move to Trash?' : 'Discard changes?')
-    : ctx === 'u' ? `<button class="fact danger" data-discard="${esc(f.path)}" title="${f.status === '?' ? 'Move this new file to the Trash' : 'Throw away these changes'}">Discard</button>`
+  const ignoring = ctx === 'u' && f.status === '?' && S.ignoreAsk === f.path;
+  const ext = /\.([A-Za-z0-9_-]+)$/.exec(name)?.[1];
+  const write = !CAN_WRITE ? '' : ignoring
+    ? `<span class="confirm ignore-pick">Ignore <button data-ignore="file" title="/${esc(f.path)}">this file</button>`
+      + (ext ? `<button data-ignore="ext" title="*.${esc(ext)}">*.${esc(ext)}</button>` : '')
+      + (dir ? `<button data-ignore="dir" title="/${esc(dir)}">${esc(dir)}</button>` : '')
+      + '<button data-ignore-cancel>Cancel</button></span>'
+    : asking ? confirmButtons(f.status === '?' ? 'Move to Trash?' : 'Discard changes?')
+    : ctx === 'u' ? (f.status === '?' ? `<button class="fact" data-ignore-ask="${esc(f.path)}" title="Add it to .gitignore">Ignore</button>` : '')
+      + `<button class="fact danger" data-discard="${esc(f.path)}" title="${f.status === '?' ? 'Move this new file to the Trash' : 'Throw away these changes'}">Discard</button>`
       + `<button class="fact" data-stage="${esc(f.path)}" title="Stage this file">Stage</button>`
     : ctx === 's' ? `<button class="fact" data-unstage="${esc(f.path)}" title="Unstage this file">Unstage</button>` : '';
   return `<div class="file ${f.path === S.filter.path ? 'match' : ''}" data-ctx="${ctx}" data-i="${i}" title="${esc(f.oldPath ? f.oldPath + ' → ' + f.path : f.path)}">`
@@ -1347,11 +1507,12 @@ function renderCommit(d) {
   const body = rest.join('\n').trim();
   S.ctxs = { c: { kind: 'commit', sha: d.hash, base: d.base, files: d.files } };
   $('details').innerHTML = `<div class="d-pad">
-      <div class="d-sha">commit ${d.hash.slice(0, 10)} <button data-copy="${d.hash}">copy SHA</button></div>
+      <div class="d-sha">commit ${d.hash.slice(0, 10)} <button data-copy="${d.hash}">copy SHA</button>${ghLink(gh('commit', d.hash))}</div>
       <div class="d-subj">${esc(subj)}</div>${body ? `<div class="d-body">${esc(body)}</div>` : ''}
       <div class="d-author"><div class="av" style="background:${hashColor(d.email)}">${esc(initials(d.author))}</div>
         <div><div>${esc(d.author)} <a class="flink" data-author="${esc(d.author)}" title="Show only this author's commits">filter</a></div><div class="when">authored ${relTime(d.time)} · ${fullTime(d.time)}</div></div></div>
       ${d.parents.length ? `<div class="d-parents">parent${d.parents.length > 1 ? 's' : ''}:${d.parents.map(p => `<a data-jump="${p}">${p.slice(0, 7)}</a>`).join('')}</div>` : ''}
+      ${ciLine(d.hash)}
       ${CAN_WRITE ? commitActions(d) : ''}
       <div class="d-tip">Shift-click another commit to compare the two.</div>
     </div>
@@ -1662,7 +1823,25 @@ dHist.onclick = () => S.ctx && showFileHistory(S.ctx.files[S.fileIdx].path);
 const dNewer = Object.assign(document.createElement('button'), { className: 'btn', textContent: '← Newer', title: 'Newer commit that changed this file (k)' });
 const dOlder = Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Older →', title: 'Older commit that changed this file (j)' });
 dNewer.onclick = () => stepCommit(-1); dOlder.onclick = () => stepCommit(1);
-$('dAd').after(dHist, dNewer, dOlder);
+const dVs = Object.assign(document.createElement('select'), { className: 'dvs', title: 'Compare with an earlier version of this file' });
+dVs.onchange = () => { S.vsBase = dVs.value; openDiff(S.ctx, S.fileIdx); };
+// Earlier commits that changed the followed file, newest first (up to 200).
+function vsChoices(ctx, f) {
+  if (ctx.kind !== 'commit' || !S.filter.path || f.path !== S.filter.path) return null;
+  const at = S.allIndex.get(ctx.sha);
+  if (at === undefined) return null;
+  return S.all.slice(at + 1).filter(c => !c.wip && S.pathSet.has(c.hash)).slice(0, 200);
+}
+function renderVs(list) {
+  dVs.hidden = !list || !list.length;
+  if (dVs.hidden) return;
+  dVs.innerHTML = '<option value="">vs its parent</option>' + list.map(c =>
+    `<option value="${c.hash}" ${c.hash === S.vsBase ? 'selected' : ''}>vs ${c.hash.slice(0, 7)} · ${esc(c.subject.slice(0, 50))} · ${relTime(c.time)}</option>`).join('');
+}
+const dBlame = Object.assign(document.createElement('button'), { className: 'btn', title: 'Who last changed each line' });
+dBlame.onclick = () => { S.blameOn = !S.blameOn; if (S.ctx) openDiff(S.ctx, S.fileIdx); };
+const dGh = Object.assign(document.createElement('span'), { className: 'dgh' });
+$('dAd').after(dHist, dBlame, dNewer, dOlder, dVs, dGh);
 new ResizeObserver(([e]) => $('center').style.setProperty('--fbar-h', e.target.offsetHeight + 'px'))
   .observe(document.querySelector('.fbar'));
 function syncDiffHeader() {
@@ -1670,6 +1849,12 @@ function syncDiffHeader() {
   document.querySelector('.dh .hint').textContent = following ? 'j / k older / newer · Esc close'
     : hunkSide() && S.mode !== 'split' ? 'Click +/− lines to stage just those · Esc close' : '[ ] prev/next file · Esc close';
   dHist.hidden = following || !f || f.status === '?';
+  // The file on GitHub: as of this commit, or the last committed version for uncommitted changes.
+  const at = S.ctx?.kind === 'commit' ? S.ctx.sha : S.repo?.head;
+  dGh.innerHTML = f && f.status !== '?' && f.status !== 'D' && at ? ghLink(gh('blob', at, ghPath(f.path)), '↗ GitHub', 'This file on GitHub') : '';
+  dBlame.hidden = !blameable(f);
+  dBlame.textContent = S.blameOn && blameable(f) ? 'Diff' : 'Blame';
+  document.querySelector('.dh .seg').hidden = S.blameOn && blameable(f);  // Hunk / Split mean nothing in blame
   dNewer.hidden = dOlder.hidden = !following;
   $('dPrev').hidden = $('dNext').hidden = following;
 }
@@ -1683,11 +1868,19 @@ async function openDiff(ctx, i) {
   $('dPath').textContent = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
   $('dAd').innerHTML = f.add == null ? '' : `<span class="a">+${f.add}</span> <span class="d">−${f.del}</span>`;
   $('dPrev').disabled = i === 0; $('dNext').disabled = i === ctx.files.length - 1;
+  // A followed file can be compared with any earlier version of itself
+  // (the "vs" picker); otherwise a commit is shown against its parent.
+  if (S.vsFor !== ctx.sha) { S.vsFor = ctx.sha; S.vsBase = ''; }
+  const vs = vsChoices(ctx, f);
+  S.diffBase = vs && S.vsBase ? S.vsBase : ctx.base;
+  renderVs(vs);
+  if (vs && S.vsBase) $('dAd').innerHTML = '';  // the counts are for the parent diff
   syncDiffHeader();
   $('dbody').innerHTML = '<div class="empty">Loading…</div>';
   if (ctx.kind === 'conflict') return showConflict(ctx, i);
+  if (S.blameOn && blameable(f)) return showBlame(ctx, i);
   const args = { path: f.path, kind: f.status === '?' ? 'untracked' : ctx.kind, oldPath: f.oldPath };
-  if (ctx.kind === 'commit') Object.assign(args, { sha: ctx.sha, base: ctx.base });
+  if (ctx.kind === 'commit') Object.assign(args, { sha: ctx.sha, base: S.diffBase });
   let res;
   try { res = await repoApi('diff', args); } catch (e) { $('dbody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (S.ctx !== ctx || S.fileIdx !== i) return;
@@ -1720,7 +1913,7 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
 async function loadImages(ctx, i) {
   const f = ctx.files[i], kind = f.status === '?' ? 'untracked' : ctx.kind;
   const get = side => repoApi('image', { kind: side === 'old' ? ctx.kind : kind, side,
-    path: side === 'old' ? f.oldPath || f.path : f.path, sha: ctx.sha, base: ctx.base }).catch(() => null);
+    path: side === 'old' ? f.oldPath || f.path : f.path, sha: ctx.sha, base: S.diffBase }).catch(() => null);
   const [before, after] = await Promise.all([
     ['A', '?'].includes(f.status) ? null : get('old'),
     f.status === 'D' ? null : get('new'),
@@ -1834,6 +2027,44 @@ function reopen(path, side) {
   closeDiff();
 }
 
+/* ---------- Blame ---------- */
+// Who last changed each line: as of the commit being viewed, or as the file is
+// on disk for uncommitted changes. Not for new or deleted files (nothing to blame).
+const blameable = f => !!f && !['?', 'D', 'U'].includes(f.status);
+async function showBlame(ctx, i) {
+  const f = ctx.files[i], at = ctx.kind === 'commit' ? ctx.sha : undefined;
+  let b;
+  try { b = await repoApi('blame', { path: f.path, at }); } catch (e) { $('dbody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (S.ctx !== ctx || S.fileIdx !== i) return;
+  S.parsed = null;
+  // Newer changes get a stronger tint, so recent edits stand out.
+  const times = Object.values(b.commits).map(c => c.time).filter(Boolean);
+  const lo = Math.min(...times), hi = Math.max(...times);
+  const age = t => hi > lo ? (t - lo) / (hi - lo) : 1;
+  const lang = langFor(f.path);
+  let st = null, prev = null, out = '';
+  const rows = b.lines.slice(0, 8000);
+  rows.forEach((l, k) => {
+    let tk = [];
+    if (lang) [tk, st] = tokenize(l.text, lang, st);
+    const c = b.commits[l.sha] || {}, fresh = l.sha !== prev, none = /^0+$/.test(l.sha);
+    prev = l.sha;
+    const who = !fresh ? '' : none ? '<span class="bl-none">Not committed yet</span>'
+      : `<a data-blame-sha="${l.sha}" title="${esc(c.summary || '')}">${l.sha.slice(0, 7)}</a> <span class="bl-who">${esc(c.author || '')}</span> <span class="bl-when">${c.time ? relTime(c.time) : ''}</span>`;
+    out += `<tr class="${fresh ? 'bl-start' : ''}" style="--age:${none ? 1 : age(c.time).toFixed(2)}"><td class="bl">${who}</td><td class="ln">${k + 1}</td><td>${code({ s: l.text, tk })}</td></tr>`;
+  });
+  const n = Object.keys(b.commits).filter(s => !/^0+$/.test(s)).length;
+  $('dbody').innerHTML = `<div class="conflict-head">${at ? `As of ${at.slice(0, 7)}` : 'As the file is now'}: ${n} commit${n === 1 ? '' : 's'} wrote these ${b.lines.length} lines.
+      Click a commit to jump to it.${b.lines.length > rows.length ? ` Showing the first ${rows.length}.` : ''}</div>
+    <div class="hunk"><table class="code blame">${out}</table></div>`;
+}
+$('dbody').addEventListener('click', e => {
+  const a = e.target.closest('[data-blame-sha]'); if (!a) return;
+  const i = S.index.get(a.dataset.blameSha);
+  if (i === undefined) return toast('That commit is ' + olderHint(a.dataset.blameSha));
+  closeDiff(); select(i, { scroll: true, center: true, user: true });
+});
+
 /* ---------- More context in diffs ---------- */
 // Unchanged lines are identical on both sides of a diff, so they're read from
 // the old version of the file (S.old), fetched once per open diff. Gap k is the
@@ -1844,7 +2075,7 @@ async function loadOld(ctx, i) {
   const f = ctx.files[i];
   if (['A', '?', 'D'].includes(f.status)) return;  // nothing hidden: every line is in the diff
   const args = { kind: ctx.kind, path: f.oldPath || f.path };
-  if (ctx.kind === 'commit') args.base = ctx.base;
+  if (ctx.kind === 'commit') args.base = S.diffBase;
   try {
     const { text } = await repoApi('blob', args);
     if (S.ctx !== ctx || S.fileIdx !== i) return;
@@ -1910,7 +2141,42 @@ $('dNext').onclick = () => openDiff(S.ctx, S.fileIdx + 1);
 document.querySelectorAll('.dh .seg button').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; lsSet('mode', S.mode); if (S.parsed) drawDiff(); });
 
 /* ---------- Search ---------- */
+/* ---------- Search inside changes (git log -S) ---------- */
+// The search box has two modes. Messages (the default) filters as you type.
+// Code finds the commits whose changes add or remove the text, on Enter,
+// and keeps them as a filter (a chip in the filter bar; `changes` in the URL).
+S.changeSet = new Set();
+S.qMode = lsGet('qmode') === 'code' ? 'code' : 'messages';
+const qMode = Object.assign(document.createElement('button'), { className: 'qmode', type: 'button' });
+$('q').before(qMode);
+function renderQMode() {
+  qMode.textContent = S.qMode === 'code' ? 'Code' : 'Messages';
+  qMode.title = S.qMode === 'code' ? 'Searching inside changes. Click to search messages, authors and SHAs.' : 'Searching messages, authors and SHAs. Click to search inside changes.';
+  $('q').placeholder = S.qMode === 'code' ? 'Text added or removed… (Enter)' : 'Search commits, authors, SHA…';
+}
+qMode.onclick = () => {
+  S.qMode = S.qMode === 'code' ? 'messages' : 'code'; lsSet('qmode', S.qMode);
+  renderQMode(); $('q').value = ''; runSearch(false); $('q').focus();
+};
+renderQMode();
+async function loadChangeSet(text) { S.changeSet = new Set((await repoApi('search_changes', { text })).hashes); }
+async function searchChanges(text) {
+  $('qc').textContent = 'Searching…';
+  try { await loadChangeSet(text); } catch (e) { $('qc').textContent = ''; return toast(e.message, true); }
+  $('qc').textContent = '';
+  setFilter({ changes: text });
+}
+const changeChip = Object.assign(document.createElement('span'), { className: 'fchip', hidden: true });
+$('fCount').before(changeChip);
+changeChip.onclick = e => { if (e.target.closest('button')) setFilter({ changes: '' }); };
+function renderChangeChip() {
+  const t = S.filter.changes;
+  changeChip.hidden = !t;
+  if (t) changeChip.innerHTML = `<span title="Commits whose changes add or remove this text">Changes with “${esc(t.length > 30 ? t.slice(0, 30) + '…' : t)}”</span><button title="Clear">×</button>`;
+}
+
 function runSearch(jump) {
+  if (S.qMode === 'code') { S.matches = []; $('qc').textContent = ''; for (const r of $('rows').children) r.classList.remove('dim'); return; }
   const q = $('q').value.trim().toLowerCase(), rows = $('rows').children;
   S.matches = [];
   S.list.forEach((c, i) => {
@@ -1924,6 +2190,7 @@ function runSearch(jump) {
 }
 $('q').addEventListener('input', () => { S.mi = -1; runSearch(true); });
 $('q').addEventListener('keydown', e => {
+  if (S.qMode === 'code' && e.key === 'Enter') { const t = $('q').value.trim(); if (t) searchChanges(t); return; }
   if (e.key === 'Enter' && S.matches.length) {
     S.mi = (S.mi + (e.shiftKey ? -1 : 1) + S.matches.length) % S.matches.length;
     select(S.matches[S.mi], { scroll: true, center: true }); $('qc').textContent = `${S.mi + 1}/${S.matches.length}`;
@@ -1958,7 +2225,55 @@ document.addEventListener('keydown', e => {
   else if (!open && e.key === 'h') jumpToHead();
   else if (e.key === '/') { e.preventDefault(); $('q').focus(); }
   else if (e.key === 'r') loadAll(true);
+  else if (e.key === '?') toggleKeys();
+  else if (CAN_WRITE && ['s', 'u', 'c', 'z'].includes(e.key)) writeKey(e.key, open) && e.preventDefault();
 });
+
+/* ---------- Keyboard: write actions, and the shortcuts list ---------- */
+// s / u: stage / unstage what's in view (the picked lines, else the open file,
+// else everything on the uncommitted-changes row). c: write the commit
+// message. z: undo the newest action. All of these are in Recent actions.
+function writeKey(key, open) {
+  const wip = S.list[S.sel]?.wip, side = open ? S.ctx?.kind : null, f = open ? S.ctx?.files[S.fileIdx] : null;
+  if (key === 'z') { const a = nextUndo(loadActions()); if (a) undoAction(a.id); else toast('Nothing to undo'); return true; }
+  if (key === 'c') {
+    if (!wip || !$('cmsg')) return false;
+    $('cmsg').focus();
+    return true;
+  }
+  const want = key === 's' ? 'unstaged' : 'staged';
+  if (open && side === want && f) {
+    const picks = picksFor([...new Set([...S.picked].map(l => l.hk.head))]);
+    if (picks.length && hunkSide()) {
+      return !!write('apply_lines', { path: f.path, side, picks }, () => {
+        remember(`${key === 's' ? 'Staged' : 'Unstaged'} lines of ${f.path.split('/').pop()}`); reopen(f.path, side);
+      });
+    }
+    $('details').querySelector(`[data-${key === 's' ? 'stage' : 'unstage'}="${CSS.escape(f.path)}"]`)?.click();
+    return true;
+  }
+  if (!open && wip) { $('details').querySelector(key === 's' ? '[data-stage-all]' : '[data-unstage-all]')?.click(); return true; }
+  return false;
+}
+const keysPanel = Object.assign(document.createElement('div'), { className: 'keys', hidden: true });
+document.body.append(keysPanel);
+function toggleKeys() {
+  keysPanel.hidden = !keysPanel.hidden;
+  if (keysPanel.hidden) return;
+  const row = (k, what) => `<tr><td>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${what}</td></tr>`;
+  keysPanel.innerHTML = `<div class="keys-card"><div class="ap-head"><b>Keyboard shortcuts</b><button class="ap-close" data-keys-close>×</button></div><table>
+    <tr><th colspan="2">Graph</th></tr>
+    ${row('↑ ↓', 'previous / next commit (also j k)')}${row('h', 'jump to HEAD')}${row('/', 'search')}
+    ${row('Enter', 'next search match (Shift: previous)')}${row('r', 'refresh')}${row('Esc', 'close what’s open')}
+    <tr><th colspan="2">Diff</th></tr>
+    ${row('[ ]', 'previous / next file')}${row('j k', 'older / newer commit, when following a file')}
+    ${CAN_WRITE ? `<tr><th colspan="2">Changes</th></tr>
+    ${row('s', 'stage the picked lines, the open file, or everything')}${row('u', 'unstage the same way')}
+    ${row('c', 'write the commit message')}${row('⌘ Enter', 'commit (in the message box)')}${row('z', 'undo the newest action')}` : ''}
+    ${row('?', 'show or hide this list')}</table></div>`;
+}
+keysPanel.addEventListener('click', e => { if (e.target === keysPanel || e.target.closest('[data-keys-close]')) toggleKeys(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !keysPanel.hidden) toggleKeys(); });
 $('refresh').onclick = () => loadAll(true).then(() => toast('Refreshed'));
 $('repoSel').onchange = e => openRepo(e.target.value);
 async function openRepo(name, keepFilters = false) {

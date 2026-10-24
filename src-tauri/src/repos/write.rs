@@ -507,16 +507,25 @@ pub fn pull(repo: &Path, keep: bool) -> Result<Replay, String> {
 }
 
 /// Pushes the current branch. The first push of a new branch sets its
-/// upstream (on "origin" if there is one). Never forces.
-pub fn push(repo: &Path) -> Result<String, String> {
+/// upstream (on "origin" if there is one). `force` replaces the remote
+/// branch (after an amend or rebase), but only with a lease: git refuses if
+/// the remote has anything you haven't fetched and seen.
+pub fn push(repo: &Path, force: bool) -> Result<String, String> {
     let branch = git::run(repo, &["branch", "--show-current"])?.trim().to_string();
     if branch.is_empty() {
         return Err("Check out a branch first (HEAD is detached)".into());
     }
     let upstream = git::run(repo, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
     if let Ok(up) = upstream {
-        git::run_network(repo, &["push", "-q"]).map_err(friendly_network_error)?;
+        let mut args = vec!["push", "-q"];
+        if force {
+            args.extend(["--force-with-lease", "--force-if-includes"]);
+        }
+        git::run_network(repo, &args).map_err(friendly_network_error)?;
         return Ok(up.trim().to_string());
+    }
+    if force {
+        return Err("There's nothing on the remote to replace yet: use a normal push".into());
     }
     let remotes: Vec<String> = git::run(repo, &["remote"])?.lines().map(String::from).collect();
     let remote = if remotes.iter().any(|r| r == "origin") { "origin".to_string() } else {
@@ -526,6 +535,122 @@ pub fn push(repo: &Path) -> Result<String, String> {
     Ok(format!("{remote}/{branch}"))
 }
 
+/// Adds an untracked file to the repo's top-level .gitignore: the file
+/// itself (`kind` "file"), every file with its extension ("ext"), or its
+/// folder ("dir"). Returns the pattern added, for undo.
+pub fn ignore(repo: &Path, path: &str, kind: &str) -> Result<String, String> {
+    if !history::status(repo)?.unstaged.iter().any(|f| f.path == path && f.status == "?") {
+        return Err(format!("Only new (untracked) files can be ignored here: {path}"));
+    }
+    let pattern = match kind {
+        "file" => format!("/{}", gitignore_escape(path)),
+        "dir" => {
+            let dir = path.rsplit_once('/').map(|(d, _)| d).ok_or("That file isn't in a folder")?;
+            format!("/{}/", gitignore_escape(dir))
+        }
+        "ext" => {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let ext = name.rsplit_once('.').map(|(_, e)| e).filter(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+            format!("*.{}", ext.ok_or("That file has no extension to ignore")?)
+        }
+        _ => return Err(format!("unknown kind: {kind}")),
+    };
+    let file = repo.join(".gitignore");
+    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&pattern);
+    text.push('\n');
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    Ok(pattern)
+}
+
+/// Undoes `ignore`: removes the last line of .gitignore that is exactly `pattern`.
+pub fn unignore(repo: &Path, pattern: &str) -> Result<(), String> {
+    let file = repo.join(".gitignore");
+    let text = std::fs::read_to_string(&file).map_err(|_| "There's no .gitignore".to_string())?;
+    let mut lines: Vec<&str> = text.lines().collect();
+    let at = lines.iter().rposition(|l| *l == pattern).ok_or_else(|| format!("{pattern} isn't in .gitignore any more"))?;
+    lines.remove(at);
+    let mut out = lines.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    std::fs::write(&file, out).map_err(|e| e.to_string())
+}
+
+/// A path as a literal gitignore pattern: wildcards and a leading '#' or '!'
+/// are escaped, so the line matches exactly that path.
+fn gitignore_escape(path: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in path.chars().enumerate() {
+        if matches!(c, '*' | '?' | '[' | '\\') || (i == 0 && matches!(c, '#' | '!')) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    // Trailing spaces would be dropped by git unless escaped.
+    let trimmed = out.trim_end_matches(' ').len();
+    let spaces = out.len() - trimmed;
+    out.truncate(trimmed);
+    out.push_str(&"\\ ".repeat(spaces));
+    out
+}
+
+/// Creates a tag at a commit: annotated when there's a message, else lightweight.
+pub fn create_tag(repo: &Path, name: &str, at: &str, message: &str) -> Result<(), String> {
+    history::check_sha(at)?;
+    let valid = !name.is_empty() && !name.starts_with('-')
+        && git::run(repo, &["check-ref-format", &format!("refs/tags/{name}")]).is_ok();
+    if !valid {
+        return Err(format!("\"{name}\" isn't a valid tag name"));
+    }
+    if git::run(repo, &["rev-parse", "--verify", "-q", &format!("refs/tags/{name}")]).is_ok() {
+        return Err(format!("A tag named {name} already exists"));
+    }
+    let message = message.trim();
+    if message.is_empty() {
+        git::run(repo, &["tag", name, at])?;
+    } else {
+        git::run(repo, &["tag", "-a", "-m", message, name, at])?;
+    }
+    Ok(())
+}
+
+/// Deletes a local tag. Returns what it pointed at (the tag object, for an
+/// annotated tag), so `restore_tag` can put back exactly the same tag.
+pub fn delete_tag(repo: &Path, name: &str) -> Result<String, String> {
+    let r = format!("refs/tags/{name}");
+    let object = git::run(repo, &["rev-parse", "--verify", "-q", &r]).map_err(|_| format!("There's no tag {name}"))?;
+    git::run(repo, &["update-ref", "-d", &r])?;
+    Ok(object.trim().to_string())
+}
+
+/// Undoes `delete_tag`. Refuses if a tag of that name exists again.
+pub fn restore_tag(repo: &Path, name: &str, object: &str) -> Result<(), String> {
+    history::check_sha(object)?;
+    if name.starts_with('-') || git::run(repo, &["check-ref-format", &format!("refs/tags/{name}")]).is_err() {
+        return Err(format!("\"{name}\" isn't a valid tag name"));
+    }
+    // The empty old value makes update-ref refuse if the tag exists now.
+    git::run(repo, &["update-ref", &format!("refs/tags/{name}"), object, ""])
+        .map(|_| ())
+        .map_err(|_| format!("A tag named {name} exists again, so it wasn't restored"))
+}
+
+/// Pushes one tag to origin (or the only remote).
+pub fn push_tag(repo: &Path, name: &str) -> Result<String, String> {
+    let r = format!("refs/tags/{name}");
+    git::run(repo, &["rev-parse", "--verify", "-q", &r]).map_err(|_| format!("There's no tag {name}"))?;
+    let remotes: Vec<String> = git::run(repo, &["remote"])?.lines().map(String::from).collect();
+    let remote = if remotes.iter().any(|x| x == "origin") { "origin".to_string() } else {
+        remotes.first().cloned().ok_or("This repo has no remote to push to")?
+    };
+    git::run_network(repo, &["push", "-q", &remote, &r]).map_err(friendly_network_error)?;
+    Ok(remote)
+}
+
 /// Git's network errors, said plainly. The original text is kept underneath.
 fn friendly_network_error(e: String) -> String {
     let says = |s: &str| e.contains(s);
@@ -533,6 +658,8 @@ fn friendly_network_error(e: String) -> String {
         || says("Permission denied (publickey") || says("Host key verification failed") {
         "Git needs to sign in to this remote and can't ask for a password here. Push or pull once from a terminal \
          (or set up a credential helper or SSH key), then try again."
+    } else if says("stale info") || says("remote ref updated since checkout") {
+        "Someone pushed to the remote since your last fetch, so nothing was overwritten. Fetch and look at what's new first."
     } else if says("non-fast-forward") || says("fetch first") || says("[rejected]") {
         "The remote has commits you don't have yet. Pull first, then push."
     } else if says("Could not resolve host") || says("Connection timed out") || says("Operation timed out") || says("unable to access") {
@@ -1094,7 +1221,7 @@ mod tests {
         let bare = TempRepo::new();
         bare.git(&["config", "--bool", "core.bare", "true"]);
         r.git(&["remote", "add", "origin", &bare.0.join(".git").to_string_lossy()]);
-        assert_eq!(push(&r.0).unwrap(), "origin/main");  // first push sets the upstream
+        assert_eq!(push(&r.0, false).unwrap(), "origin/main");  // first push sets the upstream
         let other = TempRepo::new();
         other.git(&["remote", "add", "origin", &bare.0.join(".git").to_string_lossy()]);
         other.git(&["fetch", "-q", "origin"]);
@@ -1113,12 +1240,12 @@ mod tests {
         r.write("h.txt", "ours\n");
         stage(&r.0, &paths(&["h.txt"])).unwrap();
         commit(&r.0, "ours", false).unwrap();
-        let err = push(&r.0).unwrap_err();
+        let err = push(&r.0, false).unwrap_err();
         assert!(err.starts_with("The remote has commits you don't have yet"), "{err}");
         // Pull merges them in; then the push goes through.
         let pulled = pull(&r.0, false).unwrap();
         assert!(pulled.hash.is_some() && r.0.join("g.txt").exists());
-        push(&r.0).unwrap();
+        push(&r.0, false).unwrap();
         // Up to date: a pull that changes nothing still succeeds.
         let head = r.git(&["rev-parse", "HEAD"]).trim().to_string();
         assert_eq!(pull(&r.0, false).unwrap().hash.unwrap(), head);
@@ -1132,7 +1259,7 @@ mod tests {
         stage(&r.0, &paths(&["f.txt"])).unwrap();
         commit(&r.0, "x", false).unwrap();
         assert!(pull(&r.0, false).unwrap_err().contains("isn't connected"));
-        assert!(push(&r.0).unwrap_err().contains("no remote"));
+        assert!(push(&r.0, false).unwrap_err().contains("no remote"));
         r.git(&["remote", "add", "origin", "/definitely/not/a/repo"]);
         assert!(fetch(&r.0).is_err());
     }
@@ -1174,6 +1301,77 @@ mod tests {
         continue_operation(&r.0).unwrap();
         assert!(history::operation(&r.0).is_none());
         assert_eq!(r.git(&["branch", "--show-current"]).trim(), "topic");
+    }
+
+    #[test]
+    fn force_push_with_lease_after_amend() {
+        let (r, bare, other) = with_remote();
+        // Amend the pushed commit: a normal push is refused, a forced one replaces it.
+        commit(&r.0, "first, reworded", true).unwrap();
+        assert!(push(&r.0, false).is_err());
+        push(&r.0, true).unwrap();
+        assert_eq!(bare.git(&["log", "-1", "--format=%s", "main"]).trim(), "first, reworded");
+        // Someone else pushes; we amend again without fetching: the lease protects their work.
+        other.git(&["fetch", "-q", "origin"]);
+        other.git(&["reset", "-q", "--hard", "origin/main"]);
+        other.write("x.txt", "theirs\n");
+        other.git(&["add", "x.txt"]);
+        other.git(&["commit", "-q", "-m", "theirs"]);
+        other.git(&["push", "-q", "origin", "HEAD:main"]);
+        commit(&r.0, "first, reworded again", true).unwrap();
+        let err = push(&r.0, true).unwrap_err();
+        assert!(err.starts_with("Someone pushed to the remote"), "{err}");
+        assert_eq!(bare.git(&["log", "-1", "--format=%s", "main"]).trim(), "theirs");
+    }
+
+    #[test]
+    fn creates_deletes_restores_and_pushes_tags() {
+        let (r, bare, _other) = with_remote();
+        let head = r.git(&["rev-parse", "HEAD"]).trim().to_string();
+        create_tag(&r.0, "v1", &head, "").unwrap();
+        create_tag(&r.0, "v1.1", &head, "First release\n\nNotes.").unwrap();
+        assert_eq!(r.git(&["cat-file", "-t", "v1"]).trim(), "commit");
+        assert_eq!(r.git(&["cat-file", "-t", "v1.1"]).trim(), "tag");
+        for bad in ["", "-x", "has space", "v1", "a..b"] {
+            assert!(create_tag(&r.0, bad, &head, "").is_err(), "{bad}");
+        }
+        // The sidebar gets the commit even for an annotated tag.
+        let log = history::log(&r.0, None).unwrap();
+        assert!(log.refs.tags.iter().all(|t| t.hash == head));
+        // Delete and restore: the same annotated tag comes back, message and all.
+        let object = delete_tag(&r.0, "v1.1").unwrap();
+        assert!(r.git(&["tag", "--list", "v1.1"]).is_empty());
+        restore_tag(&r.0, "v1.1", &object).unwrap();
+        assert!(r.git(&["tag", "-n9", "--list", "v1.1"]).contains("First release"));
+        assert!(restore_tag(&r.0, "v1.1", &object).is_err());  // exists again
+        assert_eq!(push_tag(&r.0, "v1.1").unwrap(), "origin");
+        assert!(!bare.git(&["tag", "--list", "v1.1"]).is_empty());
+        assert!(push_tag(&r.0, "nope").is_err());
+    }
+
+    #[test]
+    fn ignores_files_extensions_and_folders_and_undoes_it() {
+        let r = TempRepo::new();
+        r.write("keep.txt", "k\n");
+        stage(&r.0, &paths(&["keep.txt"])).unwrap();
+        commit(&r.0, "base", false).unwrap();
+        fs::create_dir_all(r.0.join("logs")).unwrap();
+        r.write("logs/run.log", "x\n");
+        r.write("notes #1 [draft]*.md", "y\n");
+        r.write("debug.tmp", "z\n");
+        let untracked = |r: &TempRepo| history::status(&r.0).unwrap().unstaged.into_iter().map(|f| f.path).collect::<Vec<_>>();
+        // A file whose name has wildcard characters matches only itself.
+        let p = ignore(&r.0, "notes #1 [draft]*.md", "file").unwrap();
+        assert!(!untracked(&r).contains(&"notes #1 [draft]*.md".to_string()));
+        assert_eq!(ignore(&r.0, "debug.tmp", "ext").unwrap(), "*.tmp");
+        assert_eq!(ignore(&r.0, "logs/run.log", "dir").unwrap(), "/logs/");
+        assert_eq!(untracked(&r), vec![".gitignore".to_string()]);
+        // Undo the first one: the file shows up again, the others stay ignored.
+        unignore(&r.0, &p).unwrap();
+        assert!(untracked(&r).contains(&"notes #1 [draft]*.md".to_string()));
+        assert_eq!(fs::read_to_string(r.0.join(".gitignore")).unwrap(), "*.tmp\n/logs/\n");
+        assert!(ignore(&r.0, "keep.txt", "file").is_err());  // tracked
+        assert!(ignore(&r.0, "notes #1 [draft]*.md", "dir").is_err());  // not in a folder
     }
 
     #[test]

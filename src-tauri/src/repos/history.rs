@@ -31,6 +31,8 @@ pub struct RepoInfo {
     pub name: String,
     pub branch: String,
     pub head: String,
+    /// "Owner/Repo" when origin is on GitHub, for "Open on GitHub" links.
+    pub github: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -148,6 +150,30 @@ pub struct Blob {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameLine {
+    /// The commit that last changed this line; all zeros for lines not committed yet.
+    pub sha: String,
+    /// The line's number in that commit's version of the file.
+    pub orig: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameCommit {
+    pub author: String,
+    pub time: i64,
+    pub summary: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Blame {
+    pub lines: Vec<BlameLine>,
+    pub commits: HashMap<String, BlameCommit>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct PathLog {
     pub hashes: Vec<String>,
 }
@@ -185,6 +211,8 @@ pub fn info(repo: &Path) -> Result<RepoInfo, String> {
         name,
         branch: git::run_lenient(repo, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string(),
         head: git::run_lenient(repo, &["rev-parse", "HEAD"])?.trim().to_string(),
+        // Normalized first, so a token embedded in an HTTPS remote never leaves here.
+        github: git::run(repo, &["remote", "get-url", "origin"]).ok().and_then(|u| git::github_slug(&git::normalize_remote(&u))),
     })
 }
 
@@ -215,13 +243,15 @@ pub fn parse_log(out: &str) -> Vec<LogCommit> {
 }
 
 fn refs(repo: &Path) -> Result<Refs, String> {
-    let format = format!("--format=%(refname){US}%(objectname){US}%(upstream:track){US}%(upstream:short)");
+    let format = format!("--format=%(refname){US}%(objectname){US}%(upstream:track){US}%(upstream:short){US}%(*objectname)");
     let out = git::run(repo, &["for-each-ref", "--sort=-committerdate", &format])?;
     let mut refs = Refs::default();
     for line in out.lines() {
         let mut f = line.split(US);
-        let (Some(name), Some(hash)) = (f.next(), f.next()) else { continue };
+        let (Some(name), Some(object)) = (f.next(), f.next()) else { continue };
         let (track, upstream) = (f.next().unwrap_or(""), f.next().unwrap_or(""));
+        // An annotated tag points at a tag object; the graph wants its commit.
+        let hash = f.next().filter(|p| !p.is_empty()).unwrap_or(object);
         let item = |n: &str, track: &str, upstream: &str| RefItem {
             name: n.into(),
             hash: hash.into(),
@@ -503,6 +533,69 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Who last changed each line of `path`: at commit `at`, or as the file is
+/// on disk now when `at` is None.
+pub fn blame(repo: &Path, path: &str, at: Option<&str>) -> Result<Blame, String> {
+    if path.is_empty() {
+        return Err("path is required".into());
+    }
+    let mut args = vec!["blame", "--porcelain"];
+    if let Some(sha) = at {
+        check_sha(sha)?;
+        args.push(sha);
+    }
+    args.extend(["--", path]);
+    let out = git::run(repo, &args)?;
+    if out.len() > 20_000_000 {
+        return Err("file is too large to blame".into());
+    }
+    Ok(parse_blame(&out))
+}
+
+/// `git blame --porcelain`: per line a "<sha> <orig> <final> [<count>]"
+/// header, the commit's details the first time it appears, then a tab and
+/// the line's text.
+pub fn parse_blame(out: &str) -> Blame {
+    let (mut lines, mut commits) = (Vec::new(), HashMap::new());
+    let (mut sha, mut orig) = (String::new(), 0);
+    let mut info = BlameCommit { author: String::new(), time: 0, summary: String::new() };
+    for line in out.lines() {
+        if let Some(text) = line.strip_prefix('\t') {
+            if !commits.contains_key(&sha) {
+                commits.insert(sha.clone(), std::mem::replace(&mut info, BlameCommit { author: String::new(), time: 0, summary: String::new() }));
+            }
+            lines.push(BlameLine { sha: sha.clone(), orig, text: text.to_string() });
+        } else if let Some(v) = line.strip_prefix("author ") {
+            info.author = v.into();
+        } else if let Some(v) = line.strip_prefix("author-time ") {
+            info.time = v.parse().unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("summary ") {
+            info.summary = v.into();
+        } else {
+            let mut f = line.split(' ');
+            if let (Some(h), Some(o)) = (f.next(), f.next()) {
+                if h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    sha = h.into();
+                    orig = o.parse().unwrap_or(0);
+                }
+            }
+        }
+    }
+    Blame { lines, commits }
+}
+
+/// Commits (on any branch) whose changes add or remove `text`: `git log -S`.
+/// Searches the diffs, not the messages, so it can take a moment on big repos.
+pub fn search_changes(repo: &Path, text: &str) -> Result<PathLog, String> {
+    if text.is_empty() {
+        return Err("Type something to search for".into());
+    }
+    // Attached to -S, so the text can never be read as an option of its own.
+    let pickaxe = format!("-S{text}");
+    let out = git::run(repo, &["log", "--all", "-n2000", "--format=%H", &pickaxe])?;
+    Ok(PathLog { hashes: out.split_whitespace().map(String::from).collect() })
+}
+
 /// The commits (on any branch) that changed `path`, for the File filter.
 /// The path goes after `--`, so it can only ever be read as a path.
 pub fn path_log(repo: &Path, path: &str) -> Result<PathLog, String> {
@@ -600,6 +693,24 @@ mod tests {
         assert_eq!(image_type("icon.svg"), Some("image/svg+xml"));
         assert_eq!(image_type("main.rs"), None);
         assert_eq!(image_type("Makefile"), None);
+    }
+
+    #[test]
+    fn parses_blame_porcelain() {
+        let a = "a".repeat(40);
+        let z = "0".repeat(40);
+        let out = format!(
+            "{a} 1 1 2\nauthor Sam\nauthor-time 1700000000\nsummary First\nfilename f.txt\n\tline one\n\
+             {a} 2 2\n\tline two\n\
+             {z} 3 3 1\nauthor Not Committed Yet\nauthor-time 1800000000\nsummary Version of f.txt from f.txt\n\t\n"
+        );
+        let b = parse_blame(&out);
+        assert_eq!(b.lines.len(), 3);
+        assert_eq!((b.lines[1].sha.as_str(), b.lines[1].orig, b.lines[1].text.as_str()), (a.as_str(), 2, "line two"));
+        assert_eq!(b.lines[2].text, "");
+        assert_eq!(b.commits[&a].author, "Sam");
+        assert_eq!(b.commits[&a].summary, "First");
+        assert_eq!(b.commits.len(), 2);
     }
 
     #[test]

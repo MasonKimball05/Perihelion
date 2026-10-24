@@ -332,7 +332,55 @@ tr.cf.mark td { color: var(--faint); font-weight: 700; background: var(--panel2)
 .sync { display: inline-flex; gap: 4px; flex: none; }
 .sync .btn { padding: 4px 9px; font-size: 12px; }
 .sync.busy .btn { opacity: .6; pointer-events: none; }
+.sync { position: relative; }
+.sync .btn.diverged { border-color: var(--mod); color: var(--mod); }
+.forcepop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: 380px; padding: 12px 14px; font-size: 12.5px; line-height: 1.5;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); white-space: normal; }
+.forcepop ul { margin: 8px 0; padding-left: 18px; }
+.forcepop li { margin: 3px 0; }
+.forcepop .btn { font-size: 12px; }
+.btn.danger { border-color: var(--del); color: var(--del); }
+.btn.danger:hover { background: var(--del); color: #fff; }
 @media (max-width: 1000px) { .sync .btn[data-sync="fetch"] { display: none; } }
+/* Search mode */
+.qmode { flex: none; border: 0; border-right: 1px solid var(--border); background: none; color: var(--muted); font-size: 11.5px;
+  padding: 2px 8px 2px 0; margin-right: 2px; cursor: pointer; }
+.qmode:hover { color: var(--text); }
+/* Blame */
+table.code.blame td.bl { width: 230px; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11.5px system-ui, sans-serif;
+  color: var(--muted); padding: 0 8px; border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) calc(var(--age) * 16%), transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) calc(20% + var(--age) * 80%), transparent); }
+table.code.blame tr.bl-start td { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+table.code.blame td.bl a { color: var(--accent); cursor: pointer; font-family: var(--mono); }
+.bl-who { color: var(--text); }
+.bl-when, .bl-none { color: var(--faint); }
+/* Compare with an earlier version */
+.dvs { max-width: 300px; background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; color: var(--text); font-size: 12px; }
+/* Keyboard shortcuts */
+.keys { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0,0,0,.45); }
+.keys-card { width: min(480px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.keys-card .ap-close { margin-left: auto; }
+.keys table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.keys th { text-align: left; padding: 12px 14px 4px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+.keys td { padding: 4px 14px; }
+.keys td:first-child { width: 120px; white-space: nowrap; }
+kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+  background: var(--panel2); font: 11.5px var(--mono); text-align: center; }
+/* GitHub links */
+a.gh { color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: none; white-space: nowrap; }
+a.gh:hover { text-decoration: underline; }
+.d-sha a.gh { margin-left: 4px; }
+.repo-gh a.gh { font-size: 14px; padding: 0 2px; }
+.range-actions a.gh { margin-right: 4px; }
+a.gh.ref-act { padding: 0 5px; text-decoration: none; }
+.ignore-pick button { font-family: var(--mono); }
+/* CI marks */
+a.gh.ci { display: inline-block; width: 14px; margin-right: 6px; text-align: center; font-weight: 700; text-decoration: none; }
+.ci-ok { color: var(--add) !important; } .ci-bad { color: var(--del) !important; } .ci-running { color: var(--mod) !important; } .ci-other { color: var(--faint) !important; }
+.d-ci { margin-top: 8px; font-size: 12px; }
+.d-ci a.gh { margin-left: 6px; }
+.cb-row .fh-act[data-draft] { margin-left: 0; }
 /* Recent actions */
 .actpanel { position: fixed; top: 54px; right: 14px; z-index: 35; width: min(420px, calc(100vw - 28px)); max-height: 70vh; overflow: auto;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }

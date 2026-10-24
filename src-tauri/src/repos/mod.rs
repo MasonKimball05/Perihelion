@@ -191,8 +191,47 @@ pub async fn kl_pull(root: String, repo: String, keep: Option<bool>) -> Result<w
 }
 
 #[tauri::command]
-pub async fn kl_push(root: String, repo: String) -> Result<String, String> {
-    blocking(move || write::push(&history::repo_path(&root, &repo)?)).await
+pub async fn kl_push(root: String, repo: String, force: Option<bool>) -> Result<String, String> {
+    blocking(move || write::push(&history::repo_path(&root, &repo)?, force.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn kl_ignore(root: String, repo: String, path: String, kind: String) -> Result<String, String> {
+    blocking(move || write::ignore(&history::repo_path(&root, &repo)?, &path, &kind)).await
+}
+
+#[tauri::command]
+pub async fn kl_unignore(root: String, repo: String, pattern: String) -> Result<(), String> {
+    blocking(move || write::unignore(&history::repo_path(&root, &repo)?, &pattern)).await
+}
+
+/// "Open on GitHub" from the History view: only github.com pages.
+#[tauri::command]
+pub fn kl_open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/") {
+        return Err("Only GitHub links can be opened from here".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kl_create_tag(root: String, repo: String, name: String, at: String, message: String) -> Result<(), String> {
+    blocking(move || write::create_tag(&history::repo_path(&root, &repo)?, &name, &at, &message)).await
+}
+
+#[tauri::command]
+pub async fn kl_delete_tag(root: String, repo: String, name: String) -> Result<String, String> {
+    blocking(move || write::delete_tag(&history::repo_path(&root, &repo)?, &name)).await
+}
+
+#[tauri::command]
+pub async fn kl_restore_tag(root: String, repo: String, name: String, object: String) -> Result<(), String> {
+    blocking(move || write::restore_tag(&history::repo_path(&root, &repo)?, &name, &object)).await
+}
+
+#[tauri::command]
+pub async fn kl_push_tag(root: String, repo: String, name: String) -> Result<String, String> {
+    blocking(move || write::push_tag(&history::repo_path(&root, &repo)?, &name)).await
 }
 
 #[tauri::command]
@@ -223,6 +262,30 @@ pub async fn kl_checkout(root: String, repo: String, branch: String) -> Result<S
 #[tauri::command]
 pub async fn kl_pathlog(root: String, repo: String, path: String) -> Result<history::PathLog, String> {
     blocking(move || history::path_log(&history::repo_path(&root, &repo)?, &path)).await
+}
+
+#[tauri::command]
+pub async fn kl_blame(root: String, repo: String, path: String, at: Option<String>) -> Result<history::Blame, String> {
+    blocking(move || history::blame(&history::repo_path(&root, &repo)?, &path, at.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn kl_search_changes(root: String, repo: String, text: String) -> Result<history::PathLog, String> {
+    blocking(move || history::search_changes(&history::repo_path(&root, &repo)?, &text)).await
+}
+
+/// CI runs for the History graph, keyed by commit. The repo's own origin
+/// decides which GitHub repo is asked; nothing comes from the page.
+#[tauri::command]
+pub async fn kl_ci_runs(root: String, repo: String) -> Result<std::collections::HashMap<String, ci::CiRun>, String> {
+    blocking(move || {
+        let dir = history::repo_path(&root, &repo)?;
+        match history::info(&dir)?.github {
+            Some(slug) => ci::runs_by_commit(&slug),
+            None => Ok(Default::default()),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
