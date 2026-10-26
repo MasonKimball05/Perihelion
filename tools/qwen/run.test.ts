@@ -44,7 +44,11 @@ describe.skipIf(!task || !dir)("the local model on a task", () => {
         return "";
       }
     })();
-    fs.writeFileSync(out, JSON.stringify({ task, model, ms: r.ms, usage: r.usage, items: r.items, diff }, null, 1));
+    // messages and tools: exactly what Ollama was sent (the system prompt, the
+    // nudges Loom added, tool results as the model saw them), for training
+    // (homebase -export-training); items are what the panel shows.
+    const c = r.conversation;
+    fs.writeFileSync(out, JSON.stringify({ task, model, ms: r.ms, usage: r.usage, items: r.items, messages: c.messages, tools: c.toolsOff ? [] : c.offeredTools(), diff }, null, 1));
     process.stdout.write(`\nDone in ${Math.round(r.ms / 1000)} s. Transcript: ${out}\n${diff}\n`);
     expect(r.conversation.busy).toBe(false);
   });

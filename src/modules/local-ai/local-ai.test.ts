@@ -1244,6 +1244,38 @@ describe("run_tests", () => {
     expect(String(requests[2].messages[requests[2].messages.length - 1].content)).toContain("already passed");
   });
 
+  it("takes asking again, after being told they passed, as finished", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    // What qwen3-coder did: a summary with the same run_tests, again and again.
+    const again = (said: string): ChatChunk[] => [{ message: { content: said, tool_calls: [{ function: { name: "run_tests", arguments: { target: "tests.test_a" } } }] } }, { done: true }];
+    const { chat, requests } = script(again("Let me run the tests."), again("All 4 tests pass. Summary: added tests for a."), again("I've added the tests; here is what each checks."), again("Final check."));
+    const c = new Conversation(chat, () => host, settings(true));
+    const { runs, t } = tester(0, "OK");
+    c.tester = t;
+    c.testsAllowed = true;
+    await c.send("test it");
+    // Run once, told once, then finished: the fourth reply is never asked for.
+    expect(runs).toEqual(["npm test --silent tests.test_a"]);
+    expect(requests.length).toBe(3);
+    expect(c.items.some((i) => i.kind === "note" && i.text.includes("taken as finished"))).toBe(true);
+    expect(String(c.messages[c.messages.length - 1].content)).toContain("You're finished");
+    expect(c.busy).toBe(false);
+  });
+
+  it("still asks it to check its work when it finishes that way after changing files", async () => {
+    const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
+    const again = (said: string): ChatChunk[] => [{ message: { content: said, tool_calls: [{ function: { name: "run_tests", arguments: { target: "tests" } } }] } }, { done: true }];
+    const { chat, requests } = script(call("edit_file", { path: "a.py", old_text: "x = 1", new_text: "x = 2" }), again("Now the tests."), again("They pass; I changed x to 2."), again("Summary of the change to a.py."), say("Checked: a.py does it."));
+    const c = new Conversation(chat, () => host, settings(true, true));
+    const { runs, t } = tester(0, "OK");
+    c.tester = t;
+    c.testsAllowed = true;
+    await c.send("go");
+    expect(runs).toEqual(["npm test --silent tests"]);
+    expect(requests.length).toBe(5);
+    expect(String(requests[4].messages[requests[4].messages.length - 1].content)).toBe(SELF_CHECK);
+  });
+
   it("does re-run them after a change", async () => {
     const { host } = fakeHost({ "/proj/a.py": "x = 1\n" });
     const run: ChatChunk[] = [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: { target: "tests" } } }] } }, { done: true }];

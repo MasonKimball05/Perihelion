@@ -12,7 +12,7 @@
 import { rejectionNotes, type Review } from "./review";
 import type { EditorContext } from "./editorContext";
 import { checkFeedback, MAX_CHECK_ROUNDS, testReport, type CheckOutcome } from "./check";
-import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, testTarget, tidyWhitespace, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine } from "./tools";
+import { applyEdit, clip, diffStat, fileFilter, insideRoot, lineDiff, numberLines, parseArgs, resolvePath, RUN_TESTS_TOOL, runAttempt, testTarget, tidyWhitespace, SEARCH_CODE_TOOL, skipsApproval, TOOLS, WRITE_TOOLS, writeRule, type ApprovalRules, type DiffLine, type ToolSpec } from "./tools";
 
 export interface ToolCall {
   function: { name: string; arguments: unknown };
@@ -390,6 +390,8 @@ export class Conversation {
   private writeCount = 0;
   /** The last run_tests that passed: its command, and writeCount when it ran. */
   private lastPass: { command: string; writes: number } | null = null;
+  /** When it was last told its tests had already passed (runTests): the target, and writeCount then. */
+  private toldPassed: { target: string; writes: number } | null = null;
   /** The current (or last) message's number, for tagging its edits (Local History). */
   turnNo = 0;
   /** Files changed during the current message, and whether that's been checked since the last change. */
@@ -437,6 +439,7 @@ export class Conversation {
     this.allowEdits = false;
     this.testsAllowed = false;
     this.lastPass = null;
+    this.toldPassed = null;
     this.usage = noUsage();
     this.rules = [];
     this.changed();
@@ -611,6 +614,7 @@ export class Conversation {
     this.pairCapNoted = false;
     this.changedThisTurn = new Set();
     this.selfChecked = false;
+    this.toldPassed = null;
     this.unchecked = false;
     this.checkRounds = 0;
     this.changed();
@@ -661,11 +665,22 @@ export class Conversation {
           lastText = "";
           continue;
         }
-        // Once per message: its work against the request, before it hands over.
-        if (!this.selfChecked && this.changedThisTurn.size > 0 && this.settings().selfCheck !== false && !this.halted(gen)) {
-          this.selfChecked = true;
-          this.add({ kind: "note", text: "Asked it to check its work against the request before finishing." });
-          this.messages.push({ role: "user", content: SELF_CHECK });
+        if (this.askSelfCheck(gen)) {
+          writes.clear();
+          lastText = "";
+          continue;
+        }
+        return;
+      }
+      // Told its tests had already passed, it asks to run them again with
+      // nothing changed: it's finished, whatever it says. 10-23 to 10-26:
+      // after "Not run: these tests already passed", qwen3-coder wrote its
+      // summary and asked again, two or three times a round.
+      const told = this.toldPassed;
+      if (told && told.writes === this.writeCount && reply.tool_calls.every((c) => c.function?.name === "run_tests" && testTarget(parseArgs(c.function.arguments).target) === told.target)) {
+        this.answerUnrun(reply, "Not run: you were told these tests already passed, and nothing has changed since. You're finished.");
+        this.add({ kind: "note", text: "It asked to run the tests again after being told they'd passed; taken as finished." });
+        if (this.askSelfCheck(gen)) {
           writes.clear();
           lastText = "";
           continue;
@@ -752,6 +767,7 @@ export class Conversation {
     // learn. qwen3-coder re-ran a passing file five times in a row, thinking
     // for minutes between, instead of finishing.
     if (this.lastPass && this.lastPass.command === command && this.lastPass.writes === this.writeCount) {
+      this.toldPassed = { target, writes: this.writeCount };
       this.patch(itemId, { args: { command }, status: "done", result: "Already passed" });
       return `Not run: these tests already passed, and no file has changed since. You're done with them: finish by telling the user what you changed and that the tests pass.`;
     }
@@ -772,6 +788,20 @@ export class Conversation {
     const report = testReport(command, run);
     this.patch(itemId, { status: run.code === 0 ? "done" : "error", result: run.timedOut ? "Timed out" : run.code === 0 ? "Passed" : `Failed (exit ${run.code})` });
     return report;
+  }
+
+  /** The tools a request offers the model when it can use tools (tools/qwen saves them with the transcript). */
+  offeredTools(): ToolSpec[] {
+    return [...TOOLS, ...(this.finder ? [SEARCH_CODE_TOOL] : []), ...(this.tester ? [RUN_TESTS_TOOL] : [])];
+  }
+
+  /** Once per message, when it's finishing with files changed: asks it to check its work against the request. True if it asked. */
+  private askSelfCheck(gen: number): boolean {
+    if (this.selfChecked || this.changedThisTurn.size === 0 || this.settings().selfCheck === false || this.halted(gen)) return false;
+    this.selfChecked = true;
+    this.add({ kind: "note", text: "Asked it to check its work against the request before finishing." });
+    this.messages.push({ role: "user", content: SELF_CHECK });
+    return true;
   }
 
   /** Answers a reply's tool calls without running them, so the model's history stays well-formed. */
@@ -813,7 +843,7 @@ export class Conversation {
       {
         model: s.model,
         messages: this.messages,
-        ...(useTools ? { tools: [...TOOLS, ...(this.finder ? [SEARCH_CODE_TOOL] : []), ...(this.tester ? [RUN_TESTS_TOOL] : [])] } : {}),
+        ...(useTools ? { tools: this.offeredTools() } : {}),
         ...(s.contextLength > 0 ? { options: { num_ctx: s.contextLength } } : {}),
       },
       (c) => {
