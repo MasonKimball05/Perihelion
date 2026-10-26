@@ -99,7 +99,7 @@ and every shortcut can be changed in Settings (⌘,).
   reword / squash / fixup / drop
 - **Pull requests** through the GitHub CLI: list with check status, create,
   check out, merge
-- Repos dashboard (⌘⇧R) for every repo in `~/Documents/GitHub`, and History /
+- Repos dashboard (⌘⇧R) for every repo in `~/projects/GitHub`, and History /
   commit graph (⌘⇧H)
 
 ### Running and debugging
@@ -178,7 +178,7 @@ Open a folder or file straight from the command line. Three `--`: the first
 ends npm's options, the second `tauri dev`'s, the third Cargo's:
 
 ```bash
-npm run app -- -- -- ~/Documents/GitHub/Parliament
+npm run app -- -- -- ~/projects/GitHub/Parliament
 ```
 
 `--command=<id>` runs any command at startup, e.g. `--command=repos.dashboard`.

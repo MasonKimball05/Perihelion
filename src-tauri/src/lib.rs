@@ -169,7 +169,7 @@ fn paths() -> Paths {
     let s = |p: PathBuf| platform::web_path(p);
     Paths {
         config_dir: s(home.join(".loom")),
-        repos_root: s(home.join("Documents/GitHub")),
+        repos_root: s(home.join("projects/GitHub")),
         home: s(home),
         initial_folder: initial_folder.map(s),
         initial_line: initial_file.as_ref().and(initial_line),

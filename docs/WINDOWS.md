@@ -74,7 +74,7 @@ These parts weren't ported; they fail or do nothing on Windows.
   keeps Python in `.venv\Scripts\python.exe`, not `.venv/bin/python`.
 - **System language servers** found with `xcrun` (clangd from Xcode). Install
   them some other way and add them under `"languageServers"` in settings.
-- **The Repos dashboard** looks in `~/Documents/GitHub`, which matches the
+- **The Repos dashboard** looks in `~/projects/GitHub`, which matches the
   desktop, and `gh` is looked up in Homebrew's folders first; untested.
 - **`npm run tauri build`** (a standalone app): not tried. `tauri.conf.json`
   has Mac-only window options (`titleBarStyle`, `trafficLightPosition`) that
