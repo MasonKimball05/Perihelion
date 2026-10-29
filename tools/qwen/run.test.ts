@@ -31,6 +31,7 @@ describe.skipIf(!task || !dir)("the local model on a task", () => {
       host,
       model,
       contextLength: Number(process.env.QWEN_CTX ?? 0),
+      think: process.env.QWEN_THINK === "off" ? false : undefined,
       maxToolCalls: Number(process.env.QWEN_MAX_CALLS ?? 40),
       check: process.env.QWEN_CHECK,
       tests: process.env.QWEN_TESTS,

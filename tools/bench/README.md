@@ -25,6 +25,7 @@ BENCH_RUN=1 npx vitest run --config tools/bench/vitest.config.ts
 | `BENCH_TASKS` | all | e.g. `fix-scope,false-premise` |
 | `BENCH_REPEAT` | 1 | runs per task (models vary run to run; 3 gives a fairer score) |
 | `BENCH_KEEP` | | `1` keeps each scratch repo, to look at what the model did |
+| `BENCH_THINK` | | `off`: thinking models (qwen3) answer without thinking first, like qwen3-coder |
 
 It needs `node` and Python 3 on the machine running it. Each run writes
 `results/<date>-<model>.md` (a table, then what went wrong) and `.json`.

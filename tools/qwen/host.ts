@@ -103,6 +103,8 @@ export interface RunOptions {
   check?: string;
   /** The run_tests tool's command; default: chosen from the project like the app does. "off": no run_tests. */
   tests?: string;
+  /** false: a thinking model answers without thinking first. */
+  think?: boolean;
   /** Called for each new item, for live progress. */
   onItem?: (i: Item) => void;
 }
@@ -111,7 +113,7 @@ export interface RunOptions {
 export async function runTask(dir: string, task: string, o: RunOptions) {
   const root = fs.realpathSync(dir);
   const started = Date.now();
-  const c = new Conversation(ollamaChat(o.host), () => nodeHost(root), () => ({ model: o.model, contextLength: o.contextLength ?? 0, approval: { approve: "all", askFor: "", skipFor: "" }, maxToolCalls: o.maxToolCalls ?? 40 }));
+  const c = new Conversation(ollamaChat(o.host), () => nodeHost(root), () => ({ model: o.model, contextLength: o.contextLength ?? 0, approval: { approve: "all", askFor: "", skipFor: "" }, maxToolCalls: o.maxToolCalls ?? 40, think: o.think }));
   // A throwaway copy: say yes to everything (build files ask even with approve "all").
   c.subscribe(() => {
     for (const i of c.items) if (i.kind === "tool" && i.status === "waiting") c.answer(i.id, true);

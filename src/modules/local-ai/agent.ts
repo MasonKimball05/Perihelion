@@ -43,6 +43,8 @@ export interface ChatRequest {
   messages: ChatMessage[];
   tools?: unknown[];
   options?: Record<string, unknown>;
+  /** Ollama's think: false turns a thinking model's thinking off. */
+  think?: boolean;
 }
 
 export interface ChatRun {
@@ -80,6 +82,8 @@ export interface Settings {
   maxToolCalls?: number;
   /** Before finishing a message that changed files, check the work against the request once (SELF_CHECK). Default on. */
   selfCheck?: boolean;
+  /** false: ask a thinking model (qwen3) not to think first. Unset leaves the model's default. */
+  think?: boolean;
 }
 
 /**
@@ -845,6 +849,7 @@ export class Conversation {
         messages: this.messages,
         ...(useTools ? { tools: this.offeredTools() } : {}),
         ...(s.contextLength > 0 ? { options: { num_ctx: s.contextLength } } : {}),
+        ...(s.think === false ? { think: false } : {}),
       },
       (c) => {
         if (c.message?.content) text += c.message.content;

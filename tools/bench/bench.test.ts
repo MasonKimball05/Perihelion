@@ -17,6 +17,8 @@ const models = (process.env.BENCH_MODEL ?? "qwen3-coder:30b").split(",").map((m)
 const repeat = Math.max(1, Number(process.env.BENCH_REPEAT ?? 1));
 const only = (process.env.BENCH_TASKS ?? "").split(",").map((t) => t.trim()).filter(Boolean);
 const keep = process.env.BENCH_KEEP === "1";
+// BENCH_THINK=off: thinking models (qwen3) answer without thinking first, as qwen3-coder always does.
+const think = process.env.BENCH_THINK === "off" ? false : undefined;
 
 interface Attempt {
   task: string;
@@ -86,7 +88,7 @@ describe.skipIf(!on)("the benchmark", () => {
           let usage = { input: 0, output: 0 } as { input: number; output: number };
           const t0 = Date.now();
           try {
-            const r = await runTask(dir, task.prompt, { host, model, maxToolCalls: 30, check: "off", tests: task.tests ? task.tests.replaceAll("{python}", PYTHON) : "off", onItem: (i) => process.stdout.write(itemLine(i) + "\n") });
+            const r = await runTask(dir, task.prompt, { host, model, maxToolCalls: 30, think, check: "off", tests: task.tests ? task.tests.replaceAll("{python}", PYTHON) : "off", onItem: (i) => process.stdout.write(itemLine(i) + "\n") });
             items = r.items;
             usage = r.usage;
             const last = items[items.length - 1];

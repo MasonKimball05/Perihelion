@@ -1211,6 +1211,16 @@ describe("run_tests", () => {
     expect(c.allowEdits).toBe(false); // "allow" was about the tests, not edits
   });
 
+  it("asks a thinking model not to think only when told to", async () => {
+    const { host } = fakeHost({});
+    const { chat, requests } = script(say("ok"));
+    await new Conversation(chat, () => host, () => ({ ...settings()(), think: false })).send("hi");
+    expect(requests[0].think).toBe(false);
+    const { chat: chat2, requests: requests2 } = script(say("ok"));
+    await new Conversation(chat2, () => host, settings()).send("hi");
+    expect("think" in requests2[0]).toBe(false); // the model's own default
+  });
+
   it("runs just the target when the model gives one", async () => {
     const { host } = fakeHost({});
     const call = (target: string): ChatChunk[] => [{ message: { content: "", tool_calls: [{ function: { name: "run_tests", arguments: { target } } }] } }, { done: true }];
