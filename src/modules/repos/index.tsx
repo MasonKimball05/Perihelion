@@ -9,12 +9,13 @@ import { registerCommand } from "../../commands";
 import { registerSidebarView, registerTabView, type LoomModule, type ViewTab } from "../../moduleApi";
 import * as api from "../../api";
 import { basename, dirname } from "../../api";
-import { getState, toast } from "../../store";
+import { getState, toast, useStore } from "../../store";
 import { openFile, openFolder, openFolderInNewWindow, openView } from "../../workspace";
 import { ICONS } from "../../ui/Icon";
 import { ReposDashboard } from "./ReposDashboard";
+import { reposRootFrom } from "./root";
 
-let reposRoot = "";
+const currentReposRoot = async () => reposRootFrom(getState().settings.repos.root, await api.paths());
 
 export function openHistory(root: string, repo: string) {
   openView("repos.history", `${repo} — History`, { root, repo });
@@ -53,13 +54,20 @@ function HistoryTab({ tab }: { tab: ViewTab }) {
 function ReposSidebar() {
   const [repos, setRepos] = useState<string[]>([]);
   const [root, setRoot] = useState("");
+  const setting = useStore((s) => s.settings.repos.root);
   useEffect(() => {
+    let stale = false;
     api.paths().then(async (p) => {
-      setRoot(p.reposRoot);
-      const entries = await api.listDir(p.reposRoot).catch(() => []);
+      const dir = reposRootFrom(setting, p);
+      const entries = await api.listDir(dir).catch(() => []);
+      if (stale) return;
+      setRoot(dir);
       setRepos(entries.filter((e) => e.isDir && !e.name.startsWith(".")).map((e) => e.name));
     });
-  }, []);
+    return () => {
+      stale = true;
+    };
+  }, [setting]);
   return (
     <div className="repo-list">
       <div className="sidebar-toolbar">
@@ -92,7 +100,6 @@ export const reposModule: LoomModule = {
   name: "Repos",
   description: "Repo Radar's dashboard and KrakenLite's commit graph, inside Loom.",
   activate() {
-    api.paths().then((p) => (reposRoot = p.reposRoot));
     registerTabView({ id: "repos.dashboard", component: DashboardTab });
     registerTabView({ id: "repos.history", component: HistoryTab });
     registerSidebarView({ id: "repos", title: "Repos", icon: ICONS.repos, order: 20, component: ReposSidebar });
@@ -101,7 +108,7 @@ export const reposModule: LoomModule = {
       category: "Repos",
       title: "Show Dashboard",
       key: "Mod-Shift-r",
-      run: async () => openView("repos.dashboard", "Repos", { root: reposRoot || (await api.paths()).reposRoot }),
+      run: async () => openView("repos.dashboard", "Repos", { root: await currentReposRoot() }),
     });
     registerCommand({ id: "repos.history", category: "Git", title: "Show History (commit graph)", key: "Mod-Shift-h", run: historyForWorkspace });
   },

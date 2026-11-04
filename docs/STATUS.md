@@ -181,10 +181,10 @@ Each takes under a minute. If one misbehaves, tell me which step.
 - **iCloud made duplicate files.** `~/Documents` syncs to iCloud, and with
   this many files changing at once it created " 2" copies (`lib 2.rs`,
   `README 2.md`…). All 36 were identical to your last commit; they're in the
-  Trash under `loom-icloud-duplicate-copies-*`, recoverable. To stop it
-  happening, consider moving `~/Documents/GitHub` somewhere iCloud doesn't
-  sync (a folder in your home directory works); that also keeps
-  `node_modules` out of iCloud.
+  Trash under `loom-icloud-duplicate-copies-*`, recoverable. Fixed on
+  2026-10-26: the repos moved to `~/projects/GitHub`, which iCloud doesn't
+  sync. The Repos folder is now a setting (Settings → Git & AI → Repos
+  folder, or `"repos": { "root": "…" }`).
 - **Night Owl theme**: the theme-import session's test installed it into
   your real `~/.loom/extensions`. Keep it or remove it under Extensions →
   Themes.

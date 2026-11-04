@@ -63,6 +63,8 @@ export interface Settings {
    * `checkCommand` runs after the model changes files ("" picks one, "off" never).
    */
   localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number; checkCommand: string; testCommand: string; inlineModel: string; embedModel: string };
+  /** The Repos module: `root` is the folder of repos it lists ("" = ~/projects/GitHub; "~/…" works). */
+  repos: { root: string };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
   /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
@@ -98,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
   terminal: { fontSize: 13, shell: "" },
   claude: { command: "claude", quickModel: "haiku" },
   localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" },
+  repos: { root: "" },
   disabledModules: [],
   gitLineBlame: false,
 };
@@ -117,6 +120,7 @@ export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to c
   // "autoSave": "onFocusChange",
   // "formatOnSave": true,            // or per language: "[python]": { "formatOnSave": true }
   // "keybindings": { "terminal.toggle": "Mod-j" },
+  // "repos": { "root": "~/projects/GitHub" },   // the folder the Repos sidebar lists
   // "languageServers": { "ruff": null }   // turn off a server, or add your own:
   // "languageServers": { "lua": { "command": "lua-language-server", "args": [], "languages": ["lua"] } }
   // "remote": { "token": "…", "sshHost": "Admin@my-pc" }   // File → Open Folder on Another Machine (src/remote.ts)

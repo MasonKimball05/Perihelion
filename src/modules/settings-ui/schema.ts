@@ -178,6 +178,13 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "bool" },
   },
   {
+    path: ["repos", "root"],
+    section: "tools",
+    label: "Repos folder",
+    description: "The folder whose repos the Repos sidebar and dashboard list. Empty means ~/projects/GitHub.",
+    control: { kind: "text", placeholder: "~/projects/GitHub", mono: true },
+  },
+  {
     path: ["claude", "command"],
     section: "tools",
     label: "Claude command",
