@@ -3,10 +3,10 @@
 // tested there against real repositories.
 
 import { describe, expect, it } from "vitest";
-import { EditorSelection, Text } from "@codemirror/state";
+import { ChangeSet, EditorSelection, Text } from "@codemirror/state";
 import { Chunk } from "@codemirror/merge";
 import { chunkLines, chunkSelection, fingerprint, hasRealSelection, selectedLines } from "./hunks";
-import { revertText } from "./changeGutter";
+import { mapChunk, revertText } from "./changeGutter";
 import { combinedMessage, groupHead, hasSquash, problem, rewritesPushed, toSteps, unchanged, type PlanCommit, type RebaseAction, type Row } from "./RebaseEditor";
 
 const doc = (s: string) => Text.of(s.split("\n"));
@@ -119,5 +119,25 @@ describe("rebase plan", () => {
     expect(rewritesPushed(rows(["pick", "pick", "squash", "pick"]), original)).toBe(false);
     expect(rewritesPushed(rows(["pick", "fixup", "pick", "pick"]), original)).toBe(true);
     expect(rewritesPushed(rows(["pick", "pick", "pick", "pick"], [1, 0, 2, 3]), original)).toBe(true);
+  });
+});
+
+describe("mapChunk", () => {
+  // @codemirror/merge ends a chunk through the last line one past the end.
+  const before = doc("a\nb\nnew");
+  const [chunk] = Chunk.build(doc("a\nb"), before);
+
+  it("moves a chunk that runs to the end of the file without throwing", () => {
+    expect(chunk.toB).toBe(before.length + 1);
+    const typed = ChangeSet.of({ from: before.length, insert: "!" }, before.length);
+    const moved = mapChunk(chunk, typed);
+    expect(moved.fromB).toBe(chunk.fromB);
+    expect(moved.toB).toBe(before.length + 2);
+  });
+
+  it("shifts a chunk when text is typed above it", () => {
+    const typed = ChangeSet.of({ from: 0, insert: "xx" }, before.length);
+    const moved = mapChunk(chunk, typed);
+    expect([moved.fromB, moved.toB]).toEqual([chunk.fromB + 2, chunk.toB + 2]);
   });
 });

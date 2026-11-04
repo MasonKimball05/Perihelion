@@ -14,7 +14,6 @@ import {
   drawSelection,
   dropCursor,
   EditorView,
-  highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
@@ -122,6 +121,31 @@ function rulers(columns: number[]): Extension {
   );
 }
 
+/**
+ * Highlights the lines with an empty cursor, like CodeMirror's
+ * highlightActiveLine, but not lines inside a selection. drawSelection paints
+ * the selection behind the text, so an opaque line highlight (most themes'
+ * lineHighlight is a solid colour) would hide it. VS Code does the same.
+ */
+const activeLine = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.selectionSet) this.decorations = this.build(u.view);
+    }
+    build(view: EditorView) {
+      const mark = Decoration.line({ class: "cm-activeLine" });
+      const starts = new Set<number>();
+      for (const r of view.state.selection.ranges) if (r.empty) starts.add(view.state.doc.lineAt(r.head).from);
+      return Decoration.set([...starts].sort((a, b) => a - b).map((from) => mark.range(from)));
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 /** Makes trailing whitespace visible, faintly. */
 const trailingSpace = ViewPlugin.fromClass(
   class {
@@ -225,7 +249,7 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
     autocompletion({ activateOnTyping: true, maxRenderedOptions: 80, override: completionSources }),
     rectangularSelection(),
     crosshairCursor(),
-    highlightActiveLine(),
+    activeLine,
     highlightSelectionMatches(),
     trailingSpace,
     editorTheme,

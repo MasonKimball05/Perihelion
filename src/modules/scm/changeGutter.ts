@@ -7,7 +7,7 @@
 // editor's live text, so markers follow your typing. Staging needs the file
 // saved, because git stages what's on disk.
 
-import { StateEffect, StateField, Text, type Extension } from "@codemirror/state";
+import { StateEffect, StateField, Text, type ChangeDesc, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType, gutter, type DecorationSet } from "@codemirror/view";
 import { Chunk } from "@codemirror/merge";
 import { getState, toast } from "../../store";
@@ -30,6 +30,23 @@ interface Changes {
 const setChanges = StateEffect.define<Changes | null>();
 const setPeek = StateEffect.define<number | null>();
 
+/**
+ * Maps a chunk position through an edit. A chunk that runs to the end of the
+ * file ends one past the last character (that's how @codemirror/merge marks
+ * "through the final line"), which ChangeDesc.mapPos rejects; keep that
+ * overhang instead of throwing, which would cancel the keystroke.
+ */
+export function mapChunkPos(changes: ChangeDesc, pos: number, assoc: -1 | 1): number {
+  const len = changes.length;
+  return pos > len ? changes.mapPos(len, assoc) + (pos - len) : changes.mapPos(pos, assoc);
+}
+
+/** A chunk's place in the editor after an edit, until the next recompute. */
+export function mapChunk(c: Chunk, changes: ChangeDesc): Chunk {
+  const from = mapChunkPos(changes, c.fromB, -1);
+  return new Chunk(c.changes, c.fromA, c.toA, from, Math.max(from, mapChunkPos(changes, c.toB, 1)));
+}
+
 const changesField = StateField.define<Changes | null>({
   create: () => null,
   update(v, tr) {
@@ -38,7 +55,7 @@ const changesField = StateField.define<Changes | null>({
     if (!v || !tr.docChanged) return v;
     return {
       ...v,
-      chunks: v.chunks.map((c) => new Chunk(c.changes, c.fromA, c.toA, tr.changes.mapPos(c.fromB, -1), Math.max(tr.changes.mapPos(c.fromB, -1), tr.changes.mapPos(c.toB, 1)))),
+      chunks: v.chunks.map((c) => mapChunk(c, tr.changes)),
     };
   },
 });
@@ -48,7 +65,7 @@ const peekField = StateField.define<number | null>({
   create: () => null,
   update(v, tr) {
     for (const e of tr.effects) if (e.is(setPeek)) return e.value;
-    return v === null ? null : tr.docChanged ? tr.changes.mapPos(v) : v;
+    return v === null ? null : tr.docChanged ? mapChunkPos(tr.changes, v, 1) : v;
   },
 });
 
