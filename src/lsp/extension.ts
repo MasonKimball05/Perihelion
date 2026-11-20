@@ -4,6 +4,7 @@
 
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, ViewPlugin } from "@codemirror/view";
+import { localSymbolAt, localSymbolMarkdown } from "../editor/localHover";
 import { snippet, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { lspManager } from "./manager";
 import { convertSnippet, toLsp, uriToPath, type LspPosition } from "./positions";
@@ -79,8 +80,14 @@ function completionSource(path: string, languageId: string) {
 
 type Hover = { contents: string | { value: string } | (string | { value: string })[] } | null;
 
-function hoverSource(path: string) {
+function hoverSource(path: string, languageId: string) {
   return hoverTooltip(async (view, pos) => {
+    // No server for this file (or none that hovers): guess from the text instead.
+    if (!(await lspManager.canAnswer(path, "hoverProvider").catch(() => false))) {
+      const sym = localSymbolAt(view.state, pos);
+      if (!sym) return null;
+      return { pos: sym.from, end: sym.to, above: true, create: () => ({ dom: renderMarkdown(localSymbolMarkdown(sym, languageId)) }) };
+    }
     let res: Hover;
     try {
       res = await lspManager.requestFirst<Hover>(path, "textDocument/hover", "hoverProvider", { position: toLsp(view.state.doc, pos) });
@@ -145,7 +152,7 @@ export function lspExtension(path: string, languageId: string): Extension {
     }),
     // Added *alongside* the language's own completions (keywords, snippets).
     EditorState.languageData.of(() => [{ autocomplete: completions }]),
-    hoverSource(path),
+    hoverSource(path, languageId),
     keymap.of([{ key: "F12", run: (view) => (goToDefinition(view, path), true) }]),
     // Cmd+click a name to jump to where it's defined.
     EditorView.domEventHandlers({

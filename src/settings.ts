@@ -33,6 +33,8 @@ export interface Settings {
   wordWrap: boolean;
   lineNumbers: boolean;
   rulers: number[]; // vertical guide lines at these columns, e.g. [80, 100]
+  /** Colour (), [] and {} by how deeply they're nested (rainbow brackets). */
+  bracketColors: boolean;
   /** File-type icons in the explorer, tabs, quick open and search results. */
   fileIcons: boolean;
   autoSave: "off" | "onFocusChange";
@@ -42,6 +44,12 @@ export interface Settings {
    * Per language: "[python]": { "formatOnSave": true } (see languageSetting).
    */
   formatOnSave: boolean;
+  /**
+   * Format JavaScript, TypeScript, JSON, CSS, Markdown, YAML, HTML and Vue with
+   * the built-in Prettier (using the project's .prettierrc) instead of a
+   * language server. See src/editor/prettier.ts.
+   */
+  prettier: boolean;
   /** Code action kinds to run on save, e.g. ["source.organizeImports", "source.fixAll"]. */
   codeActionsOnSave: string[];
   /** Command id → key, e.g. "palette.files": "Mod-p". "" unbinds. */
@@ -86,10 +94,12 @@ export const DEFAULT_SETTINGS: Settings = {
   wordWrap: false,
   lineNumbers: true,
   rulers: [],
+  bracketColors: true,
   fileIcons: true,
   autoSave: "off",
   trimTrailingWhitespace: true,
   formatOnSave: false,
+  prettier: true,
   codeActionsOnSave: [],
   keybindings: {},
   languageServers: {

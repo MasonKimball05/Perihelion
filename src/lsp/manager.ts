@@ -23,7 +23,7 @@ import { deepMerge } from "../settings";
 import { viewsForPath } from "../editor/registry";
 import { LspClient } from "./client";
 import { fromLsp, pathToUri, uriToPath, type LspPosition } from "./positions";
-import { section, serversFor, type ServerConfig } from "./servers";
+import { hasRootMarker, section, serversFor, type ServerConfig } from "./servers";
 import { currentServers } from "./catalog";
 
 interface Server {
@@ -252,6 +252,10 @@ class LspManager {
     for (const config of this.configsFor(d.languageId)) {
       if (d.servers.has(config.name)) continue;
       d.servers.add(config.name); // claim it now so a second attach doesn't double-open
+      if (config.rootMarkers && !(await this.markerAbove(path, config.rootMarkers))) {
+        d.servers.delete(config.name);
+        continue;
+      }
       const s = await this.server(config);
       if (!s || this.docs.get(path) !== d) {
         d.servers.delete(config.name);
@@ -261,6 +265,22 @@ class LspManager {
         textDocument: { uri: pathToUri(path), languageId: d.languageId, version: d.version, text: d.text() },
       });
     }
+  }
+
+  /** Folder listings for root-marker checks, so opening ten files in one folder lists it once. */
+  private folderNames = new Map<string, Promise<string[]>>();
+  private markerAbove(path: string, markers: string[]): Promise<boolean> {
+    const root = getState().root;
+    if (!root) return Promise.resolve(false);
+    return hasRootMarker(path, root, markers, (dir) => {
+      let p = this.folderNames.get(dir);
+      if (!p) {
+        p = api.listDir(dir).then((es) => es.map((e) => e.name));
+        this.folderNames.set(dir, p);
+        setTimeout(() => this.folderNames.delete(dir), 30_000); // a Package.swift added later counts
+      }
+      return p;
+    });
   }
 
   /** Called on every keystroke; servers hear about it once typing pauses. */
@@ -319,6 +339,11 @@ class LspManager {
     const out: Server[] = [];
     for (const s of this.openIn(d)) if ((await s.ready) && s.capabilities[capability]) out.push(s);
     return out;
+  }
+
+  /** Whether any server the document is open in advertises `capability`. */
+  async canAnswer(path: string, capability: string): Promise<boolean> {
+    return (await this.capable(path, capability)).length > 0;
   }
 
   /** Asks every capable server; returns the answers that aren't empty (completion). */

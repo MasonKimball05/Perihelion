@@ -34,10 +34,12 @@ const SAFE_KEYS: (keyof Settings)[] = [
   "wordWrap",
   "lineNumbers",
   "rulers",
+  "bracketColors",
   "fileIcons",
   "autoSave",
   "trimTrailingWhitespace",
   "formatOnSave",
+  "prettier",
   "codeActionsOnSave",
 ];
 

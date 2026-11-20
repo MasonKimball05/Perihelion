@@ -64,6 +64,9 @@ pub struct Recipe {
     pub replaces: &'static [&'static str],
     /// Works, but rough edges (needs a matching project, partial features).
     pub experimental: bool,
+    /// Only attach to files with one of these in a parent folder (sourcekit-lsp
+    /// needs a Package.swift, or every name from another file is an error).
+    pub root_markers: &'static [&'static str],
 }
 
 /// `initializationOptions` and `workspace/configuration` answers. "${ext}" in a
@@ -99,6 +102,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["--stdio"],
             replaces: &["python"],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "ruff",
@@ -110,6 +114,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["server"],
             replaces: &[],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "rust-analyzer",
@@ -121,6 +126,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &[],
             replaces: &["rust"],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "yaml",
@@ -132,6 +138,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["--stdio"],
             replaces: &[],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "svelte",
@@ -143,6 +150,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["--stdio"],
             replaces: &[],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "tailwindcss",
@@ -154,6 +162,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["--stdio"],
             replaces: &[],
             experimental: true,
+            root_markers: &[],
         },
         Recipe {
             id: "clangd",
@@ -165,6 +174,43 @@ pub fn catalog() -> Vec<Recipe> {
             args: &[],
             replaces: &[],
             experimental: false,
+            root_markers: &[],
+        },
+        Recipe {
+            id: "sourcekit-lsp",
+            label: "SourceKit-LSP",
+            description: "Swift and Objective-C, using the sourcekit-lsp that comes with Xcode. Best in a Swift package (Package.swift).",
+            languages: &["swift", "objective-c", "objective-cpp"],
+            source: System { install: "xcode-select --install" },
+            launch: Binary("sourcekit-lsp"),
+            args: &[],
+            replaces: &["swift"],
+            experimental: false,
+            root_markers: &["Package.swift"],
+        },
+        Recipe {
+            id: "ruby-lsp",
+            label: "Ruby LSP",
+            description: "Ruby and Rails, from Shopify. Install it with the gem command for the Ruby your project uses.",
+            languages: &["ruby"],
+            source: System { install: "gem install ruby-lsp" },
+            launch: Binary("ruby-lsp"),
+            args: &[],
+            replaces: &["ruby"],
+            experimental: true,
+            root_markers: &[],
+        },
+        Recipe {
+            id: "bash",
+            label: "Bash",
+            description: "Shell scripts: hover docs for commands, go to definition for functions and variables.",
+            languages: &["shellscript"],
+            source: System { install: "npm install -g bash-language-server" },
+            launch: Binary("bash-language-server"),
+            args: &["start"],
+            replaces: &["bash"],
+            experimental: true,
+            root_markers: &[],
         },
         Recipe {
             id: "gopls",
@@ -176,6 +222,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &[],
             replaces: &["go"],
             experimental: false,
+            root_markers: &[],
         },
         Recipe {
             id: "typescript",
@@ -187,6 +234,7 @@ pub fn catalog() -> Vec<Recipe> {
             args: &["--stdio"],
             replaces: &["typescript"],
             experimental: false,
+            root_markers: &[],
         },
     ]
 }
@@ -244,6 +292,7 @@ pub struct ServerInfo {
     pub settings: Value,
     pub replaces: Vec<String>,
     pub experimental: bool,
+    pub root_markers: Vec<String>,
 }
 
 /// Replaces "${ext}" in every string inside `v`.
@@ -280,6 +329,7 @@ pub fn describe(root: &Path) -> Vec<ServerInfo> {
                 settings,
                 replaces: r.replaces.iter().map(|s| s.to_string()).collect(),
                 experimental: r.experimental,
+                root_markers: r.root_markers.iter().map(|s| s.to_string()).collect(),
             };
             match &r.source {
                 Source::OpenVsx { publisher, name, .. } => {

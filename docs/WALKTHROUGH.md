@@ -62,6 +62,13 @@ tokenizers ported from CodeMirror 5, wrapped in a `StreamLanguage`. They don't
 build a full syntax tree, so no code folding by structure, but colours are all
 highlighting needs. To add a language, map its extension in `languages.ts`.
 
+Bracket colours (`bracketColors.ts`) work on top of either kind: depth comes
+from counting brackets from the top of the file, skipping the string and
+comment ranges the highlighter reports. Counting the whole file on every
+keystroke would slow long files down, so the open brackets are saved every
+200 lines and only the part from the last good checkpoint to the bottom of
+the screen is counted again.
+
 ## 3. Language servers (the "IDE" part)
 
 Completion, errors, hover docs and go-to-definition don't come from the
@@ -127,6 +134,19 @@ diagnostics (labelled by source), combines completions, and asks only
 servers that advertise a feature (`completionProvider`, `hoverProvider`):
 Ruff has no completion, so it's never asked for any.
 
+Some servers only make sense inside a project: sourcekit-lsp, given a Swift
+file with no Package.swift above it, can't see the rest of the app and flags
+every name from another file as an error. Its catalog entry lists
+`root_markers: ["Package.swift"]`, and Loom only opens a file in it when one
+exists in a parent folder (`hasRootMarker` in `src/lsp/servers.ts`).
+
+When no server for the file answers hovers at all (Lua, TOML, or a Swift file
+outside a package), `src/editor/localHover.ts` guesses from the
+text instead: the nearest line above that declares the name (`let x`,
+`def x`, `x = …`, a parameter) and how often it's used in the file. It asks
+the highlighter what's under the mouse first, so keywords, strings and
+comments get no card.
+
 ### Rename, references and formatting: edits, not text
 
 Rename (F2), Format Document (⇧⌥F) and format on save don't get new text
@@ -138,6 +158,17 @@ into sorted, non-overlapping offset changes (applied back to front, or to
 CodeMirror in one transaction), keeping the spec's rule that inserts at the
 same position stay in array order. That file is pure and tested
 (`edits.test.ts`), including CRLF files and emoji (UTF-16 again).
+
+JavaScript, TypeScript, JSON, CSS, Markdown, YAML, HTML and Vue skip the
+server and go to Prettier (`src/editor/prettier.ts`), which returns the whole
+formatted text, not edits. Loom diffs old against new (`minimalChange`: the
+common start and end stay, only the middle is replaced) and puts the cursor
+where Prettier's `cursorOffset` says it went, so formatting doesn't reset
+your place or swallow undo history. Prettier runs as its browser build, and
+each language's plugin is a separate chunk loaded the first time you format
+that language. Settings come from the nearest `.prettierrc` or
+`package.json` "prettier" key; `prettier.config.js` would mean running the
+project's code, so it's skipped with a note.
 
 Rename answers with a `WorkspaceEdit` that can span the whole project, in
 one of two shapes: `changes` (uri → edits) or, because Loom says it supports

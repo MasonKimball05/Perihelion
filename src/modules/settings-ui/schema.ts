@@ -130,6 +130,13 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "bool" },
   },
   {
+    path: ["bracketColors"],
+    section: "editor",
+    label: "Bracket colors",
+    description: "Color (), [] and {} by how deeply they're nested, so matching pairs share a color. A closer with no opener shows in red.",
+    control: { kind: "bool" },
+  },
+  {
     path: ["rulers"],
     section: "editor",
     label: "Rulers",
@@ -167,7 +174,14 @@ export const SETTINGS: SettingDef[] = [
     path: ["formatOnSave"],
     section: "editor",
     label: "Format on save",
-    description: "Ask the language server to format the file each time you save. Per language in settings.json: \"[python]\": { \"formatOnSave\": true }.",
+    description: "Format the file each time you save, with Prettier or the language server. Per language in settings.json: \"[python]\": { \"formatOnSave\": true }.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["prettier"],
+    section: "editor",
+    label: "Prettier formatting",
+    description: "Format JavaScript, TypeScript, JSON, CSS, Markdown, YAML, HTML and Vue with the built-in Prettier, using the project's .prettierrc. Off: a language server formats them, if one can.",
     control: { kind: "bool" },
   },
   {

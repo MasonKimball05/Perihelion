@@ -30,6 +30,8 @@ export interface CatalogEntry {
   settings: unknown;
   replaces: string[];
   experimental: boolean;
+  /** Only for files with one of these in a parent folder (sourcekit-lsp: Package.swift). */
+  rootMarkers: string[];
 }
 
 export interface ServerConfig {
@@ -42,6 +44,8 @@ export interface ServerConfig {
   initializationOptions?: unknown;
   /** Answers to the server's `workspace/configuration` requests, by section. */
   settings?: unknown;
+  /** Only open files with one of these in a parent folder (up to the workspace root). */
+  rootMarkers?: string[];
 }
 
 /** Before servers declared their languages, a settings key *was* the language. */
@@ -74,6 +78,7 @@ export function effectiveServers(fromSettings: Record<string, LanguageServer | n
       languages: c.languages,
       initializationOptions: c.initializationOptions ?? undefined,
       settings: c.settings ?? undefined,
+      ...(c.rootMarkers?.length ? { rootMarkers: c.rootMarkers } : {}),
     });
   }
   return out;
@@ -92,4 +97,18 @@ export function section(settings: unknown, name: string | undefined): unknown {
     v = (v as Record<string, unknown>)[part];
   }
   return v ?? {};
+}
+
+/**
+ * Whether `file` has one of `markers` in its folder or a parent, stopping at
+ * `root` (the open workspace). `names(dir)` lists a folder's entries.
+ */
+export async function hasRootMarker(file: string, root: string, markers: string[], names: (dir: string) => Promise<string[]>): Promise<boolean> {
+  const top = root.replace(/\/+$/, "");
+  for (let dir = file.slice(0, file.lastIndexOf("/")); dir.length >= top.length && dir.startsWith(top); dir = dir.slice(0, dir.lastIndexOf("/"))) {
+    const here = await names(dir).catch(() => [] as string[]);
+    if (markers.some((m) => here.includes(m))) return true;
+    if (dir === top || !dir.includes("/")) break;
+  }
+  return false;
 }

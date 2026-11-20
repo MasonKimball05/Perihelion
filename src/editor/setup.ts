@@ -40,6 +40,7 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { lintGutter, lintKeymap } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 import type { Settings } from "../settings";
+import { bracketColors } from "./bracketColors";
 
 /** Syntax colours point at CSS variables, so themes swap without touching editors. */
 export const loomHighlight = HighlightStyle.define([
@@ -201,6 +202,7 @@ export const compartments = {
   wrap: new Compartment(),
   gutter: new Compartment(),
   rulers: new Compartment(),
+  brackets: new Compartment(),
   readOnly: new Compartment(),
 };
 
@@ -211,6 +213,7 @@ export function settingsExtensions(s: Settings) {
     wrap: s.wordWrap ? EditorView.lineWrapping : [],
     gutter: s.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     rulers: rulers(s.rulers),
+    brackets: s.bracketColors ? bracketColors : [],
   };
 }
 
@@ -224,6 +227,7 @@ export function reconfigureAll(views: Iterable<EditorView>, s: Settings) {
         compartments.wrap.reconfigure(ext.wrap),
         compartments.gutter.reconfigure(ext.gutter),
         compartments.rulers.reconfigure(ext.rulers),
+        compartments.brackets.reconfigure(ext.brackets),
       ],
     });
   }
@@ -236,6 +240,7 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
     compartments.indent.of(ext.indent),
     compartments.wrap.of(ext.wrap),
     compartments.rulers.of(ext.rulers),
+    compartments.brackets.of(ext.brackets),
     compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
     highlightSpecialChars(),
     history(),

@@ -11,7 +11,7 @@ import { contrast, mix, THEMES } from "./themes";
 import { fuzzyFilter, fuzzyMatch } from "./fuzzy";
 import { convertSnippet, fromLsp, pathToUri, toLsp, uriToPath } from "./lsp/positions";
 import { LspClient, RpcError } from "./lsp/client";
-import { effectiveServers, section, serversFor, type CatalogEntry } from "./lsp/servers";
+import { effectiveServers, hasRootMarker, section, serversFor, type CatalogEntry } from "./lsp/servers";
 import { lineStats } from "./modules/scm/DiffTab";
 import { currentFileConfig, detect, expand, makeTargets, parseRunFile, runFileTemplate, shellQuote } from "./modules/run/config";
 import { findFileLinks } from "./modules/terminal/links";
@@ -533,9 +533,29 @@ describe("which language servers run", () => {
   const entry = (id: string, languages: string[], extra: Partial<CatalogEntry> = {}): CatalogEntry => ({
     id, label: id, description: "", languages, source: "openvsx", extension: `pub.${id}`, installCommand: null,
     installedVersion: "1.0", available: true, problem: null, command: `/ext/${id}`, args: [], initializationOptions: null,
-    settings: null, replaces: [], experimental: false, ...extra,
+    settings: null, replaces: [], experimental: false, rootMarkers: [], ...extra,
   });
   const pyright = { python: { command: "pyright-langserver", args: ["--stdio"] } };
+
+  it("passes a server's root markers through", () => {
+    const [sk] = effectiveServers({}, [entry("sourcekit-lsp", ["swift"], { rootMarkers: ["Package.swift"] })]);
+    expect(sk.rootMarkers).toEqual(["Package.swift"]);
+    expect(effectiveServers({}, [entry("ruff", ["python"])])[0].rootMarkers).toBeUndefined();
+  });
+
+  it("finds a root marker in the file's folder or a parent, not above the workspace", async () => {
+    const tree: Record<string, string[]> = {
+      "/w": ["README.md"],
+      "/w/app": ["Package.swift", "Sources"],
+      "/w/app/Sources/App": ["main.swift"],
+      "/w/loose": ["Embedded.swift"],
+      "/": ["Package.swift"],
+    };
+    const names = async (dir: string) => tree[dir] ?? [];
+    expect(await hasRootMarker("/w/app/Sources/App/main.swift", "/w", ["Package.swift"], names)).toBe(true);
+    expect(await hasRootMarker("/w/loose/Embedded.swift", "/w", ["Package.swift"], names)).toBe(false);
+    expect(await hasRootMarker("/w/app/Package.swift", "/w/", ["Package.swift"], names)).toBe(true);
+  });
 
   it("runs the bundled pyright when nothing is installed", () => {
     const all = effectiveServers(pyright, [entry("ruff", ["python"], { available: false, command: null })]);

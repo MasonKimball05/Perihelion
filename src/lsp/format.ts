@@ -5,11 +5,16 @@
 // Not every server formats. A Python file is open in basedpyright (no
 // formatter) and Ruff (a formatter), so the request goes to the first server
 // that advertises documentFormattingProvider.
+//
+// Languages Prettier handles (JS/TS, JSON, CSS, Markdown, YAML, HTML, Vue)
+// go to the built-in Prettier instead, unless "prettier": false
+// (src/editor/prettier.ts).
 
 import type { EditorView } from "@codemirror/view";
 import { getState, toast } from "../store";
 import { languageSetting } from "../settings";
 import { languageFor } from "../editor/languages";
+import { formatWithPrettier, prettierParser } from "../editor/prettier";
 import { lspManager } from "./manager";
 import { toLsp } from "./positions";
 import { applyEditsToView } from "./apply";
@@ -33,7 +38,32 @@ interface FormatOpts {
 }
 
 /** Formats the document (or a range) in place. Resolves true if anything changed. */
+/** Whether Prettier formats this file (it handles the language, and the setting is on). */
+export function usesPrettier(path: string): boolean {
+  return getState().settings.prettier && prettierParser(languageFor(path).id, path) !== null;
+}
+
+const notedSkipped = new Set<string>();
+
+async function prettierFormat(view: EditorView, path: string, o: FormatOpts): Promise<boolean> {
+  try {
+    const { changed, config } = await formatWithPrettier(view, path, languageFor(path).id, getState().root, o.range);
+    if (config.skipped && !config.source && !o.quiet && !notedSkipped.has(config.skipped)) {
+      notedSkipped.add(config.skipped);
+      toast(`Formatted with Prettier's defaults: Loom doesn't run ${config.skipped.slice(config.skipped.lastIndexOf("/") + 1)}. Put the settings in .prettierrc to use them.`);
+    }
+    return changed;
+  } catch (e) {
+    // A syntax error: Prettier says where. Show the first line, not the code frame.
+    const msg = String(e instanceof Error ? e.message : e).split("\n")[0];
+    if (!o.quiet) toast(`Prettier couldn't format this file: ${msg}`, "error");
+    else toast(`Saved without formatting: ${msg}`, "error");
+    return false;
+  }
+}
+
 export async function formatDocument(view: EditorView, path: string, o: FormatOpts = {}): Promise<boolean> {
+  if (usesPrettier(path)) return prettierFormat(view, path, o);
   const lang = languageFor(path);
   const capability = o.range ? "documentRangeFormattingProvider" : "documentFormattingProvider";
   const [server] = await lspManager.handles(path, capability);
@@ -68,6 +98,10 @@ const warned = new Set<string>();
 export async function formatOnSave(path: string, view: EditorView) {
   const lang = languageFor(path);
   if (!languageSetting(getState().settings, lang.id, "formatOnSave")) return;
+  if (usesPrettier(path)) {
+    await prettierFormat(view, path, { quiet: true });
+    return;
+  }
   if (!(await lspManager.handles(path, "documentFormattingProvider")).length) {
     // Say so once per language, not on every ⌘S.
     if (!warned.has(lang.id)) toast(`Format on save is on, but no language server formats ${lang.name} here.`);
