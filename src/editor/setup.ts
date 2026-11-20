@@ -51,7 +51,7 @@ export const loomHighlight = HighlightStyle.define([
   { tag: [t.definition(t.function(t.variableName))], color: "var(--fn)" },
   { tag: [t.typeName, t.className, t.namespace, t.definition(t.typeName)], color: "var(--type)" },
   { tag: [t.propertyName, t.attributeName], color: "var(--prop)" },
-  { tag: [t.variableName, t.definition(t.variableName)], color: "var(--variable)" },
+  { tag: [t.variableName, t.definition(t.variableName), t.special(t.variableName)], color: "var(--variable)" },
   { tag: [t.operator, t.punctuation, t.separator], color: "var(--op)" },
   { tag: [t.constant(t.variableName), t.standard(t.variableName), t.self, t.atom], color: "var(--constant)" },
   { tag: [t.tagName, t.angleBracket], color: "var(--prop)" },
@@ -61,6 +61,9 @@ export const loomHighlight = HighlightStyle.define([
   { tag: t.link, color: "var(--accent)", textDecoration: "underline" },
   { tag: t.meta, color: "var(--muted)" },
   { tag: t.invalid, color: "var(--error)" },
+  // Diffs and patches: added and removed lines.
+  { tag: t.inserted, color: "var(--added)" },
+  { tag: t.deleted, color: "var(--error)" },
 ]);
 
 const editorTheme = EditorView.theme({

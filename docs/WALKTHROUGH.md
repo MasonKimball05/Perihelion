@@ -56,9 +56,11 @@ alive while hidden. That's why undo history and scroll position survive
 switching tabs. `src/editor/registry.ts` maps tab ids to views.
 
 Syntax highlighting comes from Lezer parsers (`@codemirror/lang-*`): real
-incremental parsers, not regexes. `languages.ts` also has a tiny hand-written
-`StreamLanguage` for shell scripts, which shows how you'd add a language
-CodeMirror doesn't ship.
+incremental parsers, not regexes. Languages without one (Swift, Ruby, Kotlin,
+C#, TOML, shell and about 50 more) use `@codemirror/legacy-modes`: line-by-line
+tokenizers ported from CodeMirror 5, wrapped in a `StreamLanguage`. They don't
+build a full syntax tree, so no code folding by structure, but colours are all
+highlighting needs. To add a language, map its extension in `languages.ts`.
 
 ## 3. Language servers (the "IDE" part)
 
