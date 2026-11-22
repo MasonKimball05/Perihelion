@@ -11,7 +11,7 @@ import { contrast, mix, THEMES } from "./themes";
 import { fuzzyFilter, fuzzyMatch } from "./fuzzy";
 import { convertSnippet, fromLsp, pathToUri, toLsp, uriToPath } from "./lsp/positions";
 import { LspClient, RpcError } from "./lsp/client";
-import { effectiveServers, hasRootMarker, section, serversFor, type CatalogEntry } from "./lsp/servers";
+import { effectiveServers, hasRootMarker, section, serversFor, swiftPackageOwns, type CatalogEntry } from "./lsp/servers";
 import { lineStats } from "./modules/scm/DiffTab";
 import { currentFileConfig, detect, expand, makeTargets, parseRunFile, runFileTemplate, shellQuote } from "./modules/run/config";
 import { findFileLinks } from "./modules/terminal/links";
@@ -555,6 +555,34 @@ describe("which language servers run", () => {
     expect(await hasRootMarker("/w/app/Sources/App/main.swift", "/w", ["Package.swift"], names)).toBe(true);
     expect(await hasRootMarker("/w/loose/Embedded.swift", "/w", ["Package.swift"], names)).toBe(false);
     expect(await hasRootMarker("/w/app/Package.swift", "/w/", ["Package.swift"], names)).toBe(true);
+  });
+
+  it("knows which files a Swift package's targets cover", () => {
+    // Wort: the package holds only the library; the app is built by an Xcode project.
+    const wort = `let package = Package(
+    name: "Wort",
+    products: [.library(name: "WortApp2", targets: ["WortCore"])], // a product name isn't a target
+    targets: [
+        .target(name: "WortCore", resources: [.process("Resources")]),
+        .testTarget(name: "WortCoreTests", dependencies: ["WortCore"]),
+    ]
+)`;
+    expect(swiftPackageOwns("Sources/WortCore/Streak.swift", wort)).toBe(true);
+    expect(swiftPackageOwns("Tests/WortCoreTests/StreakTests.swift", wort)).toBe(true);
+    expect(swiftPackageOwns("Sources/WortApp/Store.swift", wort)).toBe(false);
+    expect(swiftPackageOwns("Sources/WortApp2/x.swift", wort)).toBe(false);
+    expect(swiftPackageOwns("Package.swift", wort)).toBe(true);
+    // A target with its own folder.
+    const custom = `.executableTarget(name: "App", path: "native/App/"),\n// .target(name: "Old")`;
+    expect(swiftPackageOwns("native/App/main.swift", custom)).toBe(true);
+    expect(swiftPackageOwns("Sources/Old/a.swift", custom)).toBe(false);
+  });
+
+  it("keeps looking upward when a marker doesn't own the file", async () => {
+    const names = async (dir: string) => ({ "/w": ["Package.swift"], "/w/app": ["Package.swift"] } as Record<string, string[]>)[dir] ?? [];
+    const owns = async (_m: string, dir: string) => dir === "/w";
+    expect(await hasRootMarker("/w/app/Sources/X/a.swift", "/w", ["Package.swift"], names, owns)).toBe(true);
+    expect(await hasRootMarker("/w/app/Sources/X/a.swift", "/w", ["Package.swift"], names, async () => false)).toBe(false);
   });
 
   it("runs the bundled pyright when nothing is installed", () => {

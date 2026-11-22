@@ -138,14 +138,24 @@ Some servers only make sense inside a project: sourcekit-lsp, given a Swift
 file with no Package.swift above it, can't see the rest of the app and flags
 every name from another file as an error. Its catalog entry lists
 `root_markers: ["Package.swift"]`, and Loom only opens a file in it when one
-exists in a parent folder (`hasRootMarker` in `src/lsp/servers.ts`).
+exists in a parent folder (`hasRootMarker` in `src/lsp/servers.ts`) *and*
+that package's targets cover the file (`swiftPackageOwns`: Sources/<target>,
+Tests/<target>, or a target's `path:`). An app built by an Xcode project
+often sits beside a Package.swift that only holds its libraries; sourcekit-lsp
+can't type-check the app's files and answers hovers with `let x: _`.
 
 When no server for the file answers hovers at all (Lua, TOML, or a Swift file
-outside a package), `src/editor/localHover.ts` guesses from the
-text instead: the nearest line above that declares the name (`let x`,
-`def x`, `x = …`, a parameter) and how often it's used in the file. It asks
-the highlighter what's under the mouse first, so keywords, strings and
-comments get no card.
+outside a package), `src/editor/localHover.ts` guesses from the text instead.
+It finds the nearest line above that declares the name (`let x`, `def x`,
+`case x`, `x = …`, a parameter, a loop variable) and shows it as code: the
+whole signature when it runs over several lines, or `name: Type` and "Parameter
+of has(…)" for a parameter. The doc comment above it (`///`, `/** */`, `#`,
+`--`) comes too, and "Declared on line 12" is a link. When this file doesn't
+declare the name, the project search looks for an explicit declaration
+(`class X`, `enum X`, `func X`…) elsewhere, prefers the same language and the
+nearest folder, and reads that file for the details; answers are cached for
+30 seconds. It asks the highlighter what's under the mouse first, so keywords,
+strings, comments and literals get no card.
 
 ### Rename, references and formatting: edits, not text
 

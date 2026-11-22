@@ -4,12 +4,13 @@
 
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, ViewPlugin } from "@codemirror/view";
-import { localSymbolAt, localSymbolMarkdown } from "../editor/localHover";
+import { cardFooter, describeDeclaration, localSymbolAt, pickDeclaration, workspaceDeclarationQuery, worthShowing, type LocalSymbol } from "../editor/localHover";
+import * as api from "../api";
 import { snippet, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { lspManager } from "./manager";
 import { convertSnippet, toLsp, uriToPath, type LspPosition } from "./positions";
 import { openFile } from "../workspace";
-import { toast } from "../store";
+import { getState, toast } from "../store";
 import { renderMarkdown } from "./markdown";
 import { lightbulb } from "./lightbulb";
 import { peekExtension } from "./peek";
@@ -86,7 +87,9 @@ function hoverSource(path: string, languageId: string) {
     if (!(await lspManager.canAnswer(path, "hoverProvider").catch(() => false))) {
       const sym = localSymbolAt(view.state, pos);
       if (!sym) return null;
-      return { pos: sym.from, end: sym.to, above: true, create: () => ({ dom: renderMarkdown(localSymbolMarkdown(sym, languageId)) }) };
+      if (!sym.declaration) sym.declaration = await declarationElsewhere(path, sym.name);
+      if (!worthShowing(sym)) return null;
+      return { pos: sym.from, end: sym.to, above: true, create: () => ({ dom: localCard(sym, path, languageId) }) };
     }
     let res: Hover;
     try {
@@ -104,6 +107,58 @@ function hoverSource(path: string, languageId: string) {
       create: () => ({ dom: renderMarkdown(md) }),
     };
   });
+}
+
+// ---------- the hover card for files without a server ----------
+
+/** Project-search answers by name, for a while, so resting on a name twice doesn't search twice. */
+const elsewhere = new Map<string, { at: number; result: Promise<LocalSymbol["declaration"]> }>();
+
+/** Where another file in the project declares `name` (null if none does, or there's no project). */
+function declarationElsewhere(path: string, name: string): Promise<LocalSymbol["declaration"]> {
+  const root = getState().root?.replace(/\/+$/, "");
+  const query = workspaceDeclarationQuery(name);
+  if (!root || !query || !path.startsWith(root + "/")) return Promise.resolve(null);
+  const key = `${root}\n${name}`;
+  const cached = elsewhere.get(key);
+  if (cached && Date.now() - cached.at < 30_000) return cached.result;
+  const result = (async () => {
+    const { hits } = await api.search(root, query, true, true);
+    const hit = pickDeclaration(hits, path.slice(root.length + 1));
+    if (!hit) return null;
+    // Read that file for the doc comment and a signature that runs over lines.
+    const lines = (await api.readFile(`${root}/${hit.path}`)).text.split("\n");
+    const kind = "declaration" as const;
+    return { ...describeDeclaration((n) => lines[n - 1] ?? "", lines.length, hit.line, name, kind), here: false, path: hit.path };
+  })().catch(() => null);
+  elsewhere.set(key, { at: Date.now(), result });
+  return result;
+}
+
+/** The card: the declaration as code, its doc comment, then where it is (a link) and how often it's used. */
+function localCard(sym: LocalSymbol, path: string, languageId: string): HTMLElement {
+  const d = sym.declaration;
+  const dom = d ? renderMarkdown(`\`\`\`${languageId}\n${d.code}\n\`\`\`${d.docs ? `\n\n${d.docs}` : ""}`) : document.createElement("div");
+  dom.classList.add("lsp-doc");
+  const foot = document.createElement("p");
+  foot.className = "local-hover-foot";
+  const f = cardFooter(sym);
+  foot.append(f.prefix);
+  if (f.link && d) {
+    const root = getState().root?.replace(/\/+$/, "") ?? "";
+    const a = document.createElement("a");
+    a.href = "#";
+    a.textContent = f.link;
+    a.title = "Go to the declaration";
+    a.onclick = (e) => {
+      e.preventDefault();
+      void openFile(d.path ? `${root}/${d.path}` : path, { line: d.line, col: d.col });
+    };
+    foot.append(a);
+  }
+  foot.append(f.suffix);
+  dom.append(foot);
+  return dom;
 }
 
 type Location = { uri: string; range: { start: LspPosition } };

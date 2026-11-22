@@ -101,14 +101,41 @@ export function section(settings: unknown, name: string | undefined): unknown {
 
 /**
  * Whether `file` has one of `markers` in its folder or a parent, stopping at
- * `root` (the open workspace). `names(dir)` lists a folder's entries.
+ * `root` (the open workspace). `names(dir)` lists a folder's entries. When
+ * `owns` is given, a marker only counts if it says the file belongs to it
+ * (a Package.swift whose targets include the file); otherwise the search
+ * carries on upward.
  */
-export async function hasRootMarker(file: string, root: string, markers: string[], names: (dir: string) => Promise<string[]>): Promise<boolean> {
+export async function hasRootMarker(
+  file: string,
+  root: string,
+  markers: string[],
+  names: (dir: string) => Promise<string[]>,
+  owns?: (marker: string, dir: string) => Promise<boolean>,
+): Promise<boolean> {
   const top = root.replace(/\/+$/, "");
   for (let dir = file.slice(0, file.lastIndexOf("/")); dir.length >= top.length && dir.startsWith(top); dir = dir.slice(0, dir.lastIndexOf("/"))) {
     const here = await names(dir).catch(() => [] as string[]);
-    if (markers.some((m) => here.includes(m))) return true;
+    for (const m of markers) {
+      if (here.includes(m) && (!owns || (await owns(m, dir).catch(() => false)))) return true;
+    }
     if (dir === top || !dir.includes("/")) break;
   }
   return false;
+}
+
+/**
+ * Whether a Swift package's manifest covers `rel` (the file's path inside the
+ * package). SwiftPM puts a target's files in Sources/<name> or Tests/<name>
+ * unless the target sets `path:`. A Swift app built by an Xcode project often
+ * sits next to a Package.swift that only holds its libraries (Wort's
+ * Sources/WortApp); sourcekit-lsp can't type-check those files, and answers
+ * every hover with "_". Reads the manifest's text, never runs it.
+ */
+export function swiftPackageOwns(rel: string, manifest: string): boolean {
+  if (rel === "Package.swift") return true;
+  const code = manifest.replace(/\/\/.*$/gm, "");
+  const names = [...code.matchAll(/\.(?:executableTarget|target|testTarget|macro|plugin|systemLibrary)\(\s*name:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const paths = [...code.matchAll(/\bpath:\s*"([^"]+)"/g)].map((m) => m[1].replace(/\/+$/, ""));
+  return names.some((n) => ["Sources", "Tests", "Plugins"].some((d) => rel.startsWith(`${d}/${n}/`))) || paths.some((p) => rel.startsWith(`${p}/`));
 }

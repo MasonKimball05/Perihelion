@@ -23,7 +23,7 @@ import { deepMerge } from "../settings";
 import { viewsForPath } from "../editor/registry";
 import { LspClient } from "./client";
 import { fromLsp, pathToUri, uriToPath, type LspPosition } from "./positions";
-import { hasRootMarker, section, serversFor, type ServerConfig } from "./servers";
+import { hasRootMarker, section, serversFor, swiftPackageOwns, type ServerConfig } from "./servers";
 import { currentServers } from "./catalog";
 
 interface Server {
@@ -272,7 +272,7 @@ class LspManager {
   private markerAbove(path: string, markers: string[]): Promise<boolean> {
     const root = getState().root;
     if (!root) return Promise.resolve(false);
-    return hasRootMarker(path, root, markers, (dir) => {
+    const names = (dir: string) => {
       let p = this.folderNames.get(dir);
       if (!p) {
         p = api.listDir(dir).then((es) => es.map((e) => e.name));
@@ -280,8 +280,12 @@ class LspManager {
         setTimeout(() => this.folderNames.delete(dir), 30_000); // a Package.swift added later counts
       }
       return p;
-    });
+    };
+    const owns = async (marker: string, dir: string) =>
+      marker !== "Package.swift" || swiftPackageOwns(path.slice(dir.length + 1), (await api.readFile(`${dir}/${marker}`)).text);
+    return hasRootMarker(path, root, markers, names, owns);
   }
+
 
   /** Called on every keystroke; servers hear about it once typing pauses. */
   change(path: string) {
