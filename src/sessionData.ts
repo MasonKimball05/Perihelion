@@ -18,7 +18,7 @@ export interface Position {
 }
 
 export type SavedTab =
-  | ({ kind: "file"; path: string } & Partial<Position>)
+  | ({ kind: "file"; path: string; preview?: true } & Partial<Position>)
   | { kind: "view"; view: string; title: string; props: Record<string, string> };
 
 export interface SavedGroup {
@@ -69,7 +69,7 @@ export function serializeSession(
       const t = byId.get(id);
       if (!t) continue;
       if (id === g.active) active = tabs.length;
-      tabs.push(t.kind === "file" ? { kind: "file", path: t.path, ...positionOf(id) } : { kind: "view", view: t.view, title: t.title, props: t.props });
+      tabs.push(t.kind === "file" ? { kind: "file", path: t.path, ...(t.preview ? { preview: true as const } : {}), ...positionOf(id) } : { kind: "view", view: t.view, title: t.title, props: t.props });
     }
     if (!tabs.length) continue;
     if (g.id === s.activeGroup) activeGroup = groups.length;
@@ -100,6 +100,7 @@ function parseTab(v: unknown): SavedTab | null {
   if (!isObj(v)) return null;
   if (v.kind === "file" && typeof v.path === "string" && v.path.startsWith("/")) {
     const t: SavedTab = { kind: "file", path: v.path };
+    if (v.preview === true) t.preview = true;
     for (const k of ["anchor", "head", "top"] as const) if (typeof v[k] === "number" && v[k] >= 0) t[k] = Math.floor(v[k] as number);
     return t;
   }
@@ -173,7 +174,7 @@ export function sessionToState(
       if (!keep(t)) return;
       const id = newTabId();
       if (t.kind === "file") {
-        tabs.push({ id, kind: "file", path: t.path, title: basename(t.path), dirty: false, readOnly: false });
+        tabs.push({ id, kind: "file", path: t.path, title: basename(t.path), dirty: false, readOnly: false, ...(t.preview ? { preview: true } : {}) });
         const { anchor, head, top } = t;
         positions.set(id, { anchor, head, top });
       } else tabs.push({ id, kind: "view", view: t.view, title: t.title, props: t.props });

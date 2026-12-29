@@ -17,6 +17,7 @@ import { invalidateFileCache } from "../../ui/Palette";
 import { onFsChange } from "../../editor/diskSync";
 import { Icon, ICONS } from "../../ui/Icon";
 import { FileIcon } from "../../ui/FileIcon";
+import { Outline } from "../symbols/Outline";
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
@@ -207,7 +208,8 @@ export function Explorer() {
                 className={`tree-row ${active === e.path ? "selected" : ""} ${code ? `git-${code}` : ""} ${dirtyDirs.has(e.path) ? "git-dir" : ""}`}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 title={e.path}
-                onClick={() => (e.isDir ? toggle(e.path) : openFile(e.path))}
+                onClick={() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true }))}
+                onDoubleClick={() => !e.isDir && openFile(e.path)}
                 onContextMenu={(ev) => {
                   ev.preventDefault();
                   setMenu({ x: ev.clientX, y: ev.clientY, entry: e });
@@ -248,6 +250,7 @@ export function Explorer() {
         </button>
       </div>
       <div className="tree">{renderDir(root, 0)}</div>
+      <Outline />
       {menu && (
         <div className="context-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
           {(

@@ -2,7 +2,7 @@
 // serialisation. Run with `npm run test:ui`.
 
 import { describe, expect, it } from "vitest";
-import { minimalChange, moveTab, reconcile, resizePair, splitAfter, type EditorGroup, type GroupSlice } from "./editor/groups";
+import { minimalChange, moveTab, reconcile, replaceTab, resizePair, splitAfter, type EditorGroup, type GroupSlice } from "./editor/groups";
 import { parseSession, serializeSession, sessionToState, type Position } from "./sessionData";
 import { getState, update, type State, type Tab } from "./store";
 
@@ -87,6 +87,17 @@ describe("editor groups: moving and splitting", () => {
     expect(moveTab([g("g1", ["a", "b", "c"])], "a", "g1", 3)[0].tabs).toEqual(["b", "c", "a"]);
     expect(moveTab([g("g1", ["a", "b", "c"])], "c", "g1", 0)[0].tabs).toEqual(["c", "a", "b"]);
     expect(moveTab([g("g1", ["a", "b", "c"])], "a", "g1", 2)[0].tabs).toEqual(["b", "a", "c"]);
+  });
+
+  it("puts a preview's successor in its place, focused only if the preview was", () => {
+    const gs = [g("g1", ["a", "p", "b"], "p"), g("g2", ["c"])];
+    const out = replaceTab(gs, "p", "q");
+    expect(out[0]).toMatchObject({ tabs: ["a", "q", "b"], active: "q" });
+    expect(out[1]).toBe(gs[1]);
+    expect(replaceTab([g("g1", ["a", "p"], "a")], "p", "q")[0].active).toBe("a");
+    // Through the store's own bookkeeping: same place, no detour by a neighbour.
+    const next = { ...slice(["a", "q", "b", "c"], out, "g1", "q") };
+    expect(reconcile(slice(["a", "p", "b", "c"], gs, "g1", "p"), next, true)).toMatchObject({ active: "q", activeGroup: "g1", groups: out });
   });
 
   it("splits a group in two, halving its width", () => {

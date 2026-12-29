@@ -41,6 +41,8 @@ import { lintGutter, lintKeymap } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 import type { Settings } from "../settings";
 import { bracketColors } from "./bracketColors";
+import { indentGuides } from "./indentGuides";
+import { stickyScroll } from "./stickyScroll";
 
 /** Syntax colours point at CSS variables, so themes swap without touching editors. */
 export const loomHighlight = HighlightStyle.define([
@@ -202,6 +204,9 @@ export const compartments = {
   wrap: new Compartment(),
   gutter: new Compartment(),
   rulers: new Compartment(),
+  guides: new Compartment(),
+  /** Only in file tabs (FileEditor.tsx): a diff or a peek is too small for it. */
+  sticky: new Compartment(),
   brackets: new Compartment(),
   readOnly: new Compartment(),
 };
@@ -213,6 +218,8 @@ export function settingsExtensions(s: Settings) {
     wrap: s.wordWrap ? EditorView.lineWrapping : [],
     gutter: s.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     rulers: rulers(s.rulers),
+    guides: s.indentGuides ? indentGuides : [],
+    sticky: s.stickyScroll ? stickyScroll : [],
     brackets: s.bracketColors ? bracketColors : [],
   };
 }
@@ -227,6 +234,8 @@ export function reconfigureAll(views: Iterable<EditorView>, s: Settings) {
         compartments.wrap.reconfigure(ext.wrap),
         compartments.gutter.reconfigure(ext.gutter),
         compartments.rulers.reconfigure(ext.rulers),
+        compartments.guides.reconfigure(ext.guides),
+        compartments.sticky.reconfigure(ext.sticky),
         compartments.brackets.reconfigure(ext.brackets),
       ],
     });
@@ -240,6 +249,7 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
     compartments.indent.of(ext.indent),
     compartments.wrap.of(ext.wrap),
     compartments.rulers.of(ext.rulers),
+    compartments.guides.of(ext.guides),
     compartments.brackets.of(ext.brackets),
     compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
     highlightSpecialChars(),

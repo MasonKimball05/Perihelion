@@ -4,7 +4,7 @@
 import { activeTab, getState, update, type Tab } from "../store";
 import { editors } from "./registry";
 import { moveTab, splitAfter } from "./groups";
-import { newTabId, pendingReveal } from "../workspace";
+import { keepTab, newTabId, pendingReveal } from "../workspace";
 
 const sameContent = (a: Tab, b: Tab) =>
   a.kind === "file" ? b.kind === "file" && a.path === b.path : b.kind === "view" && a.view === b.view && JSON.stringify(a.props) === JSON.stringify(b.props);
@@ -14,7 +14,7 @@ export function splitEditor() {
   const s = getState();
   const t = activeTab(s);
   if (!t) return;
-  const copy: Tab = t.kind === "file" ? { ...t, id: newTabId(), changedOnDisk: false } : { ...t, id: newTabId() };
+  const copy: Tab = t.kind === "file" ? { ...t, id: newTabId(), changedOnDisk: false, preview: false } : { ...t, id: newTabId() };
   // The copy starts where you were in the original, not at the top.
   const view = editors.get(t.id);
   if (view) {
@@ -43,6 +43,7 @@ export function focusGroup(index: number) {
  * already shows the same file or view, the moved tab just closes into it.
  */
 export function moveTabTo(tabId: string, groupId: string, index?: number) {
+  keepTab(tabId); // you placed it, so it stays
   const s = getState();
   const tab = s.tabs.find((t) => t.id === tabId);
   const target = s.groups.find((g) => g.id === groupId);
@@ -54,6 +55,7 @@ export function moveTabTo(tabId: string, groupId: string, index?: number) {
 
 /** Moves a tab into a brand-new group right of `afterGroup`. */
 export function moveTabToNewGroup(tabId: string, afterGroup: string) {
+  keepTab(tabId);
   const s = getState();
   const from = s.groups.find((g) => g.tabs.includes(tabId));
   if (!from || (from.id === afterGroup && from.tabs.length === 1)) return; // it would only move into itself

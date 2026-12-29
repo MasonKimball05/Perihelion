@@ -130,6 +130,27 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "bool" },
   },
   {
+    path: ["previewTabs"],
+    section: "editor",
+    label: "Preview tabs",
+    description: "One click in the explorer or search shows a file in a tab (its name in italics) that the next click reuses. Double-click or edit it to keep it.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["stickyScroll"],
+    section: "editor",
+    label: "Sticky scroll",
+    description: "Keeps the class, function or block you're inside of at the top of the editor as you scroll. Click a line there to go to it.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["indentGuides"],
+    section: "editor",
+    label: "Indent guides",
+    description: "Faint vertical lines that show how deeply code is indented.",
+    control: { kind: "bool" },
+  },
+  {
     path: ["bracketColors"],
     section: "editor",
     label: "Bracket colors",

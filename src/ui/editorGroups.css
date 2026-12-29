@@ -16,6 +16,9 @@
   display: flex; align-items: center; gap: 2px; background: inherit;
 }
 
+/* A preview: the next file you click takes its place. */
+.tab.preview .tab-title { font-style: italic; }
+
 /* A file deleted on disk keeps its tab, struck through. */
 .tab.deleted .tab-title { text-decoration: line-through; opacity: 0.75; }
 

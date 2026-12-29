@@ -33,6 +33,12 @@ export interface Settings {
   wordWrap: boolean;
   lineNumbers: boolean;
   rulers: number[]; // vertical guide lines at these columns, e.g. [80, 100]
+  /** Faint lines showing how deeply code is indented. */
+  indentGuides: boolean;
+  /** Keep the lines you're inside of (class, function, if…) at the top while scrolling. */
+  stickyScroll: boolean;
+  /** One click in the explorer or search shows a file in a tab the next one reuses. */
+  previewTabs: boolean;
   /** Colour (), [] and {} by how deeply they're nested (rainbow brackets). */
   bracketColors: boolean;
   /** File-type icons in the explorer, tabs, quick open and search results. */
@@ -94,6 +100,9 @@ export const DEFAULT_SETTINGS: Settings = {
   wordWrap: false,
   lineNumbers: true,
   rulers: [],
+  indentGuides: true,
+  stickyScroll: true,
+  previewTabs: true,
   bracketColors: true,
   fileIcons: true,
   autoSave: "off",

@@ -84,6 +84,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
           { submenu: "Preferences", items: ["preferences.settings", "preferences.keyboardShortcuts", "preferences.theme", "preferences.settingsJson", "preferences.css"] },
           "-",
         ] as Entry[])),
+    "tab.keep",
     { command: "tab.close", label: "Close Editor" },
     { command: "tab.closeAll", label: "Close All Editors" },
     { role: "closeWindow", label: "Close Window" },
@@ -109,6 +110,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     { command: "edit.toggleBlockComment", label: "Toggle Block Comment" },
     "-",
     "snippets.insert",
+    "editor.parameterHints",
     { command: "editor.format", label: "Format Document" },
     { command: "editor.formatSelection", label: "Format Selection" },
   ];
@@ -164,6 +166,8 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
 
   const go: Entry[] = [
     "palette.files",
+    "editor.goToSymbol",
+    "workspace.goToSymbol",
     "palette.line",
     "-",
     "tab.next",

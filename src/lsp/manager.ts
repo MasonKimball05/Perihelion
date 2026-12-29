@@ -384,6 +384,12 @@ class LspManager {
     }));
   }
 
+  /** Asks every running server with `capability` something that isn't about one document (workspace/symbol). */
+  async askAll<T>(method: string, capability: string, params: unknown): Promise<T[]> {
+    const asked = [...this.servers.values()].filter((s) => s.id !== null && s.capabilities[capability]).map((s) => s.client.request<T>(method, params, 5000));
+    return (await Promise.allSettled(asked)).flatMap((r) => (r.status === "fulfilled" && r.value != null ? [r.value] : []));
+  }
+
   /** The version servers last heard for an open document (null if it isn't open). */
   /**
    * One server's latest diagnostics for a file that touch lines
@@ -501,6 +507,7 @@ const CLIENT_CAPABILITIES = {
     workspaceEdit: { documentChanges: true, resourceOperations: ["create", "rename", "delete"], failureHandling: "abort" },
     applyEdit: true,
     executeCommand: {},
+    symbol: {},
   },
   textDocument: {
     synchronization: { didSave: true, dynamicRegistration: false },
@@ -509,6 +516,11 @@ const CLIENT_CAPABILITIES = {
       contextSupport: true,
     },
     hover: { contentFormat: ["markdown", "plaintext"] },
+    signatureHelp: {
+      signatureInformation: { documentationFormat: ["markdown", "plaintext"], parameterInformation: { labelOffsetSupport: true }, activeParameterSupport: true },
+      contextSupport: true,
+    },
+    documentSymbol: { hierarchicalDocumentSymbolSupport: true },
     definition: { linkSupport: true },
     typeDefinition: { linkSupport: true },
     implementation: { linkSupport: true },

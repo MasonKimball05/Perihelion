@@ -15,7 +15,7 @@ import type { EditorGroup } from "../editor/groups";
 import { resizePair } from "../editor/groups";
 import { FileEditor } from "../editor/FileEditor";
 import { moveTabTo, moveTabToNewGroup } from "../editor/groupActions";
-import { closeTab } from "../workspace";
+import { closeTab, keepTab } from "../workspace";
 import { Icon } from "./Icon";
 import { FileIcon } from "./FileIcon";
 import "./editorGroups.css";
@@ -83,18 +83,20 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
       {tabs.map((t) => {
         const errs = t.kind === "file" ? (diagnostics[t.path] ?? []).filter((d) => d.severity === "error").length : 0;
         const deleted = t.kind === "file" && t.deleted;
+        const preview = t.kind === "file" && t.preview;
         return (
           <div
             key={t.id}
             role="tab"
             data-tab-id={t.id}
             aria-selected={t.id === group.active}
-            className={`tab ${t.id === group.active ? "active" : ""} ${errs ? "has-errors" : ""} ${deleted ? "deleted" : ""}`}
+            className={`tab ${t.id === group.active ? "active" : ""} ${errs ? "has-errors" : ""} ${deleted ? "deleted" : ""} ${preview ? "preview" : ""}`}
             title={t.kind === "file" ? (deleted ? `${t.path} (deleted on disk)` : t.path) : t.title}
             onMouseDown={(e) => {
               if (e.button === 1) closeTab(t.id); // middle-click closes, like a browser
               else if (e.button === 0) update({ active: t.id });
             }}
+            onDoubleClick={() => keepTab(t.id)}
             onPointerDown={(e) => e.button === 0 && startTabDrag(e, t)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -160,6 +162,7 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
   const file = tab.kind === "file" ? tab.path : null;
   type MenuItem = [string, () => unknown, boolean?] | "-";
   const items: MenuItem[] = [
+    ...(tab.kind === "file" && tab.preview ? ([["Keep Open", () => keepTab(tab.id)]] as MenuItem[]) : []),
     ["Close", () => closeTab(tab.id)],
     ["Close Others", () => closeMany("others"), tabs.length > 1],
     ["Close to the Left", () => closeMany("left"), left > 0],

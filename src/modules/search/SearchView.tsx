@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../../api";
 import type { SearchHit } from "../../api";
 import { useStore } from "../../store";
-import { openFile } from "../../workspace";
+import { openFile, keepTab } from "../../workspace";
 import { FileIcon } from "../../ui/FileIcon";
 import { indexNow, indexStatus, onIndexProgress, searchByMeaning, type IndexStatus, type MeaningHit } from "../local-ai/semantic";
 
@@ -132,7 +132,8 @@ function TextSearch({ mode, onMode }: { mode: "text" | "meaning"; onMode: (m: "t
                 <div
                   key={`${h.line}:${h.start}`}
                   className="search-hit"
-                  onClick={() => openFile(`${root}/${path}`, { line: h.line, col: dec.decode(bytes.slice(0, h.start)).length + 1, length: match.length })}
+                  onClick={() => openFile(`${root}/${path}`, { line: h.line, col: dec.decode(bytes.slice(0, h.start)).length + 1, length: match.length }, { preview: true })}
+                  onDoubleClick={() => keepTab()}
                 >
                   <span className="line-no">{h.line}</span>
                   <span className="hit-text">
@@ -219,7 +220,7 @@ function MeaningSearch({ mode, onMode, root }: { mode: "text" | "meaning"; onMod
       <div className="search-results">
         {hits?.length === 0 && <div className="sidebar-empty">Nothing close. Try describing it differently.</div>}
         {hits?.map((h) => (
-          <div key={`${h.path}:${h.start}`} className="search-file meaning-hit" onClick={() => openFile(`${root}/${h.path}`, { line: h.start, col: 1, length: 0 })}>
+          <div key={`${h.path}:${h.start}`} className="search-file meaning-hit" onClick={() => openFile(`${root}/${h.path}`, { line: h.start, col: 1, length: 0 }, { preview: true })} onDoubleClick={() => keepTab()}>
             <div className="search-file-name" title={`${h.path}, lines ${h.start}–${h.end}`}>
               <FileIcon path={h.path} />
               {api.basename(h.path)}

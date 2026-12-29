@@ -22,6 +22,8 @@ export type Tab =
       note?: string;
       /** The file is gone from disk (the tab stays, struck through). */
       deleted?: boolean;
+      /** A quick look: the next file you preview takes its place, unless you edit or keep it. */
+      preview?: boolean;
       /** It changed on disk while this tab had unsaved edits: ask which to keep. */
       changedOnDisk?: boolean;
     }

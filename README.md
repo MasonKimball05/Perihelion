@@ -24,6 +24,12 @@ and every shortcut can be changed in Settings (⌘,).
   drag tabs between groups (or onto a group's right edge to split it), ⌘1 /
   ⌘2 / ⌘3 focus a group, ⌃⌘→ / ⌃⌘← move a tab to the next / previous group.
   The same file in two groups is one document: edits show in both
+- **Preview tabs**: one click in the explorer or in search results shows a
+  file in a tab (its name in italics) that the next click reuses. Edit it,
+  double-click it or press ⌘K Enter to keep it
+- **Sticky scroll** and **indent guides**: the class, function or block you're
+  inside of stays at the top as you scroll (click it to go there), and faint
+  lines show the nesting. Both go by indentation, so they work in any language
 - **File watching**: the explorer, git colours and ⌘P follow changes made
   outside Loom (another editor, `git checkout`, a formatter). An open file
   that changed on disk reloads in place (cursor and scroll kept); if you have
@@ -50,6 +56,12 @@ and every shortcut can be changed in Settings (⌘,).
   (⇧F12, in a References panel), go to implementation (⌘F12) and type
   definition, **format document** (⇧⌥F), format selection and format on save
   (`"formatOnSave": true`, or per language `"[python]": { "formatOnSave": true }`)
+- **Go to Symbol**: ⇧⌘O (or `@` in ⌘P) lists the file's functions, classes
+  and headings and shows each as you move through them; ⌘T (or `#`) finds one
+  anywhere in the project. The **outline** under the explorer shows the same
+  list with your place in it. Without a language server they read the file itself
+- **Parameter hints**: typing a call shows its signature with the current
+  argument in bold (⇧⌘Space brings it back, Esc hides it)
 - **Peek** (⌥F12 definition, ⇧⌥F12 references): the target opens inside the
   editor, under the line you're on, in a small read-only editor with the list
   of results beside it. ↑/↓ walk the list, Enter opens the location for real,

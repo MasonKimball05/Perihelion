@@ -52,8 +52,9 @@ describe("scanBrackets", () => {
 describe("brackets in real code", () => {
   /** Colours for a file, skipping what that language's highlighter calls strings and comments. */
   function inFile(path: string, src: string) {
-    const state = EditorState.create({ doc: src, extensions: languageFor(path).support() });
-    ensureSyntaxTree(state, src.length, 5000);
+    const first = EditorState.create({ doc: src, extensions: languageFor(path).support() });
+    ensureSyntaxTree(first, src.length, 5000);
+    const state = first.update({}).state; // syntaxTree() only sees the finished parse from the next state on
     return scanBrackets(state.doc, 0, src.length, "", skippedRanges(state, 0, src.length)).marks.map((m) => src[m.pos] + (m.color < 0 ? "x" : m.color)).join(" ");
   }
 

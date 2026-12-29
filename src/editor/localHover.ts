@@ -218,7 +218,7 @@ export function worthShowing(s: LocalSymbol): boolean {
 }
 
 /** Keywords that declare a new name in another file (not `extension` or `impl`, which add to one). */
-const WORKSPACE_DECL_WORDS = DECL_WORDS.split("|").filter((w) => w !== "extension" && w !== "impl").join("|");
+export const WORKSPACE_DECL_WORDS = DECL_WORDS.split("|").filter((w) => w !== "extension" && w !== "impl").join("|");
 
 /**
  * A regex (Rust's flavour: no lookaround) for lines that explicitly declare

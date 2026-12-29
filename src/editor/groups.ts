@@ -117,6 +117,13 @@ export function moveTab(groups: EditorGroup[], tabId: string, to: string, index?
   });
 }
 
+/** Puts one tab where another was, so a preview changes in place. */
+export function replaceTab(groups: EditorGroup[], oldId: string, newId: string): EditorGroup[] {
+  return groups.map((g) =>
+    g.tabs.includes(oldId) ? { ...g, tabs: g.tabs.map((id) => (id === oldId ? newId : id)), active: g.active === oldId ? newId : g.active } : g,
+  );
+}
+
 /** Inserts a new group holding one tab right after `after`, splitting its width. */
 export function splitAfter(groups: EditorGroup[], after: string, tabId: string): { groups: EditorGroup[]; id: string } {
   const id = newGroupId();

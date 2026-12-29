@@ -13,7 +13,9 @@ import { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState, update, type Tab } from "../store";
 import { docChanged, editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
-import { baseExtensions } from "./setup";
+import { baseExtensions, compartments, settingsExtensions } from "./setup";
+import { canStick } from "./stickyScroll";
+import { signatureHelp } from "../lsp/signature";
 import { languageFor } from "./languages";
 import { snippetExtension } from "../snippets/store";
 import { lspExtension } from "../lsp/extension";
@@ -47,8 +49,10 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       const lang = languageFor(tab.path);
       return [
         baseExtensions(getState().settings, readOnly),
+        canStick(lang.id) ? compartments.sticky.of(settingsExtensions(getState().settings).sticky) : [],
         lang.support(),
         lspExtension(tab.path, lang.id),
+        signatureHelp(tab.path),
         snippetExtension(tab.path, lang.id),
         conflictResolver(tab.path),
         scmEditorExtensions(tab.path),
@@ -62,7 +66,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
               // back to the saved text clears it. Lengths first: cheap.
               const saved = diskTextOf(tab.path);
               const same = saved !== undefined && saved.length === u.state.doc.length && u.state.doc.toString() === saved;
-              setPathTabs(tab.path, { dirty: !same });
+              setPathTabs(tab.path, same ? { dirty: false } : { dirty: true, preview: false });
             }
             docChanged(tab.path);
           }
@@ -91,6 +95,8 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       else restoreSelection(tab.id, view);
       if (reveal) revealPosition(tab.id, reveal);
       else if (getState().active === tab.id) view.focus();
+      // The status bar and the outline still show the last file's line.
+      if (getState().active === tab.id) reportCursor(view.state);
       if (getState().groups.some((g) => g.active === tab.id)) requestAnimationFrame(() => view && restoreScroll(tab.id, view));
     };
 

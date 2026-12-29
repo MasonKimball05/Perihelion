@@ -2,6 +2,8 @@
 //   (nothing) files in the workspace     ⌘P
 //   >         commands                   ⌘⇧P
 //   :         go to line                 ⌃G
+//   @         symbols in this file       ⇧⌘O
+//   #         symbols in the project     ⌘T   (both are picks: src/modules/symbols)
 //   pick      a list a command supplies (e.g. "Choose Theme")
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,16 +28,19 @@ let pickItems: PickItem[] = [];
 let pickPlaceholder = "";
 let pickCancel: (() => void) | undefined;
 let pickStart = 0;
+let pickSearch: ((query: string) => Promise<PickItem[]>) | undefined;
 
 /**
  * Lets a command show its own list in the palette, e.g. the theme picker.
  * `onCancel` runs if the palette closes without a choice (to undo a preview).
+ * `search` fetches the items for what's typed, for lists too long to have ready.
  */
-export function pick(placeholder: string, items: PickItem[], opts: { onCancel?: () => void; selected?: number } = {}) {
+export function pick(placeholder: string, items: PickItem[], opts: { onCancel?: () => void; selected?: number; search?: (query: string) => Promise<PickItem[]> } = {}) {
   pickItems = items;
   pickPlaceholder = placeholder;
   pickCancel = opts.onCancel;
   pickStart = opts.selected ?? 0;
+  pickSearch = opts.search;
   update({ palette: { mode: "pick" } });
 }
 
@@ -62,6 +67,8 @@ export function Palette() {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
+  const [found, setFound] = useState<PickItem[]>([]);
+  const [asking, setAsking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -79,6 +86,24 @@ export function Palette() {
     }
   }, [palette, root]);
 
+  // A pick that searches: ask once typing pauses, and drop answers to older questions.
+  const searching = palette?.mode === "pick" && !!pickSearch;
+  useEffect(() => {
+    setAsking(searching && !!query.trim());
+    if (!searching || !query.trim()) return setFound([]);
+    let old = false;
+    const done = (items: PickItem[]) => {
+      if (old) return;
+      setFound(items);
+      setAsking(false);
+    };
+    const timer = setTimeout(() => void pickSearch?.(query).then(done, () => done([])), 120);
+    return () => {
+      old = true;
+      clearTimeout(timer);
+    };
+  }, [searching, palette, query]);
+
   const close = () => {
     update({ palette: null });
     if (palette?.mode === "pick") pickCancel?.();
@@ -88,8 +113,9 @@ export function Palette() {
   const rows: Row[] = useMemo(() => {
     if (!palette) return [];
     if (palette.mode === "pick") {
-      return fuzzyFilter(query, pickItems, (i) => i.label).map(({ item, match }) => ({
-        key: item.label,
+      const items = pickSearch ? found : pickItems;
+      return fuzzyFilter(query, items, (i) => i.label).map(({ item, match }) => ({
+        key: `${items.indexOf(item)}`, // two things can share a name
         label: item.label,
         detail: item.detail,
         indices: match.indices,
@@ -130,7 +156,7 @@ export function Palette() {
       indices: match.indices,
       run: () => openFile(`${root}/${item}`),
     }));
-  }, [palette, query, files, root]);
+  }, [palette, query, files, found, root]);
 
   // Typing a filter resets the highlight to the top (but not on open, so a
   // picker can start on the current choice).
@@ -162,7 +188,7 @@ export function Palette() {
   };
 
   const placeholder =
-    palette.mode === "pick" ? pickPlaceholder : "Search files by name (> for commands, : for a line number)";
+    palette.mode === "pick" ? pickPlaceholder : "Search files by name (> commands, : line, @ symbol, # symbol in project)";
 
   return (
     <div className="palette-backdrop" onMouseDown={close}>
@@ -172,7 +198,12 @@ export function Palette() {
           value={query}
           placeholder={placeholder}
           spellCheck={false}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const typed = e.target.value;
+            const go = palette.mode === "pick" ? undefined : { "@": "editor.goToSymbol", "#": "workspace.goToSymbol" }[typed];
+            if (go && allCommands().some((c) => c.id === go)) return void (update({ palette: null }), runCommand(go));
+            setQuery(typed);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") close();
             else if (e.key === "ArrowDown") (e.preventDefault(), setSel((s) => Math.min(s + 1, rows.length - 1)));
@@ -194,7 +225,7 @@ export function Palette() {
               {r.hint && <kbd>{r.hint}</kbd>}
             </div>
           ))}
-          {!rows.length && <div className="palette-empty">No matches</div>}
+          {!rows.length && <div className="palette-empty">{searching && !query.trim() ? "Type part of its name" : asking ? "Searching…" : "No matches"}</div>}
         </div>
       </div>
     </div>

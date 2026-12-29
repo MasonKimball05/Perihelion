@@ -9,6 +9,7 @@ import { toWebPath } from "./platform";
 import { activeTab, getState, toast, update, type Tab } from "./store";
 import type { EditorView } from "@codemirror/view";
 import { editors, revealPosition } from "./editor/registry";
+import { replaceTab } from "./editor/groups";
 import { applySettingsToCss, parseSettings, SETTINGS_TEMPLATE, type Settings } from "./settings";
 import {
   applyProjectSettings,
@@ -240,17 +241,34 @@ export interface Reveal {
   length?: number;
 }
 
-export async function openFile(path: string, reveal?: Reveal) {
+/** Makes a preview tab an ordinary one. */
+export function keepTab(id = getState().active) {
+  const t = getState().tabs.find((x) => x.id === id);
+  if (t?.kind === "file" && t.preview) setTab(t.id, { preview: false });
+}
+
+/**
+ * Opens a file, or focuses its tab. `preview` is for looking around (a click in
+ * the explorer or in search results): it reuses the group's one preview tab.
+ * Any other way of opening a file keeps its tab.
+ */
+export async function openFile(path: string, reveal?: Reveal, { preview = false } = {}) {
   // Like VS Code: a file opens in the focused group, even if another group has it too.
   const existing = activeGroupTabs().find((t) => t.kind === "file" && t.path === path);
   if (existing) {
     update({ active: existing.id });
+    if (!preview) keepTab(existing.id);
     // Not mounted yet (a restored tab): reveal once its editor exists.
     if (reveal) editors.has(existing.id) ? revealPosition(existing.id, reveal) : pendingReveal.set(existing.id, reveal);
     return;
   }
   const tab: Tab = { id: newTabId(), kind: "file", path, title: basename(path), dirty: false, readOnly: false };
   pendingReveal.set(tab.id, reveal);
+  if (preview && getState().settings.previewTabs) {
+    tab.preview = true;
+    const old = activeGroupTabs().find((t) => t.kind === "file" && t.preview && !t.dirty);
+    if (old) return update((s) => ({ tabs: s.tabs.map((t) => (t === old ? tab : t)), groups: replaceTab(s.groups, old.id, tab.id), active: tab.id }));
+  }
   update((s) => ({ tabs: [...s.tabs, tab], active: tab.id }));
 }
 
