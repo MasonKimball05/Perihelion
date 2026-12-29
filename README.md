@@ -185,6 +185,24 @@ npm run app -- -- -- ~/projects/GitHub/Parliament
 `loom app.py:12` (or `app.py:12:5`) opens a file at that line and column, so
 `--command=editor.peekDefinition` and friends act on the right spot.
 
+On the Mac, other apps can open things in the Loom that's already running with a
+link: `loom://open?path=/full/path&line=12&col=5` (percent-encoded; `line` and
+`col` are optional). A file goes to the window whose folder holds it, else to a
+new one. A link can only open files and folders, never run a command. Any
+website can send one, so Loom asks before opening a folder you haven't opened
+before. The code is in `src-tauri/src/links.rs` and `src/links.ts`.
+
+`loom://errors?list=…` lists places at the top of the Problems panel, for a terminal
+to send what a failed command complained about. **F4 / ⇧F4** step through them,
+across files. `list` is percent-encoded JSON: `{"folder": "/full/path", "title":
+"npm test", "items": [{"path": "src/a.ts", "line": 12, "col": 5, "message": "…",
+"kind": "error"}]}`. `title`, `col`, `message` and `kind` (or `"warning"`) are
+optional, and files that aren't there are left out.
+
+**Open in Umbra** (Terminal menu, a folder's menu in the explorer, and beside the
+terminal tabs) opens a folder in the [Umbra](https://github.com/MasonKimball05/umbra)
+terminal. It shows when an Umbra that takes `umbra:` links is installed.
+
 A standalone `.app` for your Applications folder:
 
 ```bash

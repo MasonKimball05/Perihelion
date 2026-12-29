@@ -19,6 +19,7 @@ export const ICONS = {
   newFolder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6",
   collapse: "M8 4l4 4 4-4M8 20l4-4 4 4",
   plus: "M12 5v14M5 12h14",
+  openOut: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
   minus: "M5 12h14",
   sync: "M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5",
   upload: "M12 16V4M7 9l5-5 5 5M5 20h14",

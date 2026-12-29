@@ -73,6 +73,8 @@ export interface State {
   /** Bumped to make the explorer re-read folders it has open. */
   fsVersion: number;
   toast: { text: string; tone: "info" | "error"; at: number; action?: { label: string; run: () => void } } | null;
+  /** An Umbra that can open folders is installed (umbra.ts). */
+  umbra: boolean;
   /** A command waiting to run in a new terminal tab (see runInTerminal). */
   terminalRequest: (TerminalRun & { at: number }) | null;
 }
@@ -99,6 +101,7 @@ let state: State = {
   cursor: null,
   fsVersion: 0,
   toast: null,
+  umbra: false,
   terminalRequest: null,
 };
 

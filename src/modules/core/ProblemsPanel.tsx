@@ -3,6 +3,8 @@ import { useStore } from "../../store";
 import { openFile } from "../../workspace";
 import { activeEditorReady } from "../../editor/registry";
 import { quickFix } from "../../lsp/codeActions";
+import { byFile, clearErrorList, useErrorList } from "../../errorList";
+import { openError } from "../../links";
 
 const ORDER = { error: 0, warning: 1, info: 2, hint: 3 };
 
@@ -13,13 +15,54 @@ async function fixProblem(path: string, line: number, col: number) {
   if (view) await quickFix(view, path);
 }
 
+/** What another app sent with a loom://errors link, such as a failed command in Umbra. */
+function SentErrors() {
+  const list = useErrorList();
+  const root = useStore((s) => s.root);
+  if (!list) return null;
+  let n = 0;
+  return (
+    <div className="sent-errors">
+      <div className="sent-title">
+        <span>
+          {list.title || "Errors from another app"} <span className="badge">{list.items.length}</span>
+        </span>
+        <span className="muted">F4 for the next</span>
+        <button className="icon-btn" title="Clear this list" onClick={clearErrorList}>
+          ✕
+        </button>
+      </div>
+      {byFile(list.items).map(({ path, items }) => (
+        <div key={path}>
+          <div className="problems-file">{relativePath(root, path)}</div>
+          {items.map((item) => {
+            const at = n++;
+            return (
+              <div key={at} className={`problem ${at === list.at ? "current" : ""}`} onClick={() => void openError(at)}>
+                <span className={`sev ${item.kind}`}>{item.kind === "error" ? "✕" : "!"}</span>
+                <span className="msg">{item.message || `Line ${item.line}`}</span>
+                <span className="muted">
+                  [{item.line}
+                  {item.col ? `:${item.col}` : ""}]
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ProblemsPanel() {
+  const sent = useErrorList();
   const diagnostics = useStore((s) => s.diagnostics);
   const root = useStore((s) => s.root);
   const files = Object.entries(diagnostics).filter(([, l]) => l.length);
-  if (!files.length) return <div className="panel-empty muted">No problems in open files.</div>;
+  if (!files.length && !sent) return <div className="panel-empty muted">No problems in open files.</div>;
   return (
     <div className="problems">
+      <SentErrors />
       {files.map(([path, list]) => (
         <div key={path}>
           <div className="problems-file">

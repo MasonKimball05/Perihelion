@@ -12,6 +12,7 @@ mod claude_ide;
 mod semantic;
 mod remote;
 mod history;
+mod links;
 mod menu;
 mod ollama;
 mod platform;
@@ -31,6 +32,7 @@ mod hunks;
 mod rebase;
 mod gh;
 mod shell_env;
+mod umbra;
 mod watcher;
 mod workspace;
 
@@ -321,15 +323,23 @@ fn dap_stop(adapters: State<dap::Adapters>, id: u32) {
 
 static NEXT_WINDOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
+/// The next new window's label.
+fn next_window() -> String {
+    format!("main-{}", NEXT_WINDOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Opens another Loom window, optionally on a folder. Each window is its own
 /// workspace with its own tabs, terminals and language servers.
 #[tauri::command]
 fn open_window(app: tauri::AppHandle, folder: Option<String>) -> Result<(), String> {
-    let n = NEXT_WINDOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    create_window(&app, &next_window(), folder)
+}
+
+fn create_window(app: &tauri::AppHandle, label: &str, folder: Option<String>) -> Result<(), String> {
     let title = folder.as_deref().and_then(|f| Path::new(f).file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Loom".into());
     // The new page reads its folder from this global before it starts.
     let init = format!("window.__LOOM_FOLDER__ = {};", serde_json::to_string(&folder).map_err(|e| e.to_string())?);
-    let builder = tauri::WebviewWindowBuilder::new(&app, format!("main-{n}"), tauri::WebviewUrl::App("index.html".into()))
+    let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(1360.0, 860.0)
         .min_inner_size(800.0, 480.0)
@@ -361,6 +371,7 @@ pub fn run() {
         .manage(ollama::Chats::default())
         .manage(dap::Adapters::default())
         .manage(claude_ide::IdeServers::default())
+        .manage(links::Links::default())
         .on_menu_event(|app, event| menu::on_event(app, event))
         .invoke_handler(tauri::generate_handler![
             list_dir,
@@ -394,6 +405,11 @@ pub fn run() {
             user_modules::user_modules_dir,
             dap_cargo_build,
             open_window,
+            links::links_take,
+            links::links_folder,
+            links::links_new_window,
+            umbra::umbra_installed,
+            umbra::umbra_open,
             preview::preview_open,
             preview::preview_bounds,
             preview::preview_control,
@@ -533,7 +549,10 @@ pub fn run() {
                 app.state::<ollama::Chats>().cancel_owned_by(&label);
                 app.state::<dap::Adapters>().stop_owned_by(&label);
                 app.state::<claude_ide::IdeServers>().stop(&label);
+                app.state::<links::Links>().forget(&label);
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => links::opened(app, &urls),
             // Don't leave orphaned shells and language servers behind on quit.
             tauri::RunEvent::Exit => {
                 app.state::<pty::Terminals>().close_all();

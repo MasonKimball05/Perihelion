@@ -37,6 +37,7 @@ import { ICONS } from "../../ui/Icon";
 import { Explorer } from "../explorer/Explorer";
 import { SearchView, focusSearch } from "../search/SearchView";
 import { TerminalPanel, terminalControl } from "../terminal/TerminalPanel";
+import { stepError } from "../../links";
 import { ProblemsPanel } from "./ProblemsPanel";
 
 function showPanel(id: string) {
@@ -117,6 +118,8 @@ export const coreModule: LoomModule = {
         },
       },
       { id: "view.problems", category: "View", title: "Show Problems", key: "Mod-Shift-m", run: () => showPanel("problems") },
+      { id: "view.nextListedError", category: "Go", title: "Go to Next Error in List", key: "F4", run: () => stepError(1) },
+      { id: "view.previousListedError", category: "Go", title: "Go to Previous Error in List", key: "Shift-F4", run: () => stepError(-1) },
       // Code intelligence
       {
         id: "editor.goToDefinition",

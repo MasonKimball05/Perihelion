@@ -179,6 +179,8 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     "editor.nextProblem",
     "editor.previousProblem",
+    "view.nextListedError",
+    "view.previousListedError",
     "git.nextChange",
     "git.previousChange",
   ];
@@ -272,7 +274,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     ] },
   ];
 
-  const terminal: Entry[] = ["terminal.new", "terminal.toggle", "-", "run.run", "run.stop"];
+  const terminal: Entry[] = ["terminal.new", "terminal.toggle", "terminal.openInUmbra", "-", "run.run", "run.stop"];
 
   const window: Entry[] = [
     { role: "minimize" },

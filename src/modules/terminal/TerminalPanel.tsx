@@ -8,6 +8,8 @@ import "@xterm/xterm/css/xterm.css";
 import * as api from "../../api";
 import { getState, subscribe, toast, update, useStore, type TerminalRun } from "../../store";
 import { openFile } from "../../workspace";
+import { isRemote } from "../../remote";
+import { openInUmbra } from "../../umbra";
 import { findFileLinks } from "./links";
 import { resolveTheme } from "../../settings";
 import { Icon, ICONS } from "../../ui/Icon";
@@ -90,6 +92,7 @@ export function TerminalPanel() {
   const home = useRef("");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [current, setCurrent] = useState<number | null>(null);
+  const umbra = useStore((s) => s.umbra);
 
   useEffect(() => {
     api.paths().then((p) => (home.current = p.home));
@@ -197,6 +200,14 @@ export function TerminalPanel() {
     });
   };
 
+  const shown = sessions.find((s) => s.key === current);
+  const openShownInUmbra = async () => {
+    if (!shown) return;
+    const id = ptyOf.get(shown.key);
+    // Where the shell is now (after any `cd`), not where it started.
+    openInUmbra((id !== undefined && (await api.pty.cwd(id).catch(() => null))) || shown.cwd);
+  };
+
   return (
     <div className="terminals">
       <div className="terminal-stack">
@@ -219,6 +230,11 @@ export function TerminalPanel() {
         <button className="icon-btn new-term" title="New terminal" onClick={() => terminalControl.newTerminal()}>
           <Icon d={ICONS.plus} size={14} />
         </button>
+        {umbra && shown && !isRemote(shown.cwd) && !isRemote(getState().root ?? "") && (
+          <button className="icon-btn new-term" title="Open this terminal's folder in Umbra" onClick={() => void openShownInUmbra()}>
+            <Icon d={ICONS.openOut} size={14} />
+          </button>
+        )}
       </div>
     </div>
   );

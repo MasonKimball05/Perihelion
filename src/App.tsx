@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import * as api from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { installKeyHandler, runCommand } from "./commands";
+import { installLinks, openStartingLinks } from "./links";
 import { installMenu } from "./menu";
 import { activateModules } from "./moduleApi";
 import { MODULES } from "./modules/index";
+import { installUmbra } from "./umbra";
 import { loadUserModules, registerUserModuleCommands } from "./userModules";
 import { getState, subscribe, update } from "./store";
 import { applySettingsToCss } from "./settings";
@@ -60,10 +62,22 @@ async function start() {
   // Another window changed settings.json (or the theme): pick it up here too.
   listen("settings-changed", () => loadSettings());
 
+  installUmbra();
+  await openFirstFolder(paths);
+  await installLinks();
+}
+
+/** What a new window starts with. */
+async function openFirstFolder(paths: api.Paths) {
+  startupCommands = paths.commands;
+  // A loom:// link that started Loom (src/links.ts) comes before the rest.
+  if (await openStartingLinks()) return;
+
   // A window opened with ⌘⇧N / "Open in New Window" gets its folder (or null,
   // for the welcome screen) from open_window in Rust.
   const fromWindow = (window as { __LOOM_FOLDER__?: string | null }).__LOOM_FOLDER__;
   if (fromWindow !== undefined) {
+    startupCommands = []; // those were for the first window
     if (fromWindow) await openFolder(fromWindow).catch(() => {});
     return;
   }
@@ -73,7 +87,6 @@ async function start() {
   const initial = paths.initialFolder ?? recentFolders()[0];
   if (initial) await openFolder(initial).catch(() => {});
   if (paths.initialFile) await openFile(paths.initialFile, paths.initialLine ? { line: paths.initialLine, col: paths.initialCol ?? 1 } : undefined);
-  startupCommands = paths.commands;
 }
 
 /**

@@ -9,7 +9,9 @@ import { openFileHistory } from "../history/open";
 import { ask } from "@tauri-apps/plugin-dialog";
 import * as api from "../../api";
 import { basename, dirname, joinPath, type Entry } from "../../api";
+import { isRemote } from "../../remote";
 import { getState, toast, useStore } from "../../store";
+import { openInUmbra } from "../../umbra";
 import { activeFilePath, bumpFs, closeTab, openFile, openFolder } from "../../workspace";
 import { invalidateFileCache } from "../../ui/Palette";
 import { onFsChange } from "../../editor/diskSync";
@@ -24,6 +26,7 @@ export function Explorer() {
   const root = useStore((s) => s.root);
   const fsVersion = useStore((s) => s.fsVersion);
   const changes = useStore((s) => s.git.changes);
+  const umbra = useStore((s) => s.umbra);
   const active = useStore((s) => {
     const t = s.tabs.find((x) => x.id === s.active);
     return t?.kind === "file" ? t.path : null;
@@ -253,6 +256,7 @@ export function Explorer() {
               ["New Folder…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "folder", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
               ["Rename…", () => setEditing({ kind: "rename", path: menu.entry.path })],
               [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(menu.entry.path)],
+              ...(menu.entry.isDir && umbra && !isRemote(menu.entry.path) ? ([["Open in Umbra", () => openInUmbra(menu.entry.path)]] as [string, () => void][]) : []),
               ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)]] as [string, () => void][])),
               ["Copy Path", () => navigator.clipboard.writeText(menu.entry.path)],
               ["Copy Relative Path", () => navigator.clipboard.writeText(api.relativePath(root, menu.entry.path))],
