@@ -5,3 +5,6 @@ LOCAL.md
 
 # Parked drafts (e.g. Qwen's first Multi AI try): kept locally, outside the build
 drafts/
+
+# What `npm run release` makes
+/release/

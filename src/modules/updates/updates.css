@@ -1,0 +1,32 @@
+/* Loom's updates and release notes */
+.updates { height: 100%; overflow: auto; padding: 32px 40px 48px; }
+.updates header, .updates .updates-notes { max-width: 640px; }
+.updates h1, .release-notes h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.updates header p { margin: 6px 0 0; line-height: 1.5; }
+.updates-about { color: var(--muted); font-size: 12px; }
+.updates-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.updates-actions button:not(.primary) { padding: 7px 14px; border-radius: 7px; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.updates-actions button:not(.primary):hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.updates-progress { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.updates-progress progress { width: 260px; height: 6px; accent-color: var(--accent); }
+
+.updates-notes { line-height: 1.55; user-select: text; -webkit-user-select: text; }
+.updates > .updates-notes { margin-top: 28px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+.updates-notes h2 { margin: 20px 0 0; font-size: 15px; font-weight: 600; }
+.updates-notes h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.updates-notes ul { margin: 0; padding-left: 18px; }
+.updates-notes li { margin: 5px 0; }
+.updates-notes li::marker { color: var(--muted); }
+.updates-notes code { font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 0.92em; }
+
+.release-notes { display: flex; height: 100%; }
+.release-notes nav { flex: 0 0 190px; overflow: auto; padding: 20px 10px 24px; border-right: 1px solid var(--hairline); }
+.release-notes nav h2 { margin: 0 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.release-notes nav div + div { margin-top: 18px; }
+.release-notes nav button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 5px 8px; border-radius: var(--r-row); text-align: left; }
+.release-notes nav button:hover { background: var(--hover); }
+.release-notes nav button[aria-current="true"] { background: var(--press); }
+.release-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.release-notes article { flex: 1; overflow: auto; padding: 24px 36px 48px; }
+.release-notes article > * { max-width: 640px; }
+.release-notes article > p { margin-top: 28px; }

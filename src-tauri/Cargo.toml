@@ -37,6 +37,13 @@ getrandom = "0.2"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSString", "NSURL"] }
 
+# Reading an app's Info.plist (updates.rs). Tauri already brings it.
+plist = "1"
+
+[features]
+# Lets a test build stand in for GitHub, codesign and spctl (updates.rs, docs/RELEASES.md). Never in a release.
+update-test = []
+
 [dev-dependencies]
 tempfile = "3"
 

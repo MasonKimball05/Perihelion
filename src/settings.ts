@@ -79,6 +79,8 @@ export interface Settings {
   localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number; checkCommand: string; testCommand: string; inlineModel: string; embedModel: string };
   /** The Repos module: `root` is the folder of repos it lists ("" = ~/projects/GitHub; "~/…" works). */
   repos: { root: string };
+  /** Loom's own updates (src-tauri/src/updates.rs): look for them, and fetch each one to go in when you quit. */
+  updates: { check: boolean; installOnQuit: boolean };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
   /** Who last changed the cursor's line, shown at the end of it (like GitLens). */
@@ -120,6 +122,7 @@ export const DEFAULT_SETTINGS: Settings = {
   claude: { command: "claude", quickModel: "haiku" },
   localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" },
   repos: { root: "" },
+  updates: { check: true, installOnQuit: false },
   disabledModules: [],
   gitLineBlame: false,
 };

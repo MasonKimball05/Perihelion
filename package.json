@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "tauri": "tauri",
     "app": "tauri dev",
+    "release": "node tools/release/release.ts",
     "test": "vitest run && cd src-tauri && cargo test",
     "test:ui": "vitest run",
     "test:rust": "cd src-tauri && cargo test"

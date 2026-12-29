@@ -33,6 +33,7 @@ mod rebase;
 mod gh;
 mod shell_env;
 mod umbra;
+mod updates;
 mod watcher;
 mod workspace;
 
@@ -372,6 +373,11 @@ pub fn run() {
         .manage(dap::Adapters::default())
         .manage(claude_ide::IdeServers::default())
         .manage(links::Links::default())
+        .manage(updates::Updates::default())
+        .setup(|app| {
+            updates::installed(app.handle());
+            Ok(())
+        })
         .on_menu_event(|app, event| menu::on_event(app, event))
         .invoke_handler(tauri::generate_handler![
             list_dir,
@@ -410,6 +416,15 @@ pub fn run() {
             links::links_new_window,
             umbra::umbra_installed,
             umbra::umbra_open,
+            updates::update_check,
+            updates::update_start,
+            updates::update_cancel,
+            updates::update_discard,
+            updates::update_skip,
+            updates::update_restart,
+            updates::update_closing,
+            updates::update_info,
+            updates::update_seen,
             preview::preview_open,
             preview::preview_bounds,
             preview::preview_control,
@@ -550,6 +565,7 @@ pub fn run() {
                 app.state::<dap::Adapters>().stop_owned_by(&label);
                 app.state::<claude_ide::IdeServers>().stop(&label);
                 app.state::<links::Links>().forget(&label);
+                updates::closed(app, &label);
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => links::opened(app, &urls),
@@ -561,6 +577,7 @@ pub fn run() {
                 app.state::<ollama::Chats>().cancel_all();
                 app.state::<dap::Adapters>().stop_all();
                 app.state::<claude_ide::IdeServers>().stop_all();
+                updates::on_exit(app);
             }
             _ => {}
         });

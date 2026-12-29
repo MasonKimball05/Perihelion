@@ -16,5 +16,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- For programs in the terminal: macOS asks in Loom's name (tools/release/loom.entitlements). -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>A program running in Loom wants to control another app.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A program running in Loom wants to use the microphone.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A program running in Loom wants to use the camera.</string>
 </dict>
 </plist>

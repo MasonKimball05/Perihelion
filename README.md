@@ -215,7 +215,17 @@ optional, and files that aren't there are left out.
 terminal tabs) opens a folder in the [Umbra](https://github.com/MasonKimball05/umbra)
 terminal. It shows when an Umbra that takes `umbra:` links is installed.
 
-A standalone `.app` for your Applications folder:
+## Updates and releases
+
+An installed release looks for a new version on GitHub a few times a day (**Loom →
+Check for Updates…** looks now), shows what's in it, and restarts into it or puts it
+in when you quit. Nothing goes in unless macOS says it's signed by Loom's maker,
+notarized by Apple, and newer. **Help → Release Notes** has every version's notes,
+from [RELEASE_NOTES.md](RELEASE_NOTES.md). Settings → Updates turns the checks off.
+[docs/RELEASES.md](docs/RELEASES.md) says how a release is made.
+
+A standalone `.app` of your own, for your Applications folder (it doesn't check for
+updates by itself, since it may be newer than the release):
 
 ```bash
 npm run tauri build -- --bundles app

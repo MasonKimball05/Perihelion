@@ -18,6 +18,7 @@ import { previewModule } from "./preview";
 import { debugModule } from "./debug";
 import { snippetsModule } from "./snippets";
 import { awayModule } from "./away";
+import { updatesModule } from "./updates";
 import { markdownPreviewModule } from "./markdown-preview";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule];
+export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, updatesModule];

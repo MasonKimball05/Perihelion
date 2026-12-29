@@ -5,7 +5,7 @@
 
 import { DEFAULT_SETTINGS, type Settings } from "../../settings";
 
-export type SectionId = "appearance" | "editor" | "terminal" | "tools" | "languages" | "keyboard" | "modules";
+export type SectionId = "appearance" | "editor" | "terminal" | "tools" | "languages" | "keyboard" | "updates" | "modules";
 
 export const SECTIONS: { id: SectionId; title: string }[] = [
   { id: "appearance", title: "Appearance" },
@@ -14,6 +14,7 @@ export const SECTIONS: { id: SectionId; title: string }[] = [
   { id: "tools", title: "Git & AI" },
   { id: "languages", title: "Language servers" },
   { id: "keyboard", title: "Keyboard shortcuts" },
+  { id: "updates", title: "Updates" },
   { id: "modules", title: "Modules" },
 ];
 
@@ -337,6 +338,21 @@ export const SETTINGS: SettingDef[] = [
     label: "Shell",
     description: "The program new terminals run. Empty means your login shell ($SHELL).",
     control: { kind: "text", placeholder: "/bin/zsh", mono: true },
+  },
+  {
+    path: ["updates", "check"],
+    section: "updates",
+    label: "Check for updates",
+    description: "Look for a new version of Loom on GitHub a few times a day. Loom menu → Check for Updates… works either way.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["updates", "installOnQuit"],
+    section: "updates",
+    label: "Install updates on quit",
+    description: "Download each new version while you work and put it in place the next time you quit.",
+    control: { kind: "bool" },
+    when: (s) => s.updates.check,
   },
 ];
 

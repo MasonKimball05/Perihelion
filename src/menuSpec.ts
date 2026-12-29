@@ -51,6 +51,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
   const mac = platform === "mac";
   const app = { label: "Loom", items: [
     { role: "about", label: "About Loom" },
+    { command: "updates.check", label: "Check for Updates…" },
     "-",
     { command: "preferences.settings", label: "Settings…" },
     { command: "preferences.keyboardShortcuts", label: "Keyboard Shortcuts" },
@@ -297,6 +298,8 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     "modules.list",
     "modules.new",
+    "-",
+    { command: "updates.releaseNotes", label: "Release Notes" },
     "-",
     "app.reload",
     "preview.devtools",

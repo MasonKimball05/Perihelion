@@ -154,6 +154,7 @@ export function SettingsView({ active }: { active: boolean }) {
     editor: plain.filter((d) => d.section === "editor").length,
     terminal: plain.filter((d) => d.section === "terminal").length,
     tools: plain.filter((d) => d.section === "tools").length,
+    updates: plain.filter((d) => d.section === "updates").length,
     languages: servers.length,
     keyboard: keyRows.length,
     modules: modules.length,
@@ -163,6 +164,7 @@ export function SettingsView({ active }: { active: boolean }) {
     editor: SETTINGS.some((d) => d.section === "editor" && isModified(settings, d.path)),
     terminal: SETTINGS.some((d) => d.section === "terminal" && isModified(settings, d.path)),
     tools: SETTINGS.some((d) => d.section === "tools" && isModified(settings, d.path)),
+    updates: SETTINGS.some((d) => d.section === "updates" && isModified(settings, d.path)),
     languages: Object.keys(settings.languageServers).some((k) => !sameValue(settings.languageServers[k], DEFAULT_SETTINGS.languageServers[k])),
     keyboard: Object.keys(settings.keybindings).length > 0,
     modules: settings.disabledModules.length > 0,
@@ -215,7 +217,7 @@ export function SettingsView({ active }: { active: boolean }) {
         </nav>
         <div className="sui-content" ref={content} onScroll={onScroll}>
           {!total && <p className="sui-none muted">No settings match “{q}”.</p>}
-          {(["appearance", "editor", "terminal", "tools"] as const).map(
+          {(["appearance", "editor", "terminal", "tools", "updates"] as const).map(
             (id) =>
               counts[id] > 0 && (
                 <Section key={id} id={id}>
