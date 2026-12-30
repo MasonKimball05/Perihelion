@@ -55,7 +55,7 @@ export function UpdateTab({ tab }: { tab: ViewTab }) {
           {again && <button onClick={openReleaseNotes}>Release Notes</button>}
         </div>
         {(s.phase === "available" || s.phase === "ready") && (
-          <p className="updates-about">Restarting closes your terminals. Loom asks about unsaved files first and opens your tabs again.</p>
+          <p className="updates-about">Restarting closes your terminals. Perihelion asks about unsaved files first and opens your tabs again.</p>
         )}
       </header>
       {s.found?.notes && (

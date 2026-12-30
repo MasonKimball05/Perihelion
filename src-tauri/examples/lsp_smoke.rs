@@ -1,4 +1,4 @@
-//! Talks to a real language server using Loom's own framing code, with no UI:
+//! Talks to a real language server using Perihelion's own framing code, with no UI:
 //! a quick way to see the raw protocol, and to check pyright works.
 //!
 //!     cargo run --example lsp_smoke
@@ -6,7 +6,7 @@
 //! It opens a Python file with two mistakes, prints the diagnostics pyright
 //! sends back, then asks for completions after `os.pa`.
 
-use loom_lib::lsp::{frame, FrameParser};
+use perihelion_lib::lsp::{frame, FrameParser};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 fn main() {
-    let dir = std::env::temp_dir().join("loom-lsp-smoke");
+    let dir = std::env::temp_dir().join("perihelion-lsp-smoke");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("demo.py");
     let src = "import os\nx: int = \"not an int\"\nprint(undefined_name)\nos.pa";

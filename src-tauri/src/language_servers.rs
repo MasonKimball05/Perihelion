@@ -2,7 +2,7 @@
 //!
 //! A VS Code language extension is a small JavaScript client that starts a
 //! real language server. The command it runs lives in that JavaScript, not in
-//! package.json, so Loom can't discover it without running extension code,
+//! package.json, so Perihelion can't discover it without running extension code,
 //! which it never does. Instead this file keeps a short, reviewed **catalog**:
 //! for each supported extension, which files to extract from the .vsix and how
 //! to launch the server inside them. The Rust side owns the catalog because
@@ -11,9 +11,9 @@
 //!
 //! Two kinds of entry:
 //! - `OpenVsx`: download the .vsix (the per-platform build for ones that ship
-//!   binaries) and extract the server into ~/.loom/extensions/<id>/.
+//!   binaries) and extract the server into ~/.perihelion/extensions/<id>/.
 //! - `System`: the server comes from elsewhere (Xcode's clangd, `go install`
-//!   for gopls). Loom just checks whether it's on PATH and, if not, offers the
+//!   for gopls). Perihelion just checks whether it's on PATH and, if not, offers the
 //!   install command to run in a terminal.
 //!
 //! The TypeScript side (src/lsp/servers.ts) turns available entries into
@@ -39,7 +39,7 @@ pub enum Source {
         extract: &'static [&'static str],
     },
     System {
-        /// Shown when the command isn't found, and runnable in Loom's terminal.
+        /// Shown when the command isn't found, and runnable in Perihelion's terminal.
         install: &'static str,
     },
 }
@@ -78,7 +78,7 @@ fn options(id: &str) -> (Value, Value) {
             json!({ "yaml": { "validate": true, "hover": true, "completion": true, "format": { "enable": true }, "schemaStore": { "enable": true } } }),
         ),
         // Off unless asked for: what each name is, for richer colors.
-        // Inline hints too (Loom's own setting decides which are shown).
+        // Inline hints too (Perihelion's own setting decides which are shown).
         "gopls" => {
             let hints = json!({ "assignVariableTypes": true, "compositeLiteralFields": true, "parameterNames": true, "rangeVariableTypes": true });
             let settings = json!({ "semanticTokens": true, "hints": hints });
@@ -288,7 +288,7 @@ pub fn catalog() -> Vec<Recipe> {
     ]
 }
 
-/// A program on PATH, like `which`. Loom adopts the login shell's PATH at
+/// A program on PATH, like `which`. Perihelion adopts the login shell's PATH at
 /// startup (shell_env.rs), so Homebrew and ~/go/bin are included.
 pub fn which(program: &str) -> Option<PathBuf> {
     let names = if cfg!(windows) { vec![format!("{program}.exe"), format!("{program}.cmd")] } else { vec![program.to_string()] };
@@ -470,7 +470,7 @@ pub fn unpack(vsix: Vec<u8>, meta: &extensions::ExtensionMeta, recipe: &Recipe) 
 pub fn install_into(root: &Path, id: &str) -> Result<Manifest, String> {
     let recipe = catalog().into_iter().find(|r| r.id == id).ok_or_else(|| format!("no language server called {id:?}"))?;
     let Source::OpenVsx { publisher, name, per_platform, .. } = recipe.source else {
-        return Err(format!("{} is installed outside Loom", recipe.label));
+        return Err(format!("{} is installed outside Perihelion", recipe.label));
     };
     let platform = per_platform.then(extensions::current_platform);
     let meta = extensions::metadata(publisher, name, platform.as_deref())?;

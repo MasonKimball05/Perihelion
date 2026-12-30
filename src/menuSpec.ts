@@ -1,6 +1,6 @@
 // The menu bar: on a Mac the one at the top of the screen, on Windows the bar
 // under the window's title. Laid out like VS Code's, with PyCharm's Git menu
-// and an AI menu for Claude and the local model. Every item runs a Loom
+// and an AI menu for Claude and the local model. Every item runs a Perihelion
 // command (so it obeys the user's keybindings), except the standard edit and
 // window items, which are the system's own ("roles").
 //
@@ -49,8 +49,8 @@ const MAC_ONLY = new Set<Role>(["about", "services", "hide", "hideOthers", "show
 /** The layout. Commands that don't exist (a module turned off) are left out. */
 export function layout(platform: Platform): { label: string; items: Entry[]; special?: NativeMenu["special"] }[] {
   const mac = platform === "mac";
-  const app = { label: "Loom", items: [
-    { role: "about", label: "About Loom" },
+  const app = { label: "Perihelion", items: [
+    { role: "about", label: "About Perihelion" },
     { command: "updates.check", label: "Check for Updates…" },
     "-",
     { command: "preferences.settings", label: "Settings…" },
@@ -59,11 +59,11 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     { role: "services" },
     "-",
-    { role: "hide", label: "Hide Loom" },
+    { role: "hide", label: "Hide Perihelion" },
     { role: "hideOthers" },
     { role: "showAll" },
     "-",
-    { role: "quit", label: "Quit Loom" },
+    { role: "quit", label: "Quit Perihelion" },
   ] as Entry[] };
 
   const file: Entry[] = [
@@ -312,7 +312,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     "app.reload",
     "preview.devtools",
-    ...(mac ? [] : (["-", { role: "about", label: "About Loom" }] as Entry[])),
+    ...(mac ? [] : (["-", { role: "about", label: "About Perihelion" }] as Entry[])),
   ];
 
   return [
@@ -336,7 +336,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
  * Builds the menus for Rust. `lookup` gives a command's title and key (or
  * null if it isn't registered). On a Mac a key becomes the item's native
  * shortcut; on Windows it's shown after a tab (Windows' own convention) and
- * Loom's key handler does the work, so a key never runs a command twice.
+ * Perihelion's key handler does the work, so a key never runs a command twice.
  */
 export function buildMenus(platform: Platform, lookup: (id: string) => CommandInfo | null): NativeMenu[] {
   const mac = platform === "mac";

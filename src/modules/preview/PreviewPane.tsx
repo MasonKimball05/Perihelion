@@ -46,7 +46,7 @@ const MIN_W = 320;
 function Pane() {
   const [width, setWidth] = useState(() => {
     try {
-      return Number(localStorage.getItem("loom.preview.width")) || 560;
+      return Number(localStorage.getItem("perihelion.preview.width")) || 560;
     } catch {
       return 560;
     }
@@ -119,7 +119,7 @@ function Pane() {
       setPreview({});
       setWidth((w) => {
         try {
-          localStorage.setItem("loom.preview.width", String(w));
+          localStorage.setItem("perihelion.preview.width", String(w));
         } catch {
           /* fine */
         }
@@ -254,7 +254,7 @@ function Placeholder({ s }: { s: PreviewState }) {
     <div className="preview-empty">
       <PreviewIcon name="globe" size={28} />
       <div>Preview a local dev server</div>
-      <div className="muted">Type an address above (e.g. 8000 or localhost:5173), or run your server: Loom picks up the address it prints.</div>
+      <div className="muted">Type an address above (e.g. 8000 or localhost:5173), or run your server: Perihelion picks up the address it prints.</div>
       {s.suggested && (
         <button className="primary" onClick={() => navigate(s.suggested!)}>
           Open {s.suggested}
@@ -302,7 +302,7 @@ function ConsoleList({ entries }: { entries: ConsoleEntry[] }) {
     <>
       {entries.map((e) => (
         <div key={e.id} className={`preview-log ${e.level}`}>
-          <span className="preview-log-level">{e.level === "network" ? "net" : e.level === "loom" ? "loom" : e.level}</span>
+          <span className="preview-log-level">{e.level === "network" ? "net" : e.level === "perihelion" ? "perihelion" : e.level}</span>
           <span className="preview-log-text">{e.text}</span>
           {e.url && /^https?:\/\//.test(e.url) && (
             <button className="link" onClick={() => openUrl(e.url!)}>
@@ -318,7 +318,7 @@ function ConsoleList({ entries }: { entries: ConsoleEntry[] }) {
 function MatchList({ s }: { s: PreviewState }) {
   const root = useStore((x) => x.root);
   const m = s.matches;
-  if (!m) return <div className="muted preview-drawer-empty">Click the crosshair ({keyText("preview.pick")}), then an element on the page: Loom opens the template that produced it and lists other candidates here.</div>;
+  if (!m) return <div className="muted preview-drawer-empty">Click the crosshair ({keyText("preview.pick")}), then an element on the page: Perihelion opens the template that produced it and lists other candidates here.</div>;
   return (
     <>
       <div className="preview-picked" title={m.element.startTag}>

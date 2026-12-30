@@ -84,7 +84,7 @@ describe("localSymbolAt", () => {
     expect(hover("a.lua", lua, "dt", 1)!.declaration).toMatchObject({ context: "Parameter of move(…)" });
     const sh = 'ROOT=/tmp\nbuild() {\n  cd "$ROOT"\n}\nbuild';
     expect(hover("a.sh", sh, "build", 1)!.declaration!.code).toBe("build()");
-    expect(hover("Cargo.toml", '[package]\nname = "loom"\nedition = "2021"', "edition")!.declaration!.here).toBe(true);
+    expect(hover("Cargo.toml", '[package]\nname = "perihelion"\nedition = "2021"', "edition")!.declaration!.here).toBe(true);
     const py = "x = 1\ndef f():\n    x = 2\n    return x\n";
     expect(hover("a.py", py, "x", 2)!.declaration!.line).toBe(3);
   });

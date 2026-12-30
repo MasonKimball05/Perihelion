@@ -18,7 +18,7 @@ describe("file icons", () => {
     expect(fileIconFor("/w/constructor")).toBe(icons.file);
   });
 
-  it("has one for every language Loom colours", () => {
+  it("has one for every language Perihelion colours", () => {
     const table = languages.slice(languages.indexOf("const BY_EXT"), languages.indexOf("const BY_NAME"));
     const exts = [...table.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]);
     expect(exts.length).toBeGreaterThan(90);

@@ -1,15 +1,15 @@
-//! Updates from Loom's releases on GitHub, the way Eclipse does them.
+//! Updates from Perihelion's releases on GitHub, the way Eclipse does them.
 //!
 //! A release is tagged `release-<build>` (the minute it was built, which is
-//! what copies compare) and named "Loom 26.1.0.0" (what people see). See
+//! what copies compare) and named "Perihelion 26.1.0.0" (what people see). See
 //! docs/RELEASES.md and tools/release/.
 //!
 //! Nothing downloaded replaces the app until macOS vouches for it: signed with
 //! the maker's Developer ID, notarized by Apple, the same app, and newer. The
-//! swap happens after Loom has quit (update_swap.sh) and undoes itself if the
+//! swap happens after Perihelion has quit (update_swap.sh) and undoes itself if the
 //! new copy doesn't start.
 //!
-//! Loom is one process with many windows, so the state lives here once and is
+//! Perihelion is one process with many windows, so the state lives here once and is
 //! sent to all of them as an `updates` event. The interface is
 //! src/modules/updates/.
 
@@ -22,10 +22,10 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-const LATEST: &str = "https://api.github.com/repos/MasonKimball05/Loom/releases/latest";
-const DOWNLOADS: &str = "https://github.com/MasonKimball05/Loom/releases/download/";
+const LATEST: &str = "https://api.github.com/repos/MasonKimball05/Perihelion/releases/latest";
+const DOWNLOADS: &str = "https://github.com/MasonKimball05/Perihelion/releases/download/";
 const TAG_PREFIX: &str = "release-";
-const ASSET: &str = "Loom.zip";
+const ASSET: &str = "Perihelion.zip";
 /// The maker's Apple Developer team, and a Developer ID Application certificate (the OID) issued to it.
 const REQUIREMENT: &str = "anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"F4P3T9JYP2\"";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
@@ -138,11 +138,11 @@ fn newer(release: &Value, have: u64) -> Option<(Found, String)> {
     }
     let (needs, notes) = needs_macos(release["body"].as_str().unwrap_or_default());
     let name = release["name"].as_str().unwrap_or(tag);
-    let version = name.strip_prefix("Loom").unwrap_or(name).trim().to_string();
+    let version = name.strip_prefix("Perihelion").unwrap_or(name).trim().to_string();
     Some((Found { version, build, size: asset["size"].as_u64().unwrap_or(0), notes, url: url.to_string() }, needs))
 }
 
-/// Whether a file is one of Loom's releases (GitHub names compare without case).
+/// Whether a file is one of Perihelion's releases (GitHub names compare without case).
 fn ours(url: &str, downloads: &str) -> bool {
     url.get(..downloads.len()).is_some_and(|start| start.eq_ignore_ascii_case(downloads))
 }
@@ -151,7 +151,7 @@ fn ours(url: &str, downloads: &str) -> bool {
 fn stuck(bundle: &Path) -> Option<String> {
     let path = bundle.to_string_lossy();
     if path.contains(TRANSLOCATED) || (path.starts_with("/Volumes/") && !can_write(bundle)) {
-        return Some("Move Loom to the Applications folder to get updates.".into());
+        return Some("Move Perihelion to the Applications folder to get updates.".into());
     }
     let parent = bundle.parent()?;
     (!can_write(bundle) || !can_write(parent)).then(|| format!("This account can't change {path}."))
@@ -179,7 +179,7 @@ fn run(program: &str, args: &[&str]) -> (bool, String) {
 fn problem(app: &Path, have: &Bundle, macos: &str, run: &dyn Fn(&str, &[&str]) -> (bool, String)) -> Option<String> {
     let Some(new) = read_bundle(app) else { return Some("It isn't an app.".into()) };
     if new.id != have.id {
-        return Some("It isn't Loom.".into());
+        return Some("It isn't Perihelion.".into());
     }
     if new.build <= have.build {
         return Some("It isn't newer than this copy.".into());
@@ -189,13 +189,13 @@ fn problem(app: &Path, have: &Bundle, macos: &str, run: &dyn Fn(&str, &[&str]) -
     }
     let path = app.to_string_lossy();
     let (ok, said) = run(
-        &overridable("LOOM_UPDATE_CODESIGN", "/usr/bin/codesign"),
+        &overridable("PERIHELION_UPDATE_CODESIGN", "/usr/bin/codesign"),
         &["--verify", "--deep", "--strict", &format!("-R={REQUIREMENT}"), &path],
     );
     if !ok {
-        return Some(format!("Its signature isn't Loom's maker's ({}).", said.lines().last().unwrap_or("no detail")));
+        return Some(format!("Its signature isn't Perihelion's maker's ({}).", said.lines().last().unwrap_or("no detail")));
     }
-    let (ok, _) = run(&overridable("LOOM_UPDATE_SPCTL", "/usr/sbin/spctl"), &["--assess", "--type", "execute", &path]);
+    let (ok, _) = run(&overridable("PERIHELION_UPDATE_SPCTL", "/usr/sbin/spctl"), &["--assess", "--type", "execute", &path]);
     (!ok).then(|| "Apple hasn't notarized it.".into())
 }
 
@@ -215,7 +215,7 @@ enum Phase {
     /// Couldn't look.
     Unavailable,
     Downloading,
-    /// Downloaded and checked: it goes in when Loom quits.
+    /// Downloaded and checked: it goes in when Perihelion quits.
     Ready,
     Failed,
 }
@@ -229,7 +229,7 @@ pub struct Status {
     /// Downloading: how far, and what it's doing.
     percent: u8,
     step: String,
-    /// It waits for you to quit, rather than restarting Loom once it's here.
+    /// It waits for you to quit, rather than restarting Perihelion once it's here.
     on_quit: bool,
 }
 
@@ -243,7 +243,7 @@ struct Inner {
     job: u64,
     /// Restarting for an update: the windows that haven't said they're ready.
     closing: Option<HashSet<String>>,
-    /// Loom is opened again after the swap.
+    /// Perihelion is opened again after the swap.
     reopen: bool,
 }
 
@@ -287,7 +287,7 @@ struct Kept {
 static KEPT: Mutex<()> = Mutex::new(());
 
 fn kept_path() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/updates.json")
+    crate::old_name::data_dir().join("updates.json")
 }
 
 fn read_kept(path: &Path) -> Kept {
@@ -335,7 +335,7 @@ fn agent() -> ureq::Agent {
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(Duration::from_secs(20 * 60)))
-        .user_agent("Loom updater")
+        .user_agent("Perihelion updater")
         .build()
         .into()
 }
@@ -350,7 +350,7 @@ fn why(error: &ureq::Error) -> String {
 }
 
 fn fetch_latest() -> Result<Value, FetchError> {
-    let mut res = agent().get(&overridable("LOOM_UPDATE_FEED", LATEST)).header("Accept", "application/vnd.github+json").call().map_err(|e| match e {
+    let mut res = agent().get(&overridable("PERIHELION_UPDATE_FEED", LATEST)).header("Accept", "application/vnd.github+json").call().map_err(|e| match e {
         ureq::Error::StatusCode(404) => FetchError::None,
         e => FetchError::Other(why(&e)),
     })?;
@@ -361,12 +361,12 @@ fn fetch_latest() -> Result<Value, FetchError> {
 fn look(have: &Bundle) -> Status {
     let status = |phase, reason: String, found| Status { phase, reason, found, ..Default::default() };
     match fetch_latest() {
-        Err(FetchError::None) => status(Phase::Unavailable, "No release of Loom has been published yet.".into(), None),
+        Err(FetchError::None) => status(Phase::Unavailable, "No release of Perihelion has been published yet.".into(), None),
         Err(FetchError::Other(reason)) => status(Phase::Unavailable, reason, None),
         Ok(release) => match newer(&release, have.build) {
             None => status(Phase::Current, String::new(), None),
-            Some((found, _)) if !ours(&found.url, &overridable("LOOM_UPDATE_DOWNLOADS", DOWNLOADS)) => {
-                status(Phase::Unavailable, format!("Loom {} is out, but its file isn't among Loom's releases, so it wasn't trusted.", found.version), None)
+            Some((found, _)) if !ours(&found.url, &overridable("PERIHELION_UPDATE_DOWNLOADS", DOWNLOADS)) => {
+                status(Phase::Unavailable, format!("Perihelion {} is out, but its file isn't among Perihelion's releases, so it wasn't trusted.", found.version), None)
             }
             Some((found, needs)) if !runs_on(&needs, &macos_version()) => status(
                 Phase::Blocked,
@@ -395,7 +395,7 @@ fn front(app: &AppHandle) -> Option<String> {
 pub fn update_check(app: AppHandle, manual: bool, fetch: bool) {
     let Some(have) = this_copy() else {
         if manual {
-            set(&app, |i| i.status = Status { phase: Phase::Unavailable, reason: "This Loom runs from its source, so it's updated with git.".into(), ..Default::default() });
+            set(&app, |i| i.status = Status { phase: Phase::Unavailable, reason: "This Perihelion runs from its source, so it's updated with git.".into(), ..Default::default() });
         }
         return;
     };
@@ -528,7 +528,7 @@ fn prepare(app: &AppHandle, found: &Found, folder: &Path, have: &Bundle, job: u6
     // ditto keeps the signature's attributes and links intact.
     let (ok, _) = run("/usr/bin/ditto", &["-x", "-k", &archive.to_string_lossy(), &unpacked.to_string_lossy()]);
     let _ = std::fs::remove_file(&archive);
-    let new = unpacked.join("Loom.app");
+    let new = unpacked.join("Perihelion.app");
     if !ok || !new.is_dir() {
         return Err("The download wasn't a working app. Try again in a while.".into());
     }
@@ -578,7 +578,7 @@ pub fn update_cancel(app: AppHandle) {
     });
 }
 
-/// An update that's waiting for Loom to quit isn't wanted after all.
+/// An update that's waiting for Perihelion to quit isn't wanted after all.
 #[tauri::command]
 pub fn update_discard(app: AppHandle) {
     set(&app, |i| {
@@ -599,7 +599,7 @@ pub fn update_skip(app: AppHandle) {
 
 // ---------------- restarting ----------------
 
-/// Asks every window to save first; Loom quits once they've all said yes.
+/// Asks every window to save first; Perihelion quits once they've all said yes.
 fn restart(app: &AppHandle) {
     let windows: HashSet<String> = app.windows().into_keys().filter(|l| l.starts_with("main")).collect();
     {
@@ -674,7 +674,7 @@ fn swap_args(pid: u32, here: &Path, new: &Path, work: &Path, reopen: bool, codes
     ]
 }
 
-/// Loom is quitting: what's waiting goes in once this process has gone.
+/// Perihelion is quitting: what's waiting goes in once this process has gone.
 pub fn on_exit(app: &AppHandle) {
     let (staged, reopen) = {
         let state = app.state::<Updates>();
@@ -690,8 +690,8 @@ pub fn on_exit(app: &AppHandle) {
             &new,
             &work,
             reopen,
-            &overridable("LOOM_UPDATE_CODESIGN", "/usr/bin/codesign"),
-            &overridable("LOOM_UPDATE_OPEN", "/usr/bin/open"),
+            &overridable("PERIHELION_UPDATE_CODESIGN", "/usr/bin/codesign"),
+            &overridable("PERIHELION_UPDATE_OPEN", "/usr/bin/open"),
             450,
         ))
         .current_dir("/")
@@ -705,7 +705,7 @@ pub fn on_exit(app: &AppHandle) {
     }
 }
 
-/// Once Loom has been running a few seconds, says so (a swap is waiting to
+/// Once Perihelion has been running a few seconds, says so (a swap is waiting to
 /// hear it, or puts the old copy back); a while later, clears what it left.
 pub fn installed(app: &AppHandle) {
     if this_copy().is_none() {
@@ -772,8 +772,8 @@ mod tests {
     use serde_json::json;
 
     fn release(tag: &str) -> Value {
-        json!({ "tag_name": tag, "name": "Loom 26.1.2.0", "body": "## Editor\n- Better\n\n<!-- needs macOS 12.3 -->",
-                "assets": [{ "name": "Loom.dmg" }, { "name": "Loom.zip", "size": 9, "browser_download_url": format!("{DOWNLOADS}{tag}/Loom.zip") }] })
+        json!({ "tag_name": tag, "name": "Perihelion 26.1.2.0", "body": "## Editor\n- Better\n\n<!-- needs macOS 12.3 -->",
+                "assets": [{ "name": "Perihelion.dmg" }, { "name": "Perihelion.zip", "size": 9, "browser_download_url": format!("{DOWNLOADS}{tag}/Perihelion.zip") }] })
     }
 
     fn app(at: &Path, id: &str, build: &str, says: &str) -> PathBuf {
@@ -792,8 +792,8 @@ mod tests {
         for tag in ["v1.0", "release-", "release-1.2", "202612281306"] {
             assert!(newer(&release(tag), 0).is_none(), "{tag}");
         }
-        assert!(ours(&found.url, DOWNLOADS) && ours(&found.url.replace("MasonKimball05/Loom", "masonkimball05/loom"), DOWNLOADS));
-        for url in ["https://example.com/Loom.zip", "https://github.com/someone/Loom/releases/download/x/Loom.zip", ""] {
+        assert!(ours(&found.url, DOWNLOADS) && ours(&found.url.replace("MasonKimball05/Perihelion", "masonkimball05/perihelion"), DOWNLOADS));
+        for url in ["https://example.com/Perihelion.zip", "https://github.com/someone/Perihelion/releases/download/x/Perihelion.zip", ""] {
             assert!(!ours(url, DOWNLOADS), "{url}");
         }
         assert!(newer(&json!({ "message": "Not Found" }), 0).is_none());
@@ -809,8 +809,8 @@ mod tests {
     #[test]
     fn only_an_app_macos_vouches_for_goes_in() {
         let dir = tempfile::tempdir().unwrap();
-        let have = read_bundle(&app(&dir.path().join("Old.app"), "com.x.loom", "0.1.0", "")).unwrap();
-        let new = app(&dir.path().join("New.app"), "com.x.loom", "202612281306", "");
+        let have = read_bundle(&app(&dir.path().join("Old.app"), "com.x.perihelion", "0.1.0", "")).unwrap();
+        let new = app(&dir.path().join("New.app"), "com.x.perihelion", "202612281306", "");
         let yes = |_: &str, _: &[&str]| (true, String::new());
         assert_eq!(problem(&new, &have, "27.2", &yes), None);
         assert!(problem(&new, &have, "10.15", &yes).unwrap().contains("needs macOS 11.0"));
@@ -818,7 +818,7 @@ mod tests {
         let newer = Bundle { build: 202701010000, ..have.clone() };
         assert!(problem(&new, &newer, "27.2", &yes).unwrap().contains("newer"));
         let other = app(&dir.path().join("Other.app"), "com.x.umbra", "202612281306", "");
-        assert!(problem(&other, &have, "27.2", &yes).unwrap().contains("isn't Loom"));
+        assert!(problem(&other, &have, "27.2", &yes).unwrap().contains("isn't Perihelion"));
         let unsigned = |p: &str, _: &[&str]| (!p.ends_with("codesign"), "bad".into());
         assert!(problem(&new, &have, "27.2", &unsigned).unwrap().contains("signature"));
         let raw = |p: &str, _: &[&str]| (!p.ends_with("spctl"), String::new());
@@ -837,8 +837,8 @@ mod tests {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
             // A name a pattern would trip over.
-            let here = app(&dir.path().join("Apps/Loom (1).app"), "x", "1", "old");
-            let new = app(&dir.path().join("work/1/Loom.app"), "x", "2", "new");
+            let here = app(&dir.path().join("Apps/Perihelion (1).app"), "x", "1", "old");
+            let new = app(&dir.path().join("work/1/Perihelion.app"), "x", "2", "new");
             Swap { dir, here, new }
         }
         fn script(&self, name: &str, body: &str) -> String {
@@ -862,14 +862,14 @@ mod tests {
             gone.wait().unwrap();
             let args = swap_args(gone.id(), &self.here, &self.new, &work, reopen, codesign, &open, 5);
             assert!(std::process::Command::new("/bin/sh").args(args).status().unwrap().success());
-            assert!(!self.dir.path().join("Apps/.loom-new.app").exists() && !self.dir.path().join("Apps/.loom-old.app").exists());
+            assert!(!self.dir.path().join("Apps/.perihelion-new.app").exists() && !self.dir.path().join("Apps/.perihelion-old.app").exists());
             let said = std::fs::read_to_string(self.here.join("Contents/MacOS/says")).unwrap();
             (said, std::fs::read_to_string(log).unwrap_or_default().lines().count())
         }
     }
 
     #[test]
-    fn the_new_copy_goes_in_when_loom_quits() {
+    fn the_new_copy_goes_in_when_perihelion_quits() {
         assert_eq!(Swap::new().go(false, "/usr/bin/true", false), ("new".into(), 0));
         assert_eq!(Swap::new().go(true, "/usr/bin/true", true), ("new".into(), 1));
     }

@@ -1,6 +1,6 @@
 //! The few things that differ between macOS and Windows, in one place.
 //!
-//! Loom started as a Mac app. On Windows the main differences are paths
+//! Perihelion started as a Mac app. On Windows the main differences are paths
 //! (`C:\Users\me\proj`) and the shell (PowerShell instead of zsh). The
 //! frontend joins and compares paths with "/", so every path Rust hands to
 //! the webview goes through `web_path`, which uses "/" on Windows too.

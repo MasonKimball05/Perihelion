@@ -45,6 +45,6 @@ describe("markdown preview", () => {
   it("keeps Windows drives and remote projects as the floor for ..", () => {
     expect(resolveLink("../../../x.md", "C:/Users/me/a.md", null)).toEqual({ kind: "file", path: "C:/x.md" });
     expect(resolveLink("C:/Users/me/b.md", "D:/w/a.md", null)).toEqual({ kind: "file", path: "C:/Users/me/b.md" });
-    expect(resolveLink("../../up.md", "homebase://loom/docs/a.md", "homebase://loom")).toEqual({ kind: "file", path: "homebase://loom/up.md" });
+    expect(resolveLink("../../up.md", "homebase://perihelion/docs/a.md", "homebase://perihelion")).toEqual({ kind: "file", path: "homebase://perihelion/up.md" });
   });
 });

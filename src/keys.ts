@@ -70,9 +70,9 @@ export function eventToBinding(e: Pick<KeyboardEvent, "key" | "code" | "metaKey"
 
 /**
  * Whether a key pressed in a terminal is the shell's, even if a command has
- * it. On a Mac Loom's keys use ⌘, which no shell does. Elsewhere both use
+ * it. On a Mac Perihelion's keys use ⌘, which no shell does. Elsewhere both use
  * Ctrl, so Ctrl with a letter or bracket goes to the shell, and so does
- * copying and pasting there; Ctrl+Shift+P, Ctrl+` and the rest stay Loom's.
+ * copying and pasting there; Ctrl+Shift+P, Ctrl+` and the rest stay Perihelion's.
  */
 export function forShell(stroke: string, mac = isMac): boolean {
   return !mac && /^Mod-([a-z[\]\\ ]|Shift-[cv])$/.test(stroke);
@@ -118,7 +118,7 @@ export const CHORD_TIMEOUT_MS = 1500;
 export interface ChordStep {
   /** Command ids to run, in order. */
   run: string[];
-  /** Whether Loom takes the key (so the editor never sees it). */
+  /** Whether Perihelion takes the key (so the editor never sees it). */
   consume: boolean;
   /** The keys of a chord still waiting for more, e.g. "Mod-k", or null. */
   pending: string | null;

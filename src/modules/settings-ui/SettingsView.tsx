@@ -1,5 +1,5 @@
 // The Settings screen: a left rail of sections, a search box, and one row per
-// setting. Every control writes straight through to ~/.loom/settings.json
+// setting. Every control writes straight through to ~/.perihelion/settings.json
 // (write.ts), so the file stays the single source of truth and the screen is
 // just a nicer way to edit it.
 
@@ -230,7 +230,7 @@ export function SettingsView({ active }: { active: boolean }) {
               ),
           )}
           {counts.languages > 0 && (
-            <Section id="languages" intro="Language servers give Loom errors, completion and go-to-definition. Install more from Extensions → Languages.">
+            <Section id="languages" intro="Language servers give Perihelion errors, completion and go-to-definition. Install more from Extensions → Languages.">
               {servers.map((r) => (
                 <ServerRow key={r.name} row={r} fromProject={isFromProject(project, ["languageServers", r.name])} />
               ))}
@@ -242,7 +242,7 @@ export function SettingsView({ active }: { active: boolean }) {
             </Section>
           )}
           {counts.modules > 0 && (
-            <Section id="modules" intro="Everything in Loom is a module. Switched-off modules don't load at all.">
+            <Section id="modules" intro="Everything in Perihelion is a module. Switched-off modules don't load at all.">
               <ModuleList modules={modules} settings={settings} />
             </Section>
           )}
@@ -263,19 +263,20 @@ function Section({ id, intro, children }: { id: SectionId; intro?: string; child
   );
 }
 
-// ---------- the open folder's .loom/settings.json ----------
+// ---------- the open folder's .perihelion/settings.json ----------
 
 /** What the project's file sets, and (when it sets commands) whether you trust it to. */
 function ProjectBanner({ project }: { project: ProjectSettingsInfo }) {
+  const file = project.path.split("/").slice(-2).join("/");
   const open = (
     <button className="link" onClick={() => openFile(project.path)}>
-      Open .loom/settings.json
+      Open {file}
     </button>
   );
   if (project.error)
     return (
       <div className="sui-banner">
-        This folder's .loom/settings.json has an error, so none of it applies: {project.error}
+        This folder's {file} has an error, so none of it applies: {project.error}
         {open}
       </div>
     );
@@ -284,7 +285,7 @@ function ProjectBanner({ project }: { project: ProjectSettingsInfo }) {
   return (
     <div className="sui-banner project">
       <span>
-        {n ? `${n === 1 ? "1 setting comes" : `${n} settings come`} from this folder's .loom/settings.json (marked Project) and override yours while it's open.` : "This folder has a .loom/settings.json."}
+        {n ? `${n === 1 ? "1 setting comes" : `${n} settings come`} from this folder's ${file} (marked Project) and override yours while it's open.` : `This folder has a ${file}.`}
         {project.trust === "trusted" && ` You trust it to set ${keys}.`}
         {(project.trust === "ask" || project.trust === "declined") && ` Held back until you trust the folder: ${keys}.`}
       </span>
@@ -325,12 +326,12 @@ function SettingRow({ def, settings, project }: { def: SettingDef; settings: Set
         <span className="sui-label">{def.label}</span>
         <code className="sui-key">{def.path.join(".")}</code>
         {fromProject && (
-          <span className="sui-tag project" title="Set by this folder's .loom/settings.json, which overrides your settings.json while the folder is open. Changing it here edits your own settings.">
+          <span className="sui-tag project" title="Set by this folder's .perihelion/settings.json, which overrides your settings.json while the folder is open. Changing it here edits your own settings.">
             Project
           </span>
         )}
         {held && (
-          <span className="sui-tag" title="This folder's .loom/settings.json sets it too, but that waits until you trust the folder (see the note at the top).">
+          <span className="sui-tag" title="This folder's .perihelion/settings.json sets it too, but that waits until you trust the folder (see the note at the top).">
             Project value held back
           </span>
         )}
@@ -373,7 +374,7 @@ function SettingRow({ def, settings, project }: { def: SettingDef; settings: Set
             {c.kind === "theme" && c.dark !== undefined && <ThemeSelect value={value as string} dark={c.dark} onCommit={set} />}
             {def.path[0] === "fontFamily" && (
               <div className="sui-font-sample" style={{ fontFamily: value as string }}>
-                {"fn weave(warp: &[Thread]) -> Cloth { 0O1lI }"}
+                {"fn orbit(sun: &Star) -> Ellipse { 0O1lI }"}
               </div>
             )}
           </div>
@@ -598,7 +599,7 @@ function serverRows(settings: Settings, catalog: ReturnType<typeof useCatalog>):
       name,
       label: entry?.label ?? name,
       languages: entry?.languages ?? cfg?.languages ?? [name],
-      description: entry?.description ?? (name in defaults ? "Bundled with Loom." : "Defined in your settings.json."),
+      description: entry?.description ?? (name in defaults ? "Bundled with Perihelion." : "Defined in your settings.json."),
       status,
       tone,
       off,
@@ -632,7 +633,7 @@ function ServerRow({ row, fromProject }: { row: ServerRowData; fromProject: bool
           <code className="sui-key">languageServers.{row.name}</code>
           {row.custom && <span className="sui-tag">Custom</span>}
           {fromProject && (
-            <span className="sui-tag project" title="Set by this folder's .loom/settings.json while it's open.">
+            <span className="sui-tag project" title="Set by this folder's .perihelion/settings.json while it's open.">
               Project
             </span>
           )}

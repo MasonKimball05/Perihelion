@@ -48,7 +48,7 @@ export function readIcons() {
 
 export function fileIcons() {
   return {
-    name: "loom-file-icons",
+    name: "perihelion-file-icons",
     resolveId: (id: string) => (id === ID ? `\0${ID}` : undefined),
     load: (id: string) => (id === `\0${ID}` ? `export default JSON.parse(${JSON.stringify(JSON.stringify(readIcons()))})` : undefined),
   };

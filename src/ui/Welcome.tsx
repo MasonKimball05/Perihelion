@@ -10,33 +10,15 @@ import { forgetFolder, openFolder, openFolderInNewWindow, recentFolders } from "
 import { Icon, ICONS } from "./Icon";
 
 /**
- * Loom's mark: a small plain weave. Vertical warp threads, horizontal weft
- * threads passing alternately over and under them, one weft dyed in the
- * accent colour.
+ * Perihelion's mark, as in its icon: a planet at the point of its orbit closest
+ * to the sun. The orbit is a true one, with the sun at a focus.
  */
-export function WeaveMark({ size = 64 }: { size?: number }) {
-  const n = 5;
-  const cell = 12;
-  const gap = 2;
-  const w = n * cell;
-  const strips = [];
-  // Weft (horizontal) threads first, full length.
-  for (let r = 0; r < n; r++) {
-    strips.push(
-      <rect key={`w${r}`} x={0} y={r * cell + gap} width={w} height={cell - gap * 2} rx={2} className={r === 2 ? "weave-thread" : "weave-weft"} />,
-    );
-  }
-  // Warp (vertical) segments drawn on top only where the warp passes over.
-  for (let c = 0; c < n; c++) {
-    for (let r = 0; r < n; r++) {
-      if ((r + c) % 2 === 0) {
-        strips.push(<rect key={`v${c}-${r}`} x={c * cell + gap} y={r * cell} width={cell - gap * 2} height={cell} rx={2} className="weave-warp" />);
-      }
-    }
-  }
+function OrbitMark({ size = 72 }: { size?: number }) {
   return (
-    <svg className="weave-mark" width={size} height={size} viewBox={`0 0 ${w} ${w}`} aria-hidden="true">
-      {strips}
+    <svg className="orbit-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx={18} cy={46} r={15} className="orbit-sun" />
+      <ellipse cx={6.2} cy={57.8} rx={47.7} ry={44.7} transform="rotate(-45 6.2 57.8)" className="orbit-path" />
+      <circle cx={39.9} cy={24.1} r={6.5} className="orbit-planet" />
     </svg>
   );
 }
@@ -76,8 +58,8 @@ export function Welcome() {
   };
   return (
     <div className="welcome">
-      <WeaveMark />
-      <h1>Loom</h1>
+      <OrbitMark />
+      <h1>Perihelion</h1>
       <p className="welcome-lede">Open a folder to start, or pick up where you left off.</p>
       <div className="welcome-actions">
         <button className="primary" onClick={() => openFolder()}>

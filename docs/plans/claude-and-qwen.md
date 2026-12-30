@@ -5,7 +5,7 @@ PC) does the legwork: reading, drafting, edits. Claude (through the Claude Code
 CLI, the subscription) checks it and steers. You still have the final say on
 every change.
 
-**Why not a new "Multi AI" module.** Loom already has both halves:
+**Why not a new "Multi AI" module.** Perihelion already has both halves:
 
 - `src/modules/local-ai/`: Qwen's conversation, file tools, approvals, saving.
 - `src/modules/claude/cli.ts`: `ask` runs `claude -p` with read-only
@@ -68,7 +68,7 @@ Guards:
 - OpenAI or other paid APIs. Add them later as a third reviewer if you want,
   through Rust and the system keychain, never settings.json.
 - Phase 4, done (2026-10-15): after a message in which Qwen changed files,
-  Loom runs the project's check (`npx tsc --noEmit`, `cargo check`, `go vet`,
+  Perihelion runs the project's check (`npx tsc --noEmit`, `cargo check`, `go vet`,
   ruff) and sends errors in those files back to it, up to 3 times.
 
 ## Order and size

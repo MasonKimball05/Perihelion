@@ -1,26 +1,26 @@
-//! Your own modules: JavaScript files in ~/.loom/modules that Loom loads at
+//! Your own modules: JavaScript files in ~/.perihelion/modules that Perihelion loads at
 //! startup, with the same powers as the built-in modules (see
 //! docs/MODULES.md, "Without rebuilding").
 //!
-//! They're served from a `loom-module://` URL scheme rather than read into
+//! They're served from a `perihelion-module://` URL scheme rather than read into
 //! the page as strings: the page's Content-Security-Policy only allows
-//! scripts from Loom itself and this scheme, and the scheme serves nothing
-//! but plain `.js` / `.mjs` files directly inside ~/.loom/modules.
+//! scripts from Perihelion itself and this scheme, and the scheme serves nothing
+//! but plain `.js` / `.mjs` files directly inside ~/.perihelion/modules.
 //!
-//! This runs code with Loom's full access (files, terminals). That's the
+//! This runs code with Perihelion's full access (files, terminals). That's the
 //! point, and why only that folder in your home directory counts: nothing in
 //! a project you open can add a module.
 
 use std::path::PathBuf;
 use tauri::http::{Request, Response, StatusCode};
 
-pub const SCHEME: &str = "loom-module";
+pub const SCHEME: &str = "perihelion-module";
 
 pub fn modules_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/modules")
+    crate::old_name::data_dir().join("modules")
 }
 
-/// A file name Loom will load: letters, digits, `-`, `_`, `.`, ending in .js or .mjs, no path.
+/// A file name Perihelion will load: letters, digits, `-`, `_`, `.`, ending in .js or .mjs, no path.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 100
@@ -43,7 +43,7 @@ pub fn list() -> Vec<String> {
     names
 }
 
-/// `loom-module://localhost/hello.js` → the file's contents, as JavaScript.
+/// `perihelion-module://localhost/hello.js` → the file's contents, as JavaScript.
 pub fn serve(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path().trim_start_matches('/');
     let name = percent_decode(path);

@@ -1,7 +1,7 @@
 // The window's Claude Code session: `claude` running in a terminal, in the
 // workspace folder. It's an ordinary PTY (pty.rs) and an xterm.js screen, so
 // Claude Code's own UI (permission prompts, diffs, /commands) works as it
-// does in any terminal. Loom only ever *types* into it.
+// does in any terminal. Perihelion only ever *types* into it.
 //
 // The session lives here, not in a React component, so it survives the
 // sidebar switching views: the panel just lends it a DOM node to draw in.
@@ -19,7 +19,7 @@ import { bracketedPaste, launchCommand } from "./prompts";
 import { ensureIdeServer } from "./ide";
 import { isWindows } from "../../platform";
 import { refreshAfterClaude } from "./refresh";
-import { useLoomKeys } from "../terminal/terminalKeys";
+import { usePerihelionKeys } from "../terminal/terminalKeys";
 
 export type Phase = "idle" | "starting" | "running" | "exited";
 
@@ -51,7 +51,7 @@ let ptyId: number | null = null;
 let detach: (() => void) | null = null;
 let startedAt = 0;
 let lastOutput = 0;
-/** Output since the user (or Loom) last typed: Claude is working. */
+/** Output since the user (or Perihelion) last typed: Claude is working. */
 let busy = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -82,8 +82,8 @@ function ensureTerminal(): Terminal {
     api.pty.write(ptyId, d);
   });
   term.onResize(({ cols, rows }) => ptyId !== null && api.pty.resize(ptyId, cols, rows));
-  // ⌘-shortcuts go to Loom (palette, ⌘L...), everything else to Claude.
-  useLoomKeys(term);
+  // ⌘-shortcuts go to Perihelion (palette, ⌘L...), everything else to Claude.
+  usePerihelionKeys(term);
   // Leaving the Claude view is a good moment to pick up files it changed.
   term.textarea?.addEventListener("blur", () => refreshAfterClaude());
   subscribeStore(() => {
@@ -129,7 +129,7 @@ export async function start(resume: boolean) {
   lastOutput = 0;
   listenOnce();
   try {
-    // Loom as Claude's IDE: diffs in the editor, your selection, diagnostics (ide.ts).
+    // Perihelion as Claude's IDE: diffs in the editor, your selection, diagnostics (ide.ts).
     const port = await ensureIdeServer().catch(() => null);
     const id = await api.pty.open(cwd, t.cols || 80, t.rows || 24, port ? { CLAUDE_CODE_SSE_PORT: String(port) } : undefined);
     ptyId = id;

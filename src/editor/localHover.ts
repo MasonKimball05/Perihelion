@@ -9,7 +9,7 @@
 // declare the name, the project is searched for a `class X`, `func X`,
 // `let X`… (workspaceDeclarationQuery + pickDeclaration) and that file is
 // read for the details. Everything here is pure, so localHover.test.ts can
-// check it against every language Loom highlights.
+// check it against every language Perihelion highlights.
 
 import type { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";

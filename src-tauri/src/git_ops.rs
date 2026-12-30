@@ -197,7 +197,7 @@ pub fn operation(top: &Path) -> Option<Operation> {
             let interactive = dir == "rebase-merge";
             let (mut step, mut total) = if interactive { (file(&d, "msgnum"), file(&d, "end")) } else { (file(&d, "next"), file(&d, "last")) };
             // Count commits, not todo lines: an interactive rebase's `exec` lines
-            // (Loom's rebase editor uses them to set messages) aren't steps you see.
+            // (Perihelion's rebase editor uses them to set messages) aren't steps you see.
             if interactive {
                 if let (Some(done), Some(todo)) = (std::fs::read_to_string(d.join("done")).ok(), std::fs::read_to_string(d.join("git-rebase-todo")).ok()) {
                     let commits = |t: &str| t.lines().filter(|l| { let w = l.split_whitespace().next().unwrap_or(""); !w.is_empty() && !w.starts_with('#') && !matches!(w, "exec" | "x" | "label" | "l" | "reset" | "t" | "update-ref" | "u" | "break" | "b" | "noop") }).count();

@@ -14,6 +14,8 @@
 // approval step in the UI first (see agent.ts), and writeRule() decides which
 // files a model may never write (.git) or must always ask about.
 
+import { isProjectFolder } from "../../oldName";
+
 /** Ollama's tool format (the same shape OpenAI uses). */
 export interface ToolSpec {
   type: "function";
@@ -84,7 +86,7 @@ export const TOOLS: ToolSpec[] = [
 ];
 
 /**
- * Offered only when Loom knows the project's test command (check.ts,
+ * Offered only when Perihelion knows the project's test command (check.ts,
  * chooseTests). Runs nothing the model chooses: the command is the project's,
  * and the user approves it once per conversation.
  */
@@ -138,7 +140,7 @@ export function runAttempt(rel: string, content: string, exists: boolean): strin
     return "writing a file empty doesn't delete it, and you can't delete files. Nothing was changed; tell the user which file to delete";
   }
   if (lines.length > 0 && lines.length <= 2 && lines.every((l) => COMMAND.test(l)) && !SCRIPT_EXT.test(rel)) {
-    return `writing a file doesn't run it, and you can't run commands (Loom runs the project's check itself when you finish). Nothing was written to ${rel}. Don't create files to try things; carry on, or finish and say what to run`;
+    return `writing a file doesn't run it, and you can't run commands (Perihelion runs the project's check itself when you finish). Nothing was written to ${rel}. Don't create files to try things; carry on, or finish and say what to run`;
   }
   if (!exists && SCRATCH_NAME.test(rel) && PRINTS.test(content) && !TEST_FRAMEWORK.test(content)) {
     return `${rel} looks like a script to try something out, and you can't run it (writing a file never runs it, and you can't delete it afterwards). Nothing was written. Read the code to work out what it does instead`;
@@ -188,8 +190,8 @@ export function insideRoot(root: string, real: string, caseless = true): boolean
 /**
  * What a model may do to a file (by its path relative to the project):
  *   "blocked"  never: anything under .git (hooks there run on your next commit)
- *   "ask"      always ask, even with auto-approve: files that make Loom, an
- *              editor or CI run commands (.loom/run.json, .vscode, .github)
+ *   "ask"      always ask, even with auto-approve: files that make Perihelion, an
+ *              editor or CI run commands (.perihelion/run.json, .vscode, .github)
  *   "ok"       the usual rules
  */
 /**
@@ -202,7 +204,7 @@ export function insideRoot(root: string, real: string, caseless = true): boolean
  *   askFor   patterns that always wait, whatever `approve` says
  *   skipFor  patterns that never wait (unless askFor also matches)
  *
- * Folders that can run things (.github, .vscode, .loom, .idea), the model's own
+ * Folders that can run things (.github, .vscode, .perihelion, .idea), the model's own
  * instructions (AGENTS.md, QWEN.md, CLAUDE.md at the top) and the files that
  * decide what the check after changes runs (package.json, tsconfig*.json,
  * Cargo.toml, build.rs, go.mod, pyproject.toml, setup.py, Makefile…) always wait,
@@ -246,11 +248,11 @@ const BUILD_FILES = new Set(["package.json", "cargo.toml", "build.rs", "go.mod",
 export function writeRule(rel: string): "blocked" | "ask" | "ok" {
   const parts = rel.toLowerCase().split("/");
   if (parts.includes(".git")) return "blocked";
-  if (parts[0] === ".loom" || parts[0] === ".vscode" || parts[0] === ".github" || parts[0] === ".idea") return "ask";
+  if (isProjectFolder(parts[0]) || parts[0] === ".vscode" || parts[0] === ".github" || parts[0] === ".idea") return "ask";
   // The instructions the model itself follows (agent.ts, projectRules): never changed without you seeing it.
   if (parts.length === 1 && (parts[0] === "agents.md" || parts[0] === "qwen.md" || parts[0] === "claude.md")) return "ask";
   // Files that decide what the check after changes (check.ts) runs: a change
-  // to them could make Loom run something else, so you always see it first.
+  // to them could make Perihelion run something else, so you always see it first.
   const name = parts[parts.length - 1];
   if (BUILD_FILES.has(name) || /^tsconfig.*\.json$/.test(name) || parts[0] === ".cargo") return "ask";
   return "ok";

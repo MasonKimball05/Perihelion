@@ -31,7 +31,7 @@ describe("keys on Windows", () => {
     expect(twice).toEqual([]);
   });
 
-  it("leaves the shell its own Ctrl keys in a terminal, and Loom the rest", () => {
+  it("leaves the shell its own Ctrl keys in a terminal, and Perihelion the rest", () => {
     for (const k of ["Mod-c", "Mod-r", "Mod-w", "Mod-l", "Mod-[", "Mod- ", "Mod-Shift-v"]) expect(forShell(k, false), k).toBe(true);
     for (const k of ["Mod-Shift-p", "Mod-`", "Mod-,", "Mod-Tab", "F5", "Mod-Alt-r"]) expect(forShell(k, false), k).toBe(false);
     expect(forShell("Mod-r", true)).toBe(false);

@@ -1,7 +1,7 @@
 // Editor groups: the editor area split into side-by-side columns, each with
 // its own tabs and its own active tab (⌘\ splits, ⌘1/⌘2/⌘3 focus one).
 //
-// The store keeps the flat `tabs` list and `active` id that the rest of Loom
+// The store keeps the flat `tabs` list and `active` id that the rest of Perihelion
 // already reads, plus `groups` (which tab ids sit in which column, in order)
 // and `activeGroup`. `reconcile` runs after every store update and keeps the
 // two views consistent, so old code that only touches `tabs`/`active` keeps

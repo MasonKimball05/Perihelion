@@ -1,11 +1,11 @@
-//! Loom as Claude Code's IDE. Claude Code (the CLI) looks for editors in
+//! Perihelion as Claude Code's IDE. Claude Code (the CLI) looks for editors in
 //! ~/.claude/ide/<port>.lock and talks to the one it picks over a WebSocket on
 //! localhost, using MCP: Claude calls the editor's tools (openDiff shows a
 //! proposed edit as a diff to accept or reject; getDiagnostics, openFile…)
 //! and the editor sends notifications (selection_changed). VS Code and
 //! JetBrains do the same through their Claude Code extensions.
 //!
-//! This file is only the transport: one server per Loom window, the lock
+//! This file is only the transport: one server per Perihelion window, the lock
 //! file that advertises it (with the folder and a random token Claude must
 //! send back in X-Claude-Code-Ide-Authorization), and each message passed
 //! between the socket and the window. The MCP itself (what the tools do) is
@@ -64,7 +64,7 @@ pub fn lock_json(pid: u32, root: &str, token: &str) -> String {
     serde_json::json!({
         "pid": pid,
         "workspaceFolders": [root],
-        "ideName": "Loom",
+        "ideName": "Perihelion",
         "transport": "ws",
         "runningInWindows": cfg!(windows),
         "authToken": token,
@@ -221,7 +221,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&lock_json(42, "/Users/me/proj", "abc")).unwrap();
         assert_eq!(v["pid"], 42);
         assert_eq!(v["workspaceFolders"][0], "/Users/me/proj");
-        assert_eq!(v["ideName"], "Loom");
+        assert_eq!(v["ideName"], "Perihelion");
         assert_eq!(v["transport"], "ws");
         assert_eq!(v["authToken"], "abc");
     }

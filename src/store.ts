@@ -65,7 +65,7 @@ export interface State {
   git: WorkspaceGit;
   settings: Settings;
   settingsError: string | null;
-  /** The open folder's .loom/settings.json, if it has one (see projectSettings.ts). */
+  /** The open folder's .perihelion/settings.json, if it has one (see projectSettings.ts). */
   projectSettings: ProjectSettingsInfo | null;
   /** A theme being previewed in the picker (not saved yet). */
   themePreview: string | null;

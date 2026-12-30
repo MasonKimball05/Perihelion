@@ -16,7 +16,7 @@ async function fixProblem(path: string, line: number, col: number) {
   if (view) await quickFix(view, path);
 }
 
-/** What another app sent with a loom://errors link, such as a failed command in Umbra. */
+/** What another app sent with a perihelion://errors link, such as a failed command in Umbra. */
 function SentErrors() {
   const list = useErrorList();
   const root = useStore((s) => s.root);

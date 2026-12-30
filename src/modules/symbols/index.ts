@@ -11,7 +11,7 @@ import { activeEditorReady, revealPosition } from "../../editor/registry";
 import { flatten, symbolAt } from "../../editor/symbols";
 import { projectSymbols, symbolsOf } from "../../lsp/symbols";
 import { showParameterHints } from "../../lsp/signature";
-import type { LoomModule } from "../../moduleApi";
+import type { PerihelionModule } from "../../moduleApi";
 import { getState, toast } from "../../store";
 import { pick } from "../../ui/Palette";
 import { activeFilePath, openFile } from "../../workspace";
@@ -58,7 +58,7 @@ function goToProjectSymbol() {
   });
 }
 
-export const symbolsModule: LoomModule = {
+export const symbolsModule: PerihelionModule = {
   id: "symbols",
   name: "Symbols",
   description: "Go to any function, class or heading in the file or the project, and see the call you're typing.",

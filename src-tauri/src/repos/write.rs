@@ -184,7 +184,7 @@ pub fn select_lines(diff: &str, picks: &[Pick], reverse: bool) -> Result<String,
         if let Some(pick) = picks.iter().find(|p| p.header == hunk_head(lines[i])) {
             let body = &lines[i + 1..j];
             // Taking part of a hunk that ends without a newline could leave the
-            // file in a shape git can't describe, so those go whole (like Loom).
+            // file in a shape git can't describe, so those go whole (like Perihelion).
             if body.iter().any(|l| l.starts_with('\\')) {
                 return Err("This change touches the file's last line: stage the whole hunk instead.".into());
             }

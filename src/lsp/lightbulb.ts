@@ -1,6 +1,6 @@
 // The lightbulb: when the cursor's line has a problem, a quiet `Quick fix ${keyText("editor.quickFix")}`
 // appears at its end; clicking it (or ⌘.) lists the fixes. It only reads
-// diagnostics Loom already has, so it costs nothing until it's clicked.
+// diagnostics Perihelion already has, so it costs nothing until it's clicked.
 
 import { StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";

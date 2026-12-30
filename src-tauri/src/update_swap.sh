@@ -1,4 +1,4 @@
-# Puts a new Loom in place of this one once it has quit (src/updates.rs starts it,
+# Puts a new Perihelion in place of this one once it has quit (src/updates.rs starts it,
 # as `/bin/sh -c`). A failure at any step leaves, or puts back, the copy that was there.
 #   $0 the pid to wait for      $1 this copy            $2 the new, checked copy
 #   $3 where the old one goes   $4 the file the new copy writes once it has started
@@ -20,7 +20,7 @@ running && leave "$@"
 "$7" --verify --deep --strict -R="$5" "$2" || leave "$@"
 
 # Beside this copy first, so the swap itself is only renames.
-near="${1%/*}/.loom-new.app"; was="${1%/*}/.loom-old.app"
+near="${1%/*}/.perihelion-new.app"; was="${1%/*}/.perihelion-old.app"
 rm -rf "$near" "$was" "$3" "$4"
 mv "$2" "$near" || { rm -rf "$near"; leave "$@"; }
 if running; then mv "$near" "$2"; leave "$@"; fi

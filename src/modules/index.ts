@@ -1,7 +1,7 @@
-// Every module Loom loads, in order. Add yours here.
+// Every module Perihelion loads, in order. Add yours here.
 // Turn one off without deleting it: "disabledModules": ["repos"] in settings.json.
 
-import type { LoomModule } from "../moduleApi";
+import type { PerihelionModule } from "../moduleApi";
 import { coreModule } from "./core";
 import { reposModule } from "./repos";
 import { extensionsModule } from "./extensions";
@@ -22,4 +22,4 @@ import { awayModule } from "./away";
 import { updatesModule } from "./updates";
 import { markdownPreviewModule } from "./markdown-preview";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, updatesModule];
+export const MODULES: PerihelionModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, updatesModule];

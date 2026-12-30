@@ -1,5 +1,5 @@
 // Ollama as seen from TypeScript. The HTTP happens in Rust
-// (src-tauri/src/ollama.rs) because the page may only talk to Loom itself;
+// (src-tauri/src/ollama.rs) because the page may only talk to Perihelion itself;
 // these wrap those commands and turn the streamed lines back into objects.
 
 import { invoke } from "@tauri-apps/api/core";

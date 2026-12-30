@@ -36,8 +36,8 @@ pub fn should_report(root: &Path, path: &Path) -> bool {
             _ => None,
         })
         .collect();
-    // `.name.loom-save` is Loom's own write-then-rename temp file (workspace.rs).
-    if parts.iter().any(|p| IGNORED_DIRS.contains(&p.as_str()) || p == ".DS_Store" || p.ends_with(".loom-save")) {
+    // `.name.perihelion-save` is Perihelion's own write-then-rename temp file (workspace.rs).
+    if parts.iter().any(|p| IGNORED_DIRS.contains(&p.as_str()) || p == ".DS_Store" || p.ends_with(".perihelion-save")) {
         return false;
     }
     match parts.iter().position(|p| p == ".git") {
@@ -157,11 +157,11 @@ mod tests {
     fn ignores_build_and_dependency_folders_at_any_depth() {
         assert!(!ok("/ws/node_modules/react/index.js"));
         assert!(!ok("/ws/node_modules"));
-        assert!(!ok("/ws/src-tauri/target/debug/loom"));
+        assert!(!ok("/ws/src-tauri/target/debug/perihelion"));
         assert!(!ok("/ws/app/__pycache__/views.cpython-312.pyc"));
         assert!(!ok("/ws/.venv/lib/site.py"));
         assert!(!ok("/ws/src/.DS_Store"));
-        assert!(!ok("/ws/src/.main.rs.loom-save"));
+        assert!(!ok("/ws/src/.main.rs.perihelion-save"));
         // A name that merely contains one is fine.
         assert!(ok("/ws/src/target_list.py"));
     }

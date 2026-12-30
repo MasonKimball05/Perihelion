@@ -2,7 +2,7 @@
 //!
 //! Ollama runs models (Qwen, Llama, gpt-oss…) on your own GPU and serves them
 //! over HTTP, by default at http://localhost:11434. The webview can't call it
-//! directly (Loom's security policy only lets the page talk to Loom itself),
+//! directly (Perihelion's security policy only lets the page talk to Perihelion itself),
 //! so these commands do the HTTP here and hand the results back:
 //!
 //! - `ollama_version` and `ollama_models`: is the server there, what's pulled.

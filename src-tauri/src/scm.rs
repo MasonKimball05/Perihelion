@@ -1,7 +1,7 @@
 //! Source control: the git side of the Source Control panel.
 //!
 //! Reads (status, file contents for diffs) run with GIT_OPTIONAL_LOCKS=0 like
-//! the rest of Loom, so refreshing never fights a commit you're making in a
+//! the rest of Perihelion, so refreshing never fights a commit you're making in a
 //! terminal. Writes (stage, unstage, discard, commit) must take git's index
 //! lock, so they go through one mutex: two quick clicks can't race each other.
 //!

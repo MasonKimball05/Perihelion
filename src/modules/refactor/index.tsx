@@ -8,7 +8,7 @@
 import type { EditorView } from "@codemirror/view";
 import { startCompletion } from "@codemirror/autocomplete";
 import { registerCommand, keyText } from "../../commands";
-import { registerPanel, type LoomModule } from "../../moduleApi";
+import { registerPanel, type PerihelionModule } from "../../moduleApi";
 import { activeEditor, activeEditorReady, revealPosition } from "../../editor/registry";
 import { activeFilePath, registerBeforeSave } from "../../workspace";
 import { getState, toast } from "../../store";
@@ -47,7 +47,7 @@ const goToProblem = (dir: 1 | -1) =>
     toast(`${d.message.split("\n")[0]}${d.source ? ` (${d.source})` : ""}  ·  ${keyText("editor.quickFix")} for fixes`, d.severity === "error" ? "error" : "info");
   });
 
-export const refactorModule: LoomModule = {
+export const refactorModule: PerihelionModule = {
   id: "refactor",
   name: "Refactor",
   description: "Rename symbol, find references, go to implementation and format, via language servers.",

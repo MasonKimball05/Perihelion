@@ -1,4 +1,4 @@
-// Per-project settings: what a folder's .loom/settings.json may change on its
+// Per-project settings: what a folder's .perihelion/settings.json may change on its
 // own, what waits for you to trust the folder, and how that answer is remembered.
 
 import { describe, expect, it } from "vitest";
@@ -20,8 +20,8 @@ const user = (localAi: Partial<Settings["localAi"]> = {}): Settings => ({ ...DEF
 
 describe("splitProjectSettings", () => {
   it("lets editor and appearance options through", () => {
-    const { safe, gated } = splitProjectSettings({ tabSize: 2, formatOnSave: true, theme: "Loom Light", rulers: [100], "[python]": { tabSize: 4 } }, user());
-    expect(safe).toEqual({ tabSize: 2, formatOnSave: true, theme: "Loom Light", rulers: [100], "[python]": { tabSize: 4 } });
+    const { safe, gated } = splitProjectSettings({ tabSize: 2, formatOnSave: true, theme: "Perihelion Light", rulers: [100], "[python]": { tabSize: 4 } }, user());
+    expect(safe).toEqual({ tabSize: 2, formatOnSave: true, theme: "Perihelion Light", rulers: [100], "[python]": { tabSize: 4 } });
     expect(gated).toEqual({});
   });
 

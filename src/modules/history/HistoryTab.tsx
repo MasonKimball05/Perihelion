@@ -97,7 +97,7 @@ function FileHistory({ rel }: { rel: string }) {
     return (
       <div className="hist-empty">
         <p>No history for {rel} yet.</p>
-        <p className="muted">Loom keeps a version each time you save it, the local model edits it, or it changes outside Loom while open.</p>
+        <p className="muted">Perihelion keeps a version each time you save it, the local model edits it, or it changes outside Perihelion while open.</p>
       </div>
     );
   }
@@ -108,7 +108,7 @@ function FileHistory({ rel }: { rel: string }) {
           <li key={`${e.t}:${e.hash}`}>
             <button className={i === selected ? "selected" : ""} onClick={() => setSelected(i)}>
               <span className="hist-when">{when(e.t)}</span>
-              <span className={`hist-source hist-${e.source}`}>{e.source === "before" ? "Before Loom's first change" : SOURCE_LABEL[e.source] ?? e.source}</span>
+              <span className={`hist-source hist-${e.source}`}>{e.source === "before" ? "Before Perihelion's first change" : SOURCE_LABEL[e.source] ?? e.source}</span>
               {e.label && <span className="hist-label">{e.label}</span>}
               {!e.hash && <span className="hist-label">(file didn't exist)</span>}
             </button>

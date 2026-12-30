@@ -31,7 +31,7 @@ const EMPTY: Record<Show, string> = {
 };
 
 // The filter is remembered between launches; a broken or missing entry is the default.
-const VIEW_KEY = "loom.away.view";
+const VIEW_KEY = "perihelion.away.view";
 function loadView(): { show: Show; project: string } {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");

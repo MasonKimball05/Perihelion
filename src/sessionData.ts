@@ -1,4 +1,4 @@
-// What a workspace session looks like on disk (~/.loom/sessions/<folder>-<hash>.json),
+// What a workspace session looks like on disk (~/.perihelion/sessions/<folder>-<hash>.json),
 // and the pure conversions to and from the store. session.ts does the I/O.
 //
 // Tabs are saved by what they show (a path, or a view id + props), never by

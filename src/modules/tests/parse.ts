@@ -28,7 +28,7 @@ export interface Reader {
   line(text: string, stream: "out" | "err"): void;
   /** The output has ended. */
   end(): void;
-  /** True for a line that's only for Loom to read, not to show. */
+  /** True for a line that's only for Perihelion to read, not to show. */
   hides?(text: string): boolean;
 }
 

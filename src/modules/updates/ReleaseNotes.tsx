@@ -1,4 +1,4 @@
-// Release Notes: the parts of Loom on the left, a dot on the newest version's
+// Release Notes: the parts of Perihelion on the left, a dot on the newest version's
 // until you've looked, and the notes for the chosen one on the right.
 
 import { useEffect, useMemo, useState } from "react";

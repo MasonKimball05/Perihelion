@@ -1,5 +1,5 @@
 //! Folders on another machine, through its Homebase (internal/projects/remote.go
-//! there). Loom names them homebase://<project>/<path>; src/remote.ts turns
+//! there). Perihelion names them homebase://<project>/<path>; src/remote.ts turns
 //! file calls on those paths into calls to this one command, which is only
 //! the HTTP: the base address, the token, and Homebase's answer or error.
 
@@ -171,12 +171,12 @@ mod tests {
     #[test]
     fn routes_are_fixed() {
         assert_eq!(route(None, "projects").unwrap(), "/api/remote/projects");
-        assert_eq!(route(Some("loom"), "read").unwrap(), "/api/remote/loom/read");
+        assert_eq!(route(Some("perihelion"), "read").unwrap(), "/api/remote/perihelion/read");
         assert_eq!(route(Some("my app~2"), "list").unwrap(), "/api/remote/my%20app~2/list");
         assert_eq!(route(Some("../x"), "list").unwrap(), "/api/remote/..%2Fx/list");
         assert!(route(Some(".."), "list").is_err());
-        assert!(route(Some("loom"), "projects").is_err());
-        assert!(route(Some("loom"), "../../ollama/api/chat").is_err());
+        assert!(route(Some("perihelion"), "projects").is_err());
+        assert!(route(Some("perihelion"), "../../ollama/api/chat").is_err());
         assert!(route(None, "read").is_err());
     }
 
@@ -195,11 +195,11 @@ mod tests {
     }
 
     /// Against a real Homebase with remote_edit on and a git repo "demo" in its
-    /// roots: LOOM_TEST_HOMEBASE=http://127.0.0.1:18090 LOOM_TEST_TOKEN=… cargo test -- --ignored remote
+    /// roots: PERIHELION_TEST_HOMEBASE=http://127.0.0.1:18090 PERIHELION_TEST_TOKEN=… cargo test -- --ignored remote
     #[test]
     #[ignore]
     fn against_a_real_homebase() {
-        let (Ok(base), Ok(token)) = (std::env::var("LOOM_TEST_HOMEBASE"), std::env::var("LOOM_TEST_TOKEN")) else { return };
+        let (Ok(base), Ok(token)) = (std::env::var("PERIHELION_TEST_HOMEBASE"), std::env::var("PERIHELION_TEST_TOKEN")) else { return };
         let q = |k: &str, v: &str| vec![(k.to_string(), v.to_string())];
         assert!(call(&base, &token, None, "projects", &[], None).unwrap().contains("\"id\":\"demo\""));
         call(&base, &token, Some("demo"), "write", &q("path", "notes/new.md"), Some("# héllo\n".into())).unwrap();

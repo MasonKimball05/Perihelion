@@ -1,4 +1,4 @@
-// Keeps a copy of unsaved edits in ~/.loom/unsaved, so a crash or a power cut
+// Keeps a copy of unsaved edits in ~/.perihelion/unsaved, so a crash or a power cut
 // doesn't lose them (src-tauri/src/backups.rs). A copy is written about a
 // second after you type and goes once the file has nothing unsaved: you saved
 // it, undid back to the disk's text, or closed it without saving. Copies that

@@ -192,7 +192,7 @@ describe("editing settings.json", () => {
   it("adds a key to the template without touching the comments", () => {
     const out = setSettingInText(SETTINGS_TEMPLATE, "theme", "Nord");
     expect(parseSettings(out).theme).toBe("Nord");
-    expect(out).toContain('// "theme": "Loom Light"'); // the commented example is left alone
+    expect(out).toContain('// "theme": "Perihelion Light"'); // the commented example is left alone
     expect(out.split("\n").length).toBe(SETTINGS_TEMPLATE.split("\n").length + 1);
   });
 
@@ -416,7 +416,7 @@ describe("VS Code theme import", () => {
     ],
   };
 
-  it("maps workbench and token colours onto Loom's", () => {
+  it("maps workbench and token colours onto Perihelion's", () => {
     const t = convertVsTheme(draculaLike, { name: "Dracula Theme", family: "Dracula Official", uiTheme: "vs-dark" });
     expect(t).toMatchObject({ name: "Dracula Theme", family: "Dracula Official", dark: true });
     expect(t.colors).toMatchObject({

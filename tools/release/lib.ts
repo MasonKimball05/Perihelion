@@ -6,10 +6,10 @@ import { compareVersions, notesProblems, parseNotes, toMarkdown, type Release } 
 export type Bump = "week" | "minor" | "major";
 type Version = [number, number, number, number];
 
-/** The numbered releases among GitHub's, from their titles ("Loom 26.1.3.0"). */
+/** The numbered releases among GitHub's, from their titles ("Perihelion 26.1.3.0"). */
 export function publishedVersions(titles: string[]): Version[] {
   return titles.flatMap((t) => {
-    const m = /^(?:Loom\s+)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(t.trim());
+    const m = /^(?:Perihelion\s+)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(t.trim());
     return m ? [m.slice(1).map(Number) as Version] : [];
   });
 }
@@ -45,7 +45,7 @@ export function notesFor(text: string, version: string): Release {
   return releases[0];
 }
 
-/** The release's page. The comment is unseen: a Loom on an older Mac is told, rather than offered one it can't open. */
+/** The release's page. The comment is unseen: a Perihelion on an older Mac is told, rather than offered one it can't open. */
 export function pageText(release: Release, macos: string): string {
   return `${toMarkdown(release)}\n\n<!-- needs macOS ${macos} -->`;
 }

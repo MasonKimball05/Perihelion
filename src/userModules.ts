@@ -1,18 +1,18 @@
-// Your own modules, without rebuilding Loom: plain JavaScript files in
-// ~/.loom/modules, loaded at startup (and again with "Reload Your Modules").
+// Your own modules, without rebuilding Perihelion: plain JavaScript files in
+// ~/.perihelion/modules, loaded at startup (and again with "Reload Your Modules").
 //
-//   // ~/.loom/modules/word-count.js
+//   // ~/.perihelion/modules/word-count.js
 //   export default {
 //     name: "Word count",
-//     activate(loom) {
-//       loom.registerCommand({ id: "me.wordCount", title: "Count Words", run() {
-//         const words = loom.activeEditor()?.state.doc.toString().split(/\s+/).filter(Boolean).length ?? 0;
-//         loom.toast(`${words} words`);
+//     activate(peri) {
+//       peri.registerCommand({ id: "me.wordCount", title: "Count Words", run() {
+//         const words = peri.activeEditor()?.state.doc.toString().split(/\s+/).filter(Boolean).length ?? 0;
+//         peri.toast(`${words} words`);
 //       } });
 //     },
 //   };
 //
-// `loom` (below) is the same API the built-in modules use, plus domView()
+// `peri` (below) is the same API the built-in modules use, plus domView()
 // for writing a view with plain DOM instead of React. Files load in name
 // order; a module that throws is reported and skipped, the rest still load.
 // src-tauri/src/user_modules.rs serves the files (and explains the security
@@ -46,8 +46,8 @@ export function domView(render: (el: HTMLElement) => void | (() => void), classN
   };
 }
 
-/** What a module's activate(loom) receives. */
-export const loom = {
+/** What a module's activate(peri) receives. */
+export const peri = {
   // Registering things (each replaces an earlier one with the same id).
   registerCommand,
   registerSidebarView,
@@ -71,7 +71,7 @@ export const loom = {
   update,
   activeEditor,
   activeFilePath,
-  /** Every Rust command Loom has: readFile, writeFile, listDir, … (src/api.ts). */
+  /** Every Rust command Perihelion has: readFile, writeFile, listDir, … (src/api.ts). */
   api,
   icons: ICONS,
   // Building views.
@@ -92,19 +92,19 @@ export async function modulesDir(): Promise<string> {
   return invoke<string>("user_modules_dir");
 }
 
-/** Loads (or reloads) every module in ~/.loom/modules. */
+/** Loads (or reloads) every module in ~/.perihelion/modules. */
 export async function loadUserModules(announce = false) {
   const files = await invoke<string[]>("user_modules").catch(() => []);
   const results: UserModuleStatus[] = [];
   for (const file of files) {
     try {
       // A fresh URL each time, so "Reload" gets the file as it is now.
-      const url = `${convertFileSrc(file, "loom-module")}?v=${Date.now()}`;
+      const url = `${convertFileSrc(file, "perihelion-module")}?v=${Date.now()}`;
       const mod = await import(/* @vite-ignore */ url);
       const def = mod.default ?? mod;
-      const activate: ((l: typeof loom) => unknown) | undefined = typeof def === "function" ? def : def?.activate;
-      if (typeof activate !== "function") throw new Error("export default { activate(loom) { … } } (or a function) is missing");
-      await activate.call(def, loom);
+      const activate: ((l: typeof peri) => unknown) | undefined = typeof def === "function" ? def : def?.activate;
+      if (typeof activate !== "function") throw new Error("export default { activate(peri) { … } } (or a function) is missing");
+      await activate.call(def, peri);
       results.push({ file, name: (typeof def === "object" && def?.name) || file, error: null });
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -118,39 +118,39 @@ export async function loadUserModules(announce = false) {
   refreshMenu(); // their commands can appear in the menu bar
   if (announce) {
     const ok = results.filter((r) => !r.error).length;
-    toast(files.length ? `Loaded ${ok} of ${files.length} module${files.length === 1 ? "" : "s"} from ~/.loom/modules.` : "No modules in ~/.loom/modules yet.");
+    toast(files.length ? `Loaded ${ok} of ${files.length} module${files.length === 1 ? "" : "s"} from ~/.perihelion/modules.` : "No modules in ~/.perihelion/modules yet.");
   }
 }
 
-const EXAMPLE = `// A Loom module: plain JavaScript, loaded when Loom starts.
+const EXAMPLE = `// A Perihelion module: plain JavaScript, loaded when Perihelion starts.
 // Reload after editing: ⌘⇧P → "Reload Your Modules". docs/MODULES.md lists
-// everything \`loom\` offers; these are the common ones.
+// everything \`peri\` offers; these are the common ones.
 
 export default {
   name: "Hello",
 
-  activate(loom) {
+  activate(peri) {
     // A command: ⌘⇧P → "Hello: Count Words".
-    loom.registerCommand({
+    peri.registerCommand({
       id: "hello.countWords",
       category: "Hello",
       title: "Count Words",
       run() {
-        const text = loom.activeEditor()?.state.doc.toString() ?? "";
+        const text = peri.activeEditor()?.state.doc.toString() ?? "";
         const words = text.split(/\\s+/).filter(Boolean).length;
-        loom.toast(\`\${words} words in this file\`);
+        peri.toast(\`\${words} words in this file\`);
       },
     });
 
     // A sidebar view, written with plain DOM.
-    loom.registerSidebarView({
+    peri.registerSidebarView({
       id: "hello",
       title: "Hello",
-      icon: loom.icons.files,
+      icon: peri.icons.files,
       order: 90,
-      component: loom.domView((el) => {
+      component: peri.domView((el) => {
         const render = () => {
-          const s = loom.getState();
+          const s = peri.getState();
           el.innerHTML = "";
           const p = document.createElement("p");
           p.style.padding = "12px";
@@ -158,18 +158,18 @@ export default {
           el.append(p);
         };
         render();
-        return loom.subscribe(render); // unsubscribes when the view closes
+        return peri.subscribe(render); // unsubscribes when the view closes
       }),
     });
   },
 };
 `;
 
-/** Creates ~/.loom/modules/<name>.js from the example and opens it. */
+/** Creates ~/.perihelion/modules/<name>.js from the example and opens it. */
 async function newModule() {
   const r = await openDialog({
     title: "New module",
-    message: "A JavaScript file in ~/.loom/modules that Loom loads at startup. It starts as a working example: a command and a sidebar view.",
+    message: "A JavaScript file in ~/.perihelion/modules that Perihelion loads at startup. It starts as a working example: a command and a sidebar view.",
     submit: "Create",
     fields: [{ id: "name", label: "File name", type: "text", value: "hello", placeholder: "word-count" }],
   });
@@ -186,7 +186,7 @@ async function newModule() {
 }
 
 export function registerUserModuleCommands() {
-  registerCommand({ id: "modules.reload", category: "Developer", title: "Reload Your Modules (~/.loom/modules)", run: () => loadUserModules(true) });
+  registerCommand({ id: "modules.reload", category: "Developer", title: "Reload Your Modules (~/.perihelion/modules)", run: () => loadUserModules(true) });
   registerCommand({ id: "modules.new", category: "Developer", title: "New Module…", run: newModule });
   registerCommand({
     id: "modules.list",
@@ -194,9 +194,9 @@ export function registerUserModuleCommands() {
     title: "Show Your Modules",
     run: async () => {
       const dir = await modulesDir();
-      if (!status.length) return toast("No modules in ~/.loom/modules yet.", "info", { label: "New module", run: () => void newModule() });
+      if (!status.length) return toast("No modules in ~/.perihelion/modules yet.", "info", { label: "New module", run: () => void newModule() });
       pick(
-        "Your modules (~/.loom/modules)",
+        "Your modules (~/.perihelion/modules)",
         status.map((s) => ({ label: s.name, detail: s.error ? `${s.file}: didn't load: ${s.error}` : s.file, run: () => void openFile(`${dir}/${s.file}`) })),
       );
     },

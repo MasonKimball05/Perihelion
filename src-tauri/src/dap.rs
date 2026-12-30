@@ -10,7 +10,7 @@
 //! - tcp: the adapter listens on a port and prints where (Delve's `dlv dap
 //!   --listen=127.0.0.1:0` prints "DAP server listening at: 127.0.0.1:53419").
 //! - connect: an adapter that's already running, e.g. inside a program
-//!   started with `python -m debugpy --listen 5678`. Loom starts nothing.
+//!   started with `python -m debugpy --listen 5678`. Perihelion starts nothing.
 //!
 //! As with LSP, Rust never looks inside the JSON: src/debug/ in TypeScript
 //! does all the protocol work.
@@ -30,7 +30,7 @@ use tauri::{AppHandle, Emitter};
 
 struct Adapter {
     owner: String,
-    /// None for an adapter Loom connected to rather than started.
+    /// None for an adapter Perihelion connected to rather than started.
     child: Option<Child>,
     /// Kept to shut the connection down on stop (the reading thread holds a clone).
     stream: Option<TcpStream>,
@@ -146,7 +146,7 @@ impl Adapters {
     /// Connects to an adapter that's already listening on this machine.
     pub fn connect(&self, app: AppHandle, owner: &str, addr: &str) -> Result<u32, String> {
         if !is_local(addr) {
-            return Err(format!("Loom only connects to debuggers on this Mac (127.0.0.1, localhost or [::1]), not {addr}"));
+            return Err(format!("Perihelion only connects to debuggers on this Mac (127.0.0.1, localhost or [::1]), not {addr}"));
         }
         let target = std::net::ToSocketAddrs::to_socket_addrs(addr)
             .map_err(|e| format!("bad address {addr}: {e}"))?
@@ -202,7 +202,7 @@ impl Adapters {
 /// macOS only lets a debugger attach to another process (Delve via
 /// debugserver) when Developer Tools access is enabled; otherwise it asks for
 /// an admin password on every attach. Reports whether it's on (always true
-/// elsewhere). Read-only: Loom never changes this setting.
+/// elsewhere). Read-only: Perihelion never changes this setting.
 pub fn developer_tools_enabled() -> bool {
     if !cfg!(target_os = "macos") {
         return true;
@@ -223,7 +223,7 @@ const JS_DEBUG_SHA256: &str = "27dab92937ec1ab35821ae955aac867544fe06a1b63072290
 const JS_DEBUG_MAX_BYTES: u64 = 20 * 1024 * 1024;
 
 fn js_debug_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(format!(".loom/debug-adapters/js-debug-{JS_DEBUG_VERSION}"))
+    crate::old_name::data_dir().join(format!("debug-adapters/js-debug-{JS_DEBUG_VERSION}"))
 }
 
 /// Path to dapDebugServer.js if js-debug is installed.
@@ -237,7 +237,7 @@ fn sha256_in(out: &str) -> String {
     out.split_whitespace().find(|w| w.len() == 64 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or_default().to_ascii_lowercase()
 }
 
-/// Downloads, verifies and unpacks js-debug into ~/.loom/debug-adapters.
+/// Downloads, verifies and unpacks js-debug into ~/.perihelion/debug-adapters.
 pub fn install_js_debug() -> Result<String, String> {
     let url = format!("https://github.com/microsoft/vscode-js-debug/releases/download/v{JS_DEBUG_VERSION}/js-debug-dap-v{JS_DEBUG_VERSION}.tar.gz");
     let mut res = ureq::get(&url).call().map_err(|e| format!("download failed: {e}"))?;
@@ -275,7 +275,7 @@ pub fn install_js_debug() -> Result<String, String> {
 /// An executable `cargo build` produced, for debugging Rust with lldb-dap.
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct CargoBinary {
-    /// The target's name ("loom", "lsp_smoke").
+    /// The target's name ("perihelion", "lsp_smoke").
     pub name: String,
     /// "bin" or "example".
     pub kind: String,
@@ -375,7 +375,7 @@ pub struct Process {
     pub command: String,
 }
 
-/// The current user's processes (`ps -x`: no other users', so nothing Loom
+/// The current user's processes (`ps -x`: no other users', so nothing Perihelion
 /// couldn't attach to anyway), newest first.
 pub fn processes() -> Result<Vec<Process>, String> {
     let out = std::process::Command::new("/bin/ps")
@@ -441,15 +441,15 @@ mod tests {
     #[test]
     fn finds_cargo_binaries() {
         let out = [
-            r#"{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"loom_lib"},"executable":null}"#,
-            r#"{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"loom"},"executable":"/t/debug/loom"}"#,
+            r#"{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"perihelion_lib"},"executable":null}"#,
+            r#"{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"perihelion"},"executable":"/t/debug/perihelion"}"#,
             r#"{"reason":"compiler-artifact","target":{"kind":["example"],"name":"lsp_smoke"},"executable":"/t/debug/examples/lsp_smoke"}"#,
             r#"{"reason":"build-finished","success":true}"#,
             "not json",
         ]
         .join("\n");
         let b = cargo_binaries(&out);
-        assert_eq!(b.iter().map(|x| (x.name.as_str(), x.kind.as_str())).collect::<Vec<_>>(), vec![("loom", "bin"), ("lsp_smoke", "example")]);
+        assert_eq!(b.iter().map(|x| (x.name.as_str(), x.kind.as_str())).collect::<Vec<_>>(), vec![("perihelion", "bin"), ("lsp_smoke", "example")]);
         assert!(cargo_build("/nonexistent", None).unwrap_err().contains("Cargo.toml"));
     }
 

@@ -1,9 +1,9 @@
 //! Session restore: what a workspace looked like when you left it (open tabs,
 //! editor groups, cursor positions, layout, terminals), one JSON file per
-//! folder in ~/.loom/sessions/. The webview decides what goes in the JSON;
+//! folder in ~/.perihelion/sessions/. The webview decides what goes in the JSON;
 //! Rust only picks the file name and reads/writes it.
 //!
-//! Not localStorage: WebKit storage is shared by every Loom build on the
+//! Not localStorage: WebKit storage is shared by every Perihelion build on the
 //! machine (dev and release), and it's awkward to inspect or delete.
 
 use crate::pty::Terminals;
@@ -42,7 +42,7 @@ pub fn file_name(folder: &str) -> String {
 }
 
 fn sessions_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/sessions")
+    crate::old_name::data_dir().join("sessions")
 }
 
 pub fn load_from(dir: &Path, folder: &str) -> Result<Option<String>, String> {
@@ -80,13 +80,13 @@ pub async fn session_save(folder: String, data: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || save_to(&sessions_dir(), &folder, &data)).await.map_err(|e| e.to_string())?
 }
 
-/// The Local AI conversation for each folder, in ~/.loom/local-ai/ (same file
+/// The Local AI conversation for each folder, in ~/.perihelion/local-ai/ (same file
 /// names as the sessions). Separate from the session file because it's much
 /// bigger (the model's whole history) and changes at a different pace.
 const LOCAL_AI_MAX_BYTES: usize = 24 * 1024 * 1024;
 
 fn local_ai_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/local-ai")
+    crate::old_name::data_dir().join("local-ai")
 }
 
 #[tauri::command]

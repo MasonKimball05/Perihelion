@@ -86,8 +86,8 @@ export function ClaudeView() {
       {live && (
         <p className="claude-hint muted">
           {ide > 0 && (
-            <span className="claude-ide-on" title="Claude Code is connected to Loom as its IDE: its edits open as diffs here, and it sees your selection and the editor's problems">
-              ● Connected to Loom.{" "}
+            <span className="claude-ide-on" title="Claude Code is connected to Perihelion as its IDE: its edits open as diffs here, and it sees your selection and the editor's problems">
+              ● Connected to Perihelion.{" "}
             </span>
           )}
           While Claude works, type your next message and press Enter to queue it: Claude Code sends it when it's done. Esc interrupts.
@@ -106,7 +106,7 @@ function Intro({ where, exited }: { where: string; exited: boolean }) {
       <div className="claude-intro">
         <h3>Claude Code isn't installed</h3>
         <p>
-          Loom runs the <code>claude</code> command-line tool and uses your Claude subscription through it. Install it, then check again:
+          Perihelion runs the <code>claude</code> command-line tool and uses your Claude subscription through it. Install it, then check again:
         </p>
         <pre>npm install -g @anthropic-ai/claude-code</pre>
         <p className="muted">
@@ -126,7 +126,7 @@ function Intro({ where, exited }: { where: string; exited: boolean }) {
         <h3>Log in to Claude Code</h3>
         <p>
           Claude Code ({status.version}) is installed but not logged in. Run <code>claude</code> once in a terminal and follow its sign-in
-          steps. Loom never sees your credentials.
+          steps. Perihelion never sees your credentials.
         </p>
         <div className="claude-actions">
           <button className="primary" onClick={() => runInTerminal({ command: shellQuote(claudeCommand()), title: "claude login" })}>

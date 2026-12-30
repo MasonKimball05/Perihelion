@@ -3,7 +3,7 @@
 // the cursor. runners.ts knows the commands, parse.ts their output.
 
 import { registerCommand } from "../../commands";
-import { registerPanel, type LoomModule } from "../../moduleApi";
+import { registerPanel, type PerihelionModule } from "../../moduleApi";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import { activeEditor } from "../../editor/registry";
 import { toast, update } from "../../store";
@@ -21,7 +21,7 @@ function atCursor(debug: boolean) {
 
 const show = () => update({ panel: "tests", panelVisible: true });
 
-export const testsModule: LoomModule = {
+export const testsModule: PerihelionModule = {
   id: "tests",
   name: "Tests",
   description: "Run the project's tests and see what passed and failed, in a panel and beside each test.",

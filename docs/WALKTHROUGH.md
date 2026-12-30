@@ -1,4 +1,4 @@
-# How Loom works
+# How Perihelion works
 
 An IDE is less magic than it looks. It's a text editor plus a handful of
 other programs (a shell, a language server, git) with a UI that ties them
@@ -8,7 +8,7 @@ together. This walks through each piece and points at the code.
 
 Tauri runs your UI in the system webview (WebKit on macOS) and gives it a
 Rust process to call into. A webview can't read files, start processes or
-open a terminal on its own, so Loom draws the line here:
+open a terminal on its own, so Perihelion draws the line here:
 
 | Rust (`src-tauri/src/`) | TypeScript (`src/`) |
 |---|---|
@@ -38,7 +38,7 @@ language never needs a Rust change."
 
 CodeMirror 6 is "nothing by default": line numbers, undo, bracket matching,
 autocomplete, search are each an *extension* you opt into. `src/editor/setup.ts`
-is where Loom picks its set. Things to notice there:
+is where Perihelion picks its set. Things to notice there:
 
 - **State is immutable.** An `EditorState` is a value; every change is a
   *transaction* that produces a new state. `view.dispatch({ changes })` is how
@@ -47,7 +47,7 @@ is where Loom picks its set. Things to notice there:
   Tab size, word wrap, line numbers and rulers live in compartments, so saving
   settings.json updates open editors without recreating them
   (`reconfigureAll`).
-- **Syntax colours are CSS variables.** `loomHighlight` maps parser tags
+- **Syntax colours are CSS variables.** `perihelionHighlight` maps parser tags
   (keyword, string, function name…) to `var(--kw)`, `var(--str)`… and the theme
   sets those variables. Switching theme never touches an editor.
 
@@ -75,7 +75,7 @@ Completion, errors, hover docs and go-to-definition don't come from the
 editor. They come from a **language server**: a separate program (pyright for
 Python, gopls for Go, rust-analyzer for Rust) that understands the language.
 The Language Server Protocol (LSP) lets one editor talk to any of them. That's
-why VS Code, Neovim, Zed and Loom can all use the same pyright.
+why VS Code, Neovim, Zed and Perihelion can all use the same pyright.
 
 ### Transport (`src-tauri/src/lsp.rs`)
 
@@ -123,7 +123,7 @@ request, even with "method not found".
 strings are UTF-16 too, so conversion is just line arithmetic
 (`positions.ts`). In Rust or Go you'd have to re-encode.
 
-**Virtualenvs.** When pyright asks for the `python` config section, Loom
+**Virtualenvs.** When pyright asks for the `python` config section, Perihelion
 answers with `<project>/.venv/bin/python` (or `venv`, `env`) if it exists, so
 your Django imports resolve.
 
@@ -137,7 +137,7 @@ Ruff has no completion, so it's never asked for any.
 Some servers only make sense inside a project: sourcekit-lsp, given a Swift
 file with no Package.swift above it, can't see the rest of the app and flags
 every name from another file as an error. Its catalog entry lists
-`root_markers: ["Package.swift"]`, and Loom only opens a file in it when one
+`root_markers: ["Package.swift"]`, and Perihelion only opens a file in it when one
 exists in a parent folder (`hasRootMarker` in `src/lsp/servers.ts`) *and*
 that package's targets cover the file (`swiftPackageOwns`: Sources/<target>,
 Tests/<target>, or a target's `path:`). An app built by an Xcode project
@@ -171,7 +171,7 @@ same position stay in array order. That file is pure and tested
 
 JavaScript, TypeScript, JSON, CSS, Markdown, YAML, HTML and Vue skip the
 server and go to Prettier (`src/editor/prettier.ts`), which returns the whole
-formatted text, not edits. Loom diffs old against new (`minimalChange`: the
+formatted text, not edits. Perihelion diffs old against new (`minimalChange`: the
 common start and end stay, only the middle is replaced) and puts the cursor
 where Prettier's `cursorOffset` says it went, so formatting doesn't reset
 your place or swallow undo history. Prettier runs as its browser build, and
@@ -181,7 +181,7 @@ that language. Settings come from the nearest `.prettierrc` or
 project's code, so it's skipped with a note.
 
 Rename answers with a `WorkspaceEdit` that can span the whole project, in
-one of two shapes: `changes` (uri → edits) or, because Loom says it supports
+one of two shapes: `changes` (uri → edits) or, because Perihelion says it supports
 `documentChanges`, an ordered list of per-file edits with the **version**
 they were computed against, plus create / rename / delete file operations.
 `src/lsp/apply.ts` applies it:
@@ -210,7 +210,7 @@ simpler `changes` map.
 
 **Why the app finds `pyright-langserver` at all:** apps opened from Finder get
 a bare `PATH`. `shell_env.rs` asks your login shell for its real `PATH` at
-startup, and appends Loom's own `node_modules/.bin`, where npm put pyright.
+startup, and appends Perihelion's own `node_modules/.bin`, where npm put pyright.
 
 ## 4. The terminal: why it needs a PTY
 
@@ -247,7 +247,7 @@ render.
 palette lists them, keybindings point at them, modules add them. One global
 `keydown` listener (capture phase) looks the key up and runs the command;
 keys that aren't bound fall through to CodeMirror, so typing, ⌘F and ⌘Z
-still work. If you take one design idea from Loom, take this one: once
+still work. If you take one design idea from Perihelion, take this one: once
 everything is a command, it's searchable, rebindable and scriptable for free
 (`--command=<id>` on the command line is ten lines).
 
@@ -261,9 +261,9 @@ dashboard), status-bar items. The built-in features are modules too
 
 Repo Radar was already Tauri + Rust, so its scanner moved over unchanged
 (`src-tauri/src/repos/`). The dashboard became a *tab view*, so it opens like
-a file. "Open in Loom" on a row opens that repo as the workspace.
+a file. "Open in Perihelion" on a row opens that repo as the workspace.
 
-KrakenLite's History UI is plain JS that calls `kl_*` commands. Loom loads it
+KrakenLite's History UI is plain JS that calls `kl_*` commands. Perihelion loads it
 in an iframe (`graph.html`). Tauri only injects its IPC bridge
 (`window.__TAURI_INTERNALS__`) into the top-level page, so inside the iframe
 `app.js` borrows `window.parent.__TAURI_INTERNALS__`. Same origin, so that's
@@ -277,11 +277,11 @@ property, kept intact.
 
 ## 7. Settings and customisation
 
-`~/.loom/settings.json` is JSONC (comments and trailing commas allowed;
+`~/.perihelion/settings.json` is JSONC (comments and trailing commas allowed;
 `stripJsonc` in `settings.ts` handles it without breaking `//` inside
 strings) and only lists what you change: it's deep-merged over
 `DEFAULT_SETTINGS`. Saving it reloads settings live. Theme colours become CSS
-variables on `:root`, and `~/.loom/style.css` is injected last, so it can
+variables on `:root`, and `~/.perihelion/style.css` is injected last, so it can
 override anything.
 
 ## 8. The Preview: a browser that can't read your files
@@ -289,23 +289,23 @@ override anything.
 The Preview shows your dev server (Django's runserver, Vite, Next) next to
 the code and lets you click an element to open its template. The hard part is
 safety: the page runs whatever JavaScript your project (and its npm
-dependencies) serves, and Loom's own page can read and write any file.
+dependencies) serves, and Perihelion's own page can read and write any file.
 
-**Why not an iframe?** Loom's UI is served from `tauri://localhost`; the dev
+**Why not an iframe?** Perihelion's UI is served from `tauri://localhost`; the dev
 server is `http://127.0.0.1:8000`. Different origins, so the browser won't let
-Loom's page touch the iframe's DOM: no element picker, no console capture.
-(History can use an iframe because `graph.html` is Loom's own origin.)
+Perihelion's page touch the iframe's DOM: no element picker, no console capture.
+(History can use an iframe because `graph.html` is Perihelion's own origin.)
 
-**What Loom does instead** (`src-tauri/src/preview.rs`): a second, native
+**What Perihelion does instead** (`src-tauri/src/preview.rs`): a second, native
 webview inside the same window (`Window::add_child`, Tauri's multiwebview,
 behind the `unstable` cargo feature). The React pane only draws the toolbar
 and an empty box; `PreviewPane.tsx` keeps the native view positioned over that
 box and hides it while the palette or a dialog is open, because a native view
 always draws on top of HTML.
 
-Four locks keep the page away from Loom's commands:
+Four locks keep the page away from Perihelion's commands:
 
-1. **Origin.** Tauri decides what a page may call by its URL. Loom's UI is a
+1. **Origin.** Tauri decides what a page may call by its URL. Perihelion's UI is a
    *local* origin; `http://127.0.0.1:8000` is a *remote* one. Remote pages
    reach no command at all, app or plugin, unless a capability names their
    URL. (Read `on_message` in tauri's `webview/mod.rs`: `!is_local` forces the
@@ -323,14 +323,14 @@ Four locks keep the page away from Loom's commands:
    console). Links to other sites are caught by the inspector and opened in
    your browser instead; `window.open` never makes a window. `allowed_url` is
    unit-tested, and a test checks the capability's URL patterns agree with it.
-4. **Not Loom's own origin.** In `tauri dev`, Loom's UI comes from
+4. **Not Perihelion's own origin.** In `tauri dev`, Perihelion's UI comes from
    `http://localhost:1430`, and Tauri treats *every* page on that origin as
-   Loom itself. Previewing it would hand the page the `default` capability
+   Perihelion itself. Previewing it would hand the page the `default` capability
    (its `windows: ["main"]` matches, since the preview lives in that window).
    So that origin is refused explicitly.
 
-Loom → page goes the other way, through `webview.eval()` of fixed calls into
-the injected script (`__loomPreview.picker(true)`, `swapCss("site.css")`),
+Perihelion → page goes the other way, through `webview.eval()` of fixed calls into
+the injected script (`__perihelionPreview.picker(true)`, `swapCss("site.css")`),
 with arguments JSON-encoded, never spliced in as code. Messages from the page
 are treated as untrusted data: the TypeScript side keeps only the fields and
 types it expects, opens only files the workspace search found, and opens
@@ -346,14 +346,14 @@ shadow root so the page's CSS can't touch it.
 separate webview. Tauri's ACL gives remote origins nothing by default; I
 granted exactly one plugin command, scoped to localhost URLs and the preview
 webview's label, and that command only relays a message. Navigation is
-allow-listed in Rust, and Loom's own dev origin is excluded because Tauri
+allow-listed in Rust, and Perihelion's own dev origin is excluded because Tauri
 would treat it as trusted."
 
 ## 9. Debugging: DAP, LSP's sibling
 
 A debugger UI and a debugger engine are separate programs, joined by the
 **Debug Adapter Protocol**: the same idea as LSP, for running code instead of
-reading it. Loom speaks DAP to an *adapter* (debugpy for Python, Delve for
+reading it. Perihelion speaks DAP to an *adapter* (debugpy for Python, Delve for
 Go), and the adapter drives the real debugger. The framing is LSP's
 (`Content-Length` + JSON), but the messages differ: each has a `seq` and a
 `type` (request / response / event), responses point back with
@@ -368,7 +368,7 @@ The handshake is the part that trips people up:
 3. The adapter sends the `initialized` **event**: "now tell me your setup".
 4. `setBreakpoints` for every file (each call replaces that file's list),
    `setExceptionBreakpoints`, then `configurationDone`. The program starts.
-5. At a breakpoint: a `stopped` event. Loom then asks for `threads`, the
+5. At a breakpoint: a `stopped` event. Perihelion then asks for `threads`, the
    `stackTrace` of the stopped thread, the `scopes` of the top frame, and the
    `variables` of each scope, lazily, as you expand them in the tree.
 
@@ -377,11 +377,11 @@ so typing above one moves it; the new line numbers flow back to
 `breakpoints.ts`, which is what gets sent to the adapter. A Go-specific
 lesson: on macOS a debugger needs permission to control another process
 (Developer Tools access), or the OS shows a password prompt and the adapter
-waits silently; Loom checks first and says so.
+waits silently; Perihelion checks first and says so.
 
 ## 10. Things that bit during the build (worth knowing)
 
-- **Hot reload + global state.** Editing a module while Loom ran made Vite
+- **Hot reload + global state.** Editing a module while Perihelion ran made Vite
   hot-swap it; React re-ran startup in the new module instance, and every
   module registered twice. Fixes: registration replaces by id, JS edits do a
   full reload in dev (CSS stays hot), and `session_reset` kills the old page's
@@ -393,10 +393,10 @@ waits silently; Loom checks first and says so.
 - **A window with two webviews isn't a `WebviewWindow`.** Once the Preview
   adds its child webview, Tauri's `WebviewWindow` command argument fails
   ("current webview is not a WebviewWindow"). Commands that need the caller
-  take `tauri::Webview` instead (Loom's page has the window's label).
+  take `tauri::Webview` instead (Perihelion's page has the window's label).
 - **IPv6 in URL patterns.** Capability URLs are URLPatterns, where `:` starts
   a named group, so `http://[::1]:*` fails to parse; it's `http://[\:\:1]:*` (`\\:` in the JSON file).
-- **WebKit pauses hidden windows.** A Loom window behind other apps stops
+- **WebKit pauses hidden windows.** A Perihelion window behind other apps stops
   painting and throttles timers, so the Preview's checks were run with the
   window visible.
 

@@ -45,7 +45,7 @@ pub struct FileMatches {
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub files: Vec<FileMatches>,
-    /// There are more than Loom replaces at once.
+    /// There are more than Perihelion replaces at once.
     pub too_many: bool,
 }
 

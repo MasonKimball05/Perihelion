@@ -1,4 +1,4 @@
-// Where Loom's own update stands. src-tauri/src/updates.rs does the work and
+// Where Perihelion's own update stands. src-tauri/src/updates.rs does the work and
 // keeps the state, once for all windows; this mirrors it and says it in words.
 
 import { useSyncExternalStore } from "react";
@@ -21,7 +21,7 @@ export interface Status {
 }
 
 export interface Info {
-  /** "" when Loom runs from its source. */
+  /** "" when Perihelion runs from its source. */
   version: string;
   /** 0 for a copy built on this computer. */
   build: number;
@@ -68,8 +68,8 @@ export function markSeen(version: string, area: string) {
 }
 
 export function thisVersion(info: Info): string {
-  if (!info.version) return "Loom, running from its source";
-  return info.build ? `Loom ${info.version} (build ${info.build})` : `Loom ${info.version}, built on this computer`;
+  if (!info.version) return "Perihelion, running from its source";
+  return info.build ? `Perihelion ${info.version} (build ${info.build})` : `Perihelion ${info.version}, built on this computer`;
 }
 
 export function megabytes(size: number): string {
@@ -90,12 +90,12 @@ export function headline({ status: s, info }: UpdateState): string {
   const v = s.found?.version;
   switch (s.phase) {
     case "checking": return "Checking for updates…";
-    case "current": return "Loom is up to date";
-    case "available": return info.build ? `Loom ${v} is ready to install` : `The latest release is Loom ${v}`;
-    case "blocked": return `Loom ${v} is out, but can't be installed`;
+    case "current": return "Perihelion is up to date";
+    case "available": return info.build ? `Perihelion ${v} is ready to install` : `The latest release is Perihelion ${v}`;
+    case "blocked": return `Perihelion ${v} is out, but can't be installed`;
     case "unavailable": return "Couldn't check for updates";
-    case "downloading": return `Getting Loom ${v}`;
-    case "ready": return s.onQuit ? `Loom ${v} goes in when you quit` : `Restarting into Loom ${v}`;
+    case "downloading": return `Getting Perihelion ${v}`;
+    case "ready": return s.onQuit ? `Perihelion ${v} goes in when you quit` : `Restarting into Perihelion ${v}`;
     case "failed": return "The update didn't go in";
     default: return "Updates";
   }

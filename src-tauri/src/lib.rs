@@ -1,4 +1,4 @@
-//! Loom's Rust side. It owns everything the webview can't do itself:
+//! Perihelion's Rust side. It owns everything the webview can't do itself:
 //! the file system, child processes (shells and language servers), and git.
 //!
 //! The split to keep in mind: Rust is *transport and OS access*; the
@@ -18,6 +18,7 @@ mod history;
 mod images;
 mod links;
 mod menu;
+mod old_name;
 mod ollama;
 mod platform;
 pub mod dap;
@@ -115,20 +116,20 @@ async fn search(root: String, query: String, regex: bool, case_sensitive: bool, 
 #[serde(rename_all = "camelCase")]
 struct Paths {
     home: String,
-    /// ~/.loom: settings.json and anything else you customise lives here.
+    /// ~/.perihelion: settings.json and anything else you customise lives here.
     config_dir: String,
     /// The folder of repos the Repos dashboard scans.
     repos_root: String,
-    /// A folder passed on the command line (`loom ~/code/thing`), if any.
+    /// A folder passed on the command line (`perihelion ~/code/thing`), if any.
     initial_folder: Option<String>,
-    /// A file passed on the command line (`loom notes.py`): opened in a tab,
+    /// A file passed on the command line (`perihelion notes.py`): opened in a tab,
     /// with its folder as the workspace unless a folder was given too.
     initial_file: Option<String>,
-    /// `loom app.py:12` / `app.py:12:5`: where to put the cursor in that file.
+    /// `perihelion app.py:12` / `app.py:12:5`: where to put the cursor in that file.
     initial_line: Option<u32>,
     initial_col: Option<u32>,
-    /// `--command=<id>` flags: commands to run once Loom has started,
-    /// e.g. `loom --command=repos.dashboard` (handy from scripts or a launcher).
+    /// `--command=<id>` flags: commands to run once Perihelion has started,
+    /// e.g. `perihelion --command=repos.dashboard` (handy from scripts or a launcher).
     commands: Vec<String>,
 }
 
@@ -187,7 +188,7 @@ fn paths() -> Paths {
     let commands = std::env::args().filter_map(|a| a.strip_prefix("--command=").map(String::from)).collect();
     let s = |p: PathBuf| platform::web_path(p);
     Paths {
-        config_dir: s(home.join(".loom")),
+        config_dir: s(old_name::data_dir()),
         repos_root: s(home.join("projects/GitHub")),
         home: s(home),
         initial_folder: initial_folder.map(s),
@@ -201,7 +202,7 @@ fn paths() -> Paths {
 // ---------------- terminal ----------------
 
 // Commands that need the caller's window take `tauri::Webview` (whose label
-// is the window's for Loom's own page), not `tauri::WebviewWindow`: once the
+// is the window's for Perihelion's own page), not `tauri::WebviewWindow`: once the
 // Preview adds a child webview to a window, that extractor refuses it.
 #[tauri::command]
 fn pty_open(
@@ -352,7 +353,7 @@ fn next_window() -> String {
     format!("main-{}", NEXT_WINDOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
-/// Opens another Loom window, optionally on a folder. Each window is its own
+/// Opens another Perihelion window, optionally on a folder. Each window is its own
 /// workspace with its own tabs, terminals and language servers.
 #[tauri::command]
 fn open_window(app: tauri::AppHandle, folder: Option<String>) -> Result<(), String> {
@@ -360,9 +361,9 @@ fn open_window(app: tauri::AppHandle, folder: Option<String>) -> Result<(), Stri
 }
 
 fn create_window(app: &tauri::AppHandle, label: &str, folder: Option<String>) -> Result<(), String> {
-    let title = folder.as_deref().and_then(|f| Path::new(f).file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Loom".into());
+    let title = folder.as_deref().and_then(|f| Path::new(f).file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Perihelion".into());
     // The new page reads its folder from this global before it starts.
-    let init = format!("window.__LOOM_FOLDER__ = {};", serde_json::to_string(&folder).map_err(|e| e.to_string())?);
+    let init = format!("window.__PERIHELION_FOLDER__ = {};", serde_json::to_string(&folder).map_err(|e| e.to_string())?);
     let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(1360.0, 860.0)
@@ -382,6 +383,9 @@ pub fn run() {
     // Apps opened from Finder get a bare PATH (/usr/bin:/bin...), which hides
     // Homebrew, node and every language server. Borrow the login shell's.
     shell_env::adopt_login_path();
+
+    let context = tauri::generate_context!();
+    old_name::bring_over(&context.config().identifier);
 
     let builder = tauri::Builder::default();
     // macOS ended a window's page (it ran out of memory, say): load it again
@@ -599,8 +603,8 @@ pub fn run() {
             semantic::semantic_status,
             menu::window_toggle_fullscreen,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building Loom")
+        .build(context)
+        .expect("error while building Perihelion")
         .run(|app, event| match event {
             // A closed window takes its shells and language servers with it.
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {

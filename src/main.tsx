@@ -1,3 +1,4 @@
+import "./oldStorage"; // first: it renames what the files below read
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 // Fonts ship with the app (no network): Instrument Sans for the interface,
@@ -17,12 +18,12 @@ if (isWindows) document.documentElement.dataset.os = "windows";
 // No <React.StrictMode>: in development it mounts components twice, which
 // would start two shells per terminal and two language servers.
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <Boundary name="Loom">
+  <Boundary name="Perihelion">
     <App />
   </Boundary>,
 );
 
-// Loom keeps its state in plain modules (store.ts, the module registry), which
+// Perihelion keeps its state in plain modules (store.ts, the module registry), which
 // React Fast Refresh can't hot-swap safely. So in development a code change
 // reloads the window; CSS changes still apply live.
 if (import.meta.hot) {

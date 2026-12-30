@@ -1,56 +1,56 @@
 # Writing a module
 
-Two ways: **without rebuilding** (a JavaScript file in `~/.loom/modules`,
+Two ways: **without rebuilding** (a JavaScript file in `~/.perihelion/modules`,
 next section), or **built in** (a folder in `src/modules/`, the rest of this
 page). Both use the same API.
 
-## Without rebuilding: ~/.loom/modules
+## Without rebuilding: ~/.perihelion/modules
 
-⌘⇧P → "New Module…" creates `~/.loom/modules/<name>.js` from a working
+⌘⇧P → "New Module…" creates `~/.perihelion/modules/<name>.js` from a working
 example (a command and a sidebar view) and opens it. Saving it reloads your
 modules; so does ⌘⇧P → "Reload Your Modules".
 
 ```js
-// ~/.loom/modules/word-count.js
+// ~/.perihelion/modules/word-count.js
 export default {
   name: "Word count",
-  activate(loom) {
-    loom.registerCommand({
+  activate(peri) {
+    peri.registerCommand({
       id: "me.wordCount",
       category: "Me",
       title: "Count Words",
       run() {
-        const text = loom.activeEditor()?.state.doc.toString() ?? "";
-        loom.toast(`${text.split(/\s+/).filter(Boolean).length} words`);
+        const text = peri.activeEditor()?.state.doc.toString() ?? "";
+        peri.toast(`${text.split(/\s+/).filter(Boolean).length} words`);
       },
     });
   },
 };
 ```
 
-`loom` has the registration functions in the table below, plus `runCommand`,
+`peri` has the registration functions in the table below, plus `runCommand`,
 `openFile`, `openView`, `runInTerminal`, `toast`, `pick`, `openDialog`,
 `getState` / `subscribe` / `update`, `activeEditor`, `activeFilePath`, `api`
 (every Rust command), `icons`, `React` / `h`, and `domView(render)`: a view
 written with plain DOM (`render(el)` fills the element and may return a
 cleanup function), so you don't need React or a build step. The full list is
-`loom` in `src/userModules.ts`.
+`peri` in `src/userModules.ts`.
 
 Files load in name order (prefix `10-`, `20-` to order them). One that throws
 is reported with an "Open it" button and skipped; the rest still load.
 Reloading replaces what a module registered under the same ids; something a
-module no longer registers stays until Loom restarts.
+module no longer registers stays until Perihelion restarts.
 
-A module runs with Loom's full access (your files, terminals), like a VS
+A module runs with Perihelion's full access (your files, terminals), like a VS
 Code extension, so only that folder in your home directory counts: nothing in
-a project you open can add one. They're served from a `loom-module://` URL
+a project you open can add one. They're served from a `perihelion-module://` URL
 scheme that only hands out `.js` / `.mjs` files directly in that folder
 (`src-tauri/src/user_modules.rs`), which is also the only script source the
-page's security policy allows besides Loom itself.
+page's security policy allows besides Perihelion itself.
 
 ## Built in: src/modules
 
-A module is a folder in `src/modules/` that exports a `LoomModule`. Its
+A module is a folder in `src/modules/` that exports a `PerihelionModule`. Its
 `activate()` registers whatever it adds: commands, sidebar views, panels, tab
 views, status items. The built-in features use the same API
 (`src/modules/core/index.tsx`), so that file is the reference.
@@ -67,7 +67,7 @@ needed.
 import { useEffect, useState } from "react";
 import * as api from "../../api";
 import { registerCommand } from "../../commands";
-import { registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, type PerihelionModule } from "../../moduleApi";
 import { useStore, update } from "../../store";
 import { openFile } from "../../workspace";
 
@@ -94,7 +94,7 @@ function Todos() {
   );
 }
 
-export const todosModule: LoomModule = {
+export const todosModule: PerihelionModule = {
   id: "todos",
   name: "TODOs",
   description: "Lists TODO and FIXME comments in the workspace.",
@@ -124,7 +124,7 @@ Then add it to `src/modules/index.ts`:
 
 ```ts
 import { todosModule } from "./todos";
-export const MODULES: LoomModule[] = [coreModule, reposModule, todosModule];
+export const MODULES: PerihelionModule[] = [coreModule, reposModule, todosModule];
 ```
 
 Save, and the dev window reloads with a new icon in the activity bar.

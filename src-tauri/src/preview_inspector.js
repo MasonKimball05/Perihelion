@@ -1,7 +1,7 @@
-// Loom's inspector, injected into every page the Preview loads (before the
-// page's own scripts). It can do exactly one thing with Loom: send a small
+// Perihelion's inspector, injected into every page the Preview loads (before the
+// page's own scripts). It can do exactly one thing with Perihelion: send a small
 // JSON message through `plugin:preview|event` (see src/preview.rs and
-// capabilities/preview.json). Loom drives it with window.__loomPreview.*.
+// capabilities/preview.json). Perihelion drives it with window.__perihelionPreview.*.
 //
 // It forwards: console output and errors, failed network requests, ⌘-keys
 // (so ⌘P still works while the page has focus), and, in picker mode, the
@@ -9,7 +9,7 @@
 // and any source location a dev build left behind (React, Svelte, Vue).
 (function () {
   "use strict";
-  if (window.__loomPreview || window.top !== window) return;
+  if (window.__perihelionPreview || window.top !== window) return;
 
   var queue = [];
   var timer = null;
@@ -20,7 +20,7 @@
     if (dropped) {
       var n = dropped;
       dropped = 0;
-      post("console", { level: "warn", text: "[Loom] " + n + " console messages dropped (more than 100 a second)" });
+      post("console", { level: "warn", text: "[Perihelion] " + n + " console messages dropped (more than 100 a second)" });
     }
   }, 1000);
 
@@ -129,15 +129,15 @@
   if (XHR) {
     var realOpen = XHR.open;
     XHR.open = function (method, url) {
-      this.__loom = { method: method, url: String(url) };
+      this.__perihelion = { method: method, url: String(url) };
       return realOpen.apply(this, arguments);
     };
     var realSend = XHR.send;
     XHR.send = function () {
       var xhr = this;
       xhr.addEventListener("loadend", function () {
-        if (xhr.__loom && (xhr.status === 0 || xhr.status >= 400))
-          post("network", { method: xhr.__loom.method, url: xhr.responseURL || xhr.__loom.url, status: xhr.status, what: "xhr" });
+        if (xhr.__perihelion && (xhr.status === 0 || xhr.status >= 400))
+          post("network", { method: xhr.__perihelion.method, url: xhr.responseURL || xhr.__perihelion.url, status: xhr.status, what: "xhr" });
       });
       return realSend.apply(this, arguments);
     };
@@ -167,7 +167,7 @@
   });
 
   // ---------- keys ----------
-  // ⌘-shortcuts go to Loom too (⌘P, ⌘⇧P, ⌘S…); the page still sees them, so ⌘C/⌘V work.
+  // ⌘-shortcuts go to Perihelion too (⌘P, ⌘⇧P, ⌘S…); the page still sees them, so ⌘C/⌘V work.
   window.addEventListener("keydown", function (e) {
     if (picking && e.key === "Escape") {
       e.preventDefault();
@@ -220,7 +220,7 @@
 
   function overlay() {
     if (host) return;
-    host = document.createElement("loom-inspector");
+    host = document.createElement("perihelion-inspector");
     host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483647;";
     // A shadow root keeps the page's CSS off the overlay and ours off the page.
     var root = host.attachShadow ? host.attachShadow({ mode: "closed" }) : host;
@@ -299,7 +299,7 @@
     }
   }
 
-  // ---------- what a picked element tells Loom ----------
+  // ---------- what a picked element tells Perihelion ----------
   var ATTRS = ["name", "type", "href", "src", "action", "for", "role", "aria-label", "placeholder", "title", "alt", "value", "method"];
   function attrsOf(el) {
     var out = {};
@@ -435,7 +435,7 @@
       var path = u.pathname.split("/").pop();
       if (path !== file) return;
       n++;
-      u.searchParams.set("loom", String(Date.now()));
+      u.searchParams.set("perihelion", String(Date.now()));
       var fresh = link.cloneNode();
       fresh.href = u.href;
       fresh.onload = function () {
@@ -448,5 +448,5 @@
     return n;
   }
 
-  window.__loomPreview = { picker: setPicker, swapCss: swapCss };
+  window.__perihelionPreview = { picker: setPicker, swapCss: swapCss };
 })();

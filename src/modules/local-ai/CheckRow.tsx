@@ -1,4 +1,4 @@
-// A "check after changes" row (check.ts): the command Loom ran after the
+// A "check after changes" row (check.ts): the command Perihelion ran after the
 // local model's changes, and what came of it. The transcript and the
 // activity window both show it.
 

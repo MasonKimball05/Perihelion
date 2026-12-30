@@ -1,7 +1,7 @@
-# Loom's releases
+# Perihelion's releases
 
-A release is Loom.app signed with the Developer ID, notarized by Apple, and
-attached to a GitHub release on `MasonKimball05/Loom`. Every installed release
+A release is Perihelion.app signed with the Developer ID, notarized by Apple, and
+attached to a GitHub release on `MasonKimball05/Perihelion`. Every installed release
 finds it there. It works the way Eclipse's does.
 
 ## Versions
@@ -29,7 +29,7 @@ stays at 0.1.0 and the script writes the real one into the finished app.
 ## Release notes
 
 They're in [RELEASE_NOTES.md](../RELEASE_NOTES.md), newest first, by the part of
-Loom they're about: `+` new, `~` changed, `!` fixed. The top of the file explains
+Perihelion they're about: `+` new, `~` changed, `!` fixed. The top of the file explains
 the format and `npm run test:ui` checks it. Help → Release Notes shows the whole
 file; the release's page gets its version's part. The script stops if the top
 heading isn't the version it's about to make.
@@ -74,7 +74,7 @@ Install updates on quit.
 
 The download has to pass all of these before it can go in: the same bundle ID, a
 newer build, a macOS this Mac has, codesign (a Developer ID certificate issued to
-the maker's team), and spctl (notarized). After Loom quits, `update_swap.sh` checks
+the maker's team), and spctl (notarized). After Perihelion quits, `update_swap.sh` checks
 the signature again, moves the old copy aside and puts the new one in its place. If
 that can't start, the old copy goes back. The old one is deleted two minutes after
 the new one opens. Before restarting, each window asks about unsaved files.
@@ -85,6 +85,6 @@ by themselves. Check for Updates… still shows the latest release and can insta
 ## Testing an update
 
 `--features update-test` makes a build whose feed, codesign, spctl and
-open come from `LOOM_UPDATE_FEED`, `LOOM_UPDATE_DOWNLOADS`, `LOOM_UPDATE_CODESIGN`,
-`LOOM_UPDATE_SPCTL` and `LOOM_UPDATE_OPEN`, so a whole update can run against a local server. Give it
+open come from `PERIHELION_UPDATE_FEED`, `PERIHELION_UPDATE_DOWNLOADS`, `PERIHELION_UPDATE_CODESIGN`,
+`PERIHELION_UPDATE_SPCTL` and `PERIHELION_UPDATE_OPEN`, so a whole update can run against a local server. Give it
 another bundle ID and its own `HOME`. The release script refuses such a build.

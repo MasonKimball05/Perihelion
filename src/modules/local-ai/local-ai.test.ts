@@ -244,21 +244,21 @@ describe("Conversation", () => {
     expect(written).toEqual([]);
   });
 
-  it("never writes inside .git, and always asks about .loom even with auto-approve", async () => {
+  it("never writes inside .git, and always asks about .perihelion even with auto-approve", async () => {
     const { host, files, written } = fakeHost({});
     const { chat, requests } = script(
       call("write_file", { path: ".git/hooks/pre-commit", content: "rm -rf ~" }),
-      call("write_file", { path: ".loom/run.json", content: "[]" }),
+      call("write_file", { path: ".perihelion/run.json", content: "[]" }),
       say("Done."),
     );
     const c = new Conversation(chat, () => host, settings(true));
     const sent = c.send("set things up");
     await until(() => c.items.some((i) => i.kind === "tool" && i.status === "waiting"));
     expect(last(requests[1].messages)?.content).toContain(".git");
-    expect(written).toEqual([]); // auto-approve didn't apply to .loom
+    expect(written).toEqual([]); // auto-approve didn't apply to .perihelion
     c.answer(c.items.find((i) => i.kind === "tool" && i.status === "waiting")!.id, true);
     await sent;
-    expect(Object.keys(files)).toEqual(["/proj/.loom/run.json"]);
+    expect(Object.keys(files)).toEqual(["/proj/.perihelion/run.json"]);
   });
 
   it("writes nothing if the file changed while waiting for approval", async () => {
@@ -445,6 +445,7 @@ describe("path safety", () => {
   it("sorts files by what a model may write", () => {
     expect(writeRule(".git/hooks/pre-commit")).toBe("blocked");
     expect(writeRule("vendor/lib/.GIT/config")).toBe("blocked");
+    expect(writeRule(".perihelion/run.json")).toBe("ask");
     expect(writeRule(".loom/run.json")).toBe("ask");
     expect(writeRule(".github/workflows/ci.yml")).toBe("ask");
     expect(writeRule("src/.gitignore")).toBe("ok");
@@ -920,7 +921,7 @@ describe("your instructions for every project", () => {
     const sys = String(requests[0].messages[0].content);
     expect(sys.indexOf("My rule for everything.")).toBeGreaterThan(0);
     expect(sys.indexOf("My rule for everything.")).toBeLessThan(sys.indexOf("Project rule."));
-    expect(c.items.find((i) => i.kind === "note")).toMatchObject({ text: "Following your instructions (~/.loom/QWEN.md), QWEN.md." });
+    expect(c.items.find((i) => i.kind === "note")).toMatchObject({ text: "Following your instructions (~/.perihelion/QWEN.md), QWEN.md." });
   });
 
   it("are skipped quietly when the file isn't there or can't be read", async () => {
@@ -934,7 +935,7 @@ describe("your instructions for every project", () => {
     expect(kinds(c.items)).toEqual(["user", "assistant"]);
   });
 
-  it("ship with a template that's about working well, not about Loom", () => {
+  it("ship with a template that's about working well, not about Perihelion", () => {
     expect(TEMPLATE).toContain("wait for me to say go");
     expect(TEMPLATE).not.toMatch(/src\/modules|Tauri|React/);
   });
@@ -1115,7 +1116,7 @@ describe("check after changes", () => {
 
 describe("check rows", () => {
   it("show the program's name, not its whole path", () => {
-    expect(shortCommand("/Users/me/.loom/extensions/x/bin/ruff check --select=F82 .")).toBe("ruff check --select=F82 .");
+    expect(shortCommand("/Users/me/.perihelion/extensions/x/bin/ruff check --select=F82 .")).toBe("ruff check --select=F82 .");
     expect(shortCommand('"C:/Users/Me Too/ruff.exe" check .')).toBe("ruff.exe check .");
     expect(shortCommand("npx --no-install tsc --noEmit")).toBe("npx --no-install tsc --noEmit");
   });
@@ -1154,7 +1155,7 @@ describe("what's open in the editor", () => {
     const c = new Conversation(chat, () => null, settings());
     await c.send("why is this red?", editorContext(snap));
     const sent = String(requests[0].messages[requests[0].messages.length - 1].content);
-    expect(sent.startsWith("why is this red?\n\n---\n(Loom: what I have open")).toBe(true);
+    expect(sent.startsWith("why is this red?\n\n---\n(Perihelion: what I have open")).toBe(true);
     expect(c.items[0]).toMatchObject({ kind: "user", text: "why is this red?", context: "src/shop.py:12" });
   });
 });
@@ -1178,7 +1179,7 @@ describe("run_tests", () => {
     return { runs, t: { command: async () => "npm test --silent", run: async (c: string) => (runs.push(c), { code, output, timedOut: false, ms: 2000 }) } };
   };
 
-  it("is only offered when Loom knows the test command, and says so in the instructions", async () => {
+  it("is only offered when Perihelion knows the test command, and says so in the instructions", async () => {
     const { host } = fakeHost({});
     const { chat, requests } = script(say("ok"), say("ok"));
     const c = new Conversation(chat, () => host, settings());

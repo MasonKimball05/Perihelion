@@ -1,14 +1,14 @@
 //! Installs theme extensions from Open VSX into a scratch folder, with no UI:
-//! a quick check that real .vsix files unpack the way Loom expects.
+//! a quick check that real .vsix files unpack the way Perihelion expects.
 //!
-//!     cargo run --example theme_smoke -- /tmp/loom-themes dracula-theme.theme-dracula sdras.night-owl
+//!     cargo run --example theme_smoke -- /tmp/perihelion-themes dracula-theme.theme-dracula sdras.night-owl
 //!
 //! With no ids it searches for "dark" and prints the first results instead.
 //! An id with a platform, `rust-lang.rust-analyzer@darwin-arm64` (or `@` for
 //! this machine's), downloads that build and lists its executable files
 //! without installing anything.
 
-use loom_lib::extensions;
+use perihelion_lib::extensions;
 use std::path::Path;
 
 fn main() {

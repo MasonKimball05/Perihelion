@@ -1,6 +1,6 @@
 //! VS Code extensions from Open VSX (https://open-vsx.org), declarative parts only.
 //!
-//! Loom never runs extension code. Installing one downloads its .vsix (a zip)
+//! Perihelion never runs extension code. Installing one downloads its .vsix (a zip)
 //! and copies out only the files a feature asks for; everything else in the
 //! archive, JavaScript included, is never even unpacked.
 //!
@@ -10,8 +10,8 @@
 //!   download_vsix()   the .vsix bytes, from open-vsx.org only, with a size cap
 //!   Vsix              reads package.json and extracts chosen paths (no escaping
 //!                     the archive, size caps, executable bits kept)
-//!   write_extension() swaps the files into ~/.loom/extensions/<publisher>.<name>/
-//!                     next to a loom-extension.json manifest
+//!   write_extension() swaps the files into ~/.perihelion/extensions/<publisher>.<name>/
+//!                     next to a perihelion-extension.json manifest
 //!
 //! Colour themes (the first feature) are built on top: theme_files() picks
 //! the files listed under `contributes.themes` plus anything they include,
@@ -21,12 +21,12 @@
 //!
 //! Layout on disk:
 //!
-//!   ~/.loom/extensions/<publisher>.<name>/
-//!     loom-extension.json        what we installed (written by Loom, not the extension)
+//!   ~/.perihelion/extensions/<publisher>.<name>/
+//!     perihelion-extension.json        what we installed (written by Perihelion, not the extension)
 //!     themes/dracula.json        extracted files, at their paths inside the extension
 //!
 //! The network goes through here rather than `fetch` in the webview so the
-//! CSP can keep `connect-src` to Loom itself.
+//! CSP can keep `connect-src` to Perihelion itself.
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -43,14 +43,14 @@ pub const MAX_THEME_VSIX: u64 = 50 * 1024 * 1024;
 const MAX_JSON: u64 = 4 * 1024 * 1024;
 const MAX_THEME_FILES: usize = 64;
 const MAX_THEME_TOTAL: u64 = 20 * 1024 * 1024;
-pub const MANIFEST: &str = "loom-extension.json";
+pub const MANIFEST: &str = "perihelion-extension.json";
 
 // ---------------- the registry ----------------
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
-        .user_agent(concat!("Loom/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Perihelion/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }
@@ -83,7 +83,7 @@ fn str_field(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// File-icon themes share the "Themes" category but have no colours for Loom.
+/// File-icon themes share the "Themes" category but have no colours for Perihelion.
 fn is_icon_theme(r: &SearchResult) -> bool {
     let n = format!("{} {}", r.name, r.display_name).to_lowercase();
     n.contains("icon")
@@ -107,7 +107,7 @@ fn parse_search(v: &Value, query: &str) -> Vec<SearchResult> {
         .collect()
 }
 
-/// Open VSX categories Loom can install from.
+/// Open VSX categories Perihelion can install from.
 pub fn valid_category(c: &str) -> bool {
     matches!(c, "Themes" | "Snippets")
 }
@@ -217,7 +217,7 @@ pub fn valid_part(s: &str) -> bool {
     !s.is_empty() && s.len() <= 128 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
-/// `<publisher>.<name>`, the folder name under ~/.loom/extensions.
+/// `<publisher>.<name>`, the folder name under ~/.perihelion/extensions.
 pub fn valid_id(id: &str) -> bool {
     id.split_once('.').is_some_and(|(ns, name)| valid_part(ns) && valid_part(name))
 }
@@ -380,7 +380,7 @@ pub struct ThemeEntry {
     pub path: String,
 }
 
-/// loom-extension.json: what Loom installed. Feature-specific parts are
+/// perihelion-extension.json: what Perihelion installed. Feature-specific parts are
 /// optional fields, so one extension folder can serve several features.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -428,12 +428,12 @@ impl Manifest {
     }
 }
 
-/// ~/.loom/extensions
+/// ~/.perihelion/extensions
 pub fn extensions_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/extensions")
+    crate::old_name::data_dir().join("extensions")
 }
 
-/// ~/.loom/extensions/<id>, checking the id first.
+/// ~/.perihelion/extensions/<id>, checking the id first.
 pub fn extension_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     if valid_id(id) {
         Ok(root.join(id))
@@ -525,7 +525,7 @@ pub fn theme_files(vsix: &mut Vsix, fallback_label: &str) -> Result<(Vec<ThemeEn
     }
     themes.retain(|t| files.iter().any(|f| f.path == t.path));
     if themes.is_empty() {
-        return Err("none of this extension's themes are JSON files Loom can read".into());
+        return Err("none of this extension's themes are JSON files Perihelion can read".into());
     }
     Ok((themes, files))
 }
@@ -580,7 +580,7 @@ pub fn unpack_extension(bytes: Vec<u8>, meta: &ExtensionMeta) -> Result<(Manifes
     let (themes, mut files) = if has_themes { theme_files(&mut vsix, &meta.name)? } else { (Vec::new(), Vec::new()) };
     let (snippets, snippet_files) = snippet_files(&mut vsix)?;
     if themes.is_empty() && snippets.is_empty() {
-        return Err("this extension doesn't contribute any colour themes or snippets Loom can use".into());
+        return Err("this extension doesn't contribute any colour themes or snippets Perihelion can use".into());
     }
     for f in snippet_files {
         if !files.iter().any(|x| x.path == f.path) {

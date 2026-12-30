@@ -1,6 +1,6 @@
 // Debug configurations and debug adapters (pure parts, unit-tested).
 //
-// Debug configurations live in the same .loom/run.json as run configurations;
+// Debug configurations live in the same .perihelion/run.json as run configurations;
 // an entry with a "type" is a debug configuration:
 //
 //   { "name": "Debug server", "type": "python", "program": "manage.py",
@@ -12,7 +12,7 @@
 //   { "name": "Attach to server", "type": "python", "request": "attach", "port": 5678 }
 //       (start it with: python -m debugpy --listen 5678 manage.py runserver --noreload)
 //   { "name": "Attach to API", "type": "go", "request": "attach", "processId": 4242 }
-//       (no processId: Loom asks for one)
+//       (no processId: Perihelion asks for one)
 //
 // To add a language: one entry in ADAPTERS (how to start the adapter, how to
 // turn a configuration into its "launch" arguments) and a detection rule.
@@ -85,7 +85,7 @@ export interface AdapterSpec {
 export interface Tools {
   /** The project's .venv python if there is one, else python3. */
   python: string;
-  /** js-debug's dapDebugServer.js, once installed (~/.loom/debug-adapters). */
+  /** js-debug's dapDebugServer.js, once installed (~/.perihelion/debug-adapters). */
   jsDebug?: string | null;
 }
 
@@ -137,7 +137,7 @@ export const ADAPTERS: Record<DebugType, AdapterSpec> = {
       cwd: resolve(c.cwd, root, file) ?? root,
       env: c.env ?? {},
       python: t.python,
-      // The program runs in a Loom terminal tab (we answer runInTerminal).
+      // The program runs in a Perihelion terminal tab (we answer runInTerminal).
       console: "integratedTerminal",
       justMyCode: !c.allCode,
       django: !!c.django,
@@ -216,7 +216,7 @@ export function debugTypeForFile(path: string | null): DebugType | null {
   return ext === "py" ? "python" : ext === "go" ? "go" : null;
 }
 
-/** Debug configurations from .loom/run.json (entries with a "type"). */
+/** Debug configurations from .perihelion/run.json (entries with a "type"). */
 export function parseDebugConfigs(text: string): DebugConfig[] {
   const data = JSON.parse(stripJsonc(text));
   const list: unknown[] = Array.isArray(data) ? data : data?.configurations ?? [];

@@ -230,7 +230,7 @@ export const SETTINGS: SettingDef[] = [
       kind: "select",
       options: [
         ["off", "Off"],
-        ["onFocusChange", "When Loom loses focus"],
+        ["onFocusChange", "When Perihelion loses focus"],
       ],
     },
   },
@@ -273,7 +273,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["claude", "command"],
     section: "tools",
     label: "Claude command",
-    description: "The Claude Code CLI Loom runs (with your subscription login, never an API key).",
+    description: "The Claude Code CLI Perihelion runs (with your subscription login, never an API key).",
     control: { kind: "text", placeholder: "claude", mono: true },
   },
   {
@@ -329,7 +329,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["localAi", "approve"],
     section: "tools",
     label: "Local model: changes that wait for you",
-    description: "Which of the local model's file changes are shown for you to Apply first. Reading and searching never ask. Changes in .github, .vscode, .loom and .idea, to AGENTS.md / QWEN.md, and to build files like package.json or Cargo.toml always wait; .git is never touched.",
+    description: "Which of the local model's file changes are shown for you to Apply first. Reading and searching never ask. Changes in .github, .vscode, .perihelion and .idea, to AGENTS.md / QWEN.md, and to build files like package.json or Cargo.toml always wait; .git is never touched.",
     control: {
       kind: "select",
       options: [
@@ -343,7 +343,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["localAi", "checkCommand"],
     section: "tools",
     label: "Local model: check after changes",
-    description: "When the local model finishes a message in which it changed files, Loom runs this in the project and sends errors in those files back to it to fix. Leave empty to pick one per project (npx tsc --noEmit, cargo check, go vet, ruff for Python); \"off\" turns it off.",
+    description: "When the local model finishes a message in which it changed files, Perihelion runs this in the project and sends errors in those files back to it to fix. Leave empty to pick one per project (npx tsc --noEmit, cargo check, go vet, ruff for Python); \"off\" turns it off.",
     control: { kind: "text", placeholder: "automatic (or off)", mono: true },
   },
   {
@@ -406,7 +406,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["updates", "check"],
     section: "updates",
     label: "Check for updates",
-    description: "Look for a new version of Loom on GitHub a few times a day. Loom menu → Check for Updates… works either way.",
+    description: "Look for a new version of Perihelion on GitHub a few times a day. Perihelion menu → Check for Updates… works either way.",
     control: { kind: "bool" },
   },
   {
@@ -432,7 +432,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Whether a setting's current value differs from Loom's default. */
+/** Whether a setting's current value differs from Perihelion's default. */
 export function isModified(s: Settings, path: string[]): boolean {
   return !sameValue(getPath(s, path), getPath(DEFAULT_SETTINGS, path));
 }

@@ -1,13 +1,13 @@
 // Which icon a file or folder gets. Pure (no React) so it's unit-tested. As in
 // VS Code: the whole name first (Dockerfile, package.json), then the longest
-// extension (test.ts before ts), then the language Loom opens it as.
+// extension (test.ts before ts), then the language Perihelion opens it as.
 
 import icons from "virtual:file-icons";
 import { languageFor, PLAIN } from "../editor/languages";
 
 const own = (table: Record<string, string>, key: string) => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
 
-/** Loom's own answers where the set has none, or one that's wrong here. */
+/** Perihelion's own answers where the set has none, or one that's wrong here. */
 const MINE: Record<string, string> = { pl: "perl", v: "verilog", el: "lisp" };
 
 export function fileIconFor(path: string, light = false): string {

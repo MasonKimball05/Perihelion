@@ -1,20 +1,20 @@
 //! Installs a catalog language server without the UI, using the same code the
 //! Extensions → Languages tab uses. Handy for testing with a throwaway HOME:
 //!
-//!     HOME=/tmp/loomtest cargo run --example lang_install -- ruff basedpyright
+//!     HOME=/tmp/periheliontest cargo run --example lang_install -- ruff basedpyright
 //!
 //! With no ids it prints the catalog and each entry's state.
 
 fn main() {
     let ids: Vec<String> = std::env::args().skip(1).collect();
-    let root = loom_lib::extensions::extensions_dir();
+    let root = perihelion_lib::extensions::extensions_dir();
     for id in &ids {
-        match loom_lib::language_servers::install_into(&root, id) {
+        match perihelion_lib::language_servers::install_into(&root, id) {
             Ok(m) => println!("installed {} {} ({}, {} files)", m.id, m.version, m.target_platform, m.files.len()),
             Err(e) => eprintln!("{id}: {e}"),
         }
     }
-    for s in loom_lib::language_servers::describe(&root) {
+    for s in perihelion_lib::language_servers::describe(&root) {
         println!(
             "{:<14} {:<8} available={:<5} {}",
             s.id,

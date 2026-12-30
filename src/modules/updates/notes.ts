@@ -2,7 +2,7 @@
 // it): the same as Eclipse's. Pure, and also run by Node in tools/release, so
 // it imports nothing.
 
-/** The parts of Loom notes are filed under. */
+/** The parts of Perihelion notes are filed under. */
 export const AREAS = [
   "Editor",
   "Files & Search",
@@ -74,7 +74,7 @@ export function notesProblems(releases: Release[]): string[] {
     if (i > 0 && compareVersions(releases[i - 1].version, r.version) <= 0) out.push(`${r.version} is out of order: the newest goes first, each once.`);
     if (!r.areas.length) out.push(`${r.version} has no notes.`);
     r.areas.forEach((a, n) => {
-      if (!AREAS.includes(a.name)) out.push(`${r.version}: "${a.name}" isn't a part of Loom (AREAS in notes.ts).`);
+      if (!AREAS.includes(a.name)) out.push(`${r.version}: "${a.name}" isn't a part of Perihelion (AREAS in notes.ts).`);
       if (r.areas.findIndex((b) => b.name === a.name) !== n) out.push(`${r.version}: ${a.name} is there twice.`);
       if (!KINDS.some((k) => a.notes[k.kind].length)) out.push(`${r.version}: ${a.name} has no notes.`);
     });

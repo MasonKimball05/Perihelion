@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "preview",
-  "description": "The Preview's page (your local dev server). It may call one command, preview|event, which forwards the inspector's messages to Loom. Nothing else: no files, no shell, no core APIs. See src-tauri/src/preview.rs.",
+  "description": "The Preview's page (your local dev server). It may call one command, preview|event, which forwards the inspector's messages to Perihelion. Nothing else: no files, no shell, no core APIs. See src-tauri/src/preview.rs.",
   "webviews": ["preview-*"],
   "remote": {
     "urls": [

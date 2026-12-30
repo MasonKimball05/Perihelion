@@ -1,12 +1,12 @@
 [package]
-name = "loom"
+name = "perihelion"
 version = "0.1.0"
 description = "A small, hackable IDE"
 authors = ["Mason Kimball"]
 edition = "2021"
 
 [lib]
-name = "loom_lib"
+name = "perihelion_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

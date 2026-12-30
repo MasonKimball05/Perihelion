@@ -43,10 +43,10 @@ describe("release notes", () => {
   });
 
   it("styles words, and leaves a lone star alone", () => {
-    expect(spans("**Go:** *Loom → Check* or `a*b`, 2 * 3")).toEqual([
+    expect(spans("**Go:** *Perihelion → Check* or `a*b`, 2 * 3")).toEqual([
       { style: "bold", text: "Go:" },
       { style: "plain", text: " " },
-      { style: "italic", text: "Loom → Check" },
+      { style: "italic", text: "Perihelion → Check" },
       { style: "plain", text: " or " },
       { style: "code", text: "a*b" },
       { style: "plain", text: ", 2 * 3" },

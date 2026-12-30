@@ -1,13 +1,13 @@
 <!--
-What's in each version of Loom, newest first: Help → Release Notes shows this
+What's in each version of Perihelion, newest first: Help → Release Notes shows this
 file, and a release's page on GitHub gets the top version's part of it.
 
   # 26.1.0.0     a version (`npm run release -- --next-version` says the next)
-  ## Editor      a part of Loom (one of AREAS in src/modules/updates/notes.ts)
+  ## Editor      a part of Perihelion (one of AREAS in src/modules/updates/notes.ts)
   + something new      ~ something changed      ! something fixed
 
 One note a line; a long one carries on, indented, on the next. **bold**,
-*italics* and `code` work. Write for the person using Loom: what they can do
+*italics* and `code` work. Write for the person using Perihelion: what they can do
 now, or what no longer goes wrong. Tests check the format.
 -->
 
@@ -26,7 +26,7 @@ now, or what no longer goes wrong. Tests check the format.
 + **Inline hints:** the names of the parameters you're passing and the types you didn't write, in small text between the
   code. *Settings → Inline hints* shows names only, or none.
 + **Images** open in a tab, with zoom.
-+ **Unsaved edits survive a crash.** Loom keeps a copy as you type and puts them back when the folder opens again. If the
++ **Unsaved edits survive a crash.** Perihelion keeps a copy as you type and puts them back when the folder opens again. If the
   file changed in the meantime, it asks which to keep.
 + **Go Back and Go Forward** through the places you've been: ⌃- and ⌃⇧-, or the side buttons of a mouse.
 + **Reopen a closed tab** with ⇧⌘T, the cursor where it was.
@@ -48,12 +48,12 @@ now, or what no longer goes wrong. Tests check the format.
 ~ Search shows every match on a line, not just the first.
 ! A file's name can be changed from `Readme` to `README`.
 + **Home screen:** *File → Close Folder* shows your recent folders with their branch, changes and last commit. *Settings →
-  At startup* makes Loom start there.
+  At startup* makes Perihelion start there.
 + **Go to Symbol:** ⇧⌘O for this file and ⌘T for the whole project, or type `@` or `#` in Go to File. Moving through this
   file's list shows each one before you pick it.
 + An **outline** of the file you're in, under the explorer.
-+ **Links that open Loom:** `loom://open?path=…` opens a file or folder in the Loom that's already running, at a line if
-  you give one. Loom asks before opening a folder you haven't opened before.
++ **Links that open Perihelion:** `perihelion://open?path=…` opens a file or folder in the Perihelion that's already running, at a line if
+  you give one. Perihelion asks before opening a folder you haven't opened before.
 
 ## Code Intelligence
 + **ESLint:** the project's own rules, marked as you type, with its fixes. Install it from *Extensions → Languages*; it uses
@@ -67,23 +67,24 @@ now, or what no longer goes wrong. Tests check the format.
 + **Terminals side by side:** ⌃⇧5, or the split button beside the list, opens another in the same folder.
 + **Open in Umbra** opens a folder in the Umbra terminal: from the Terminal menu, a folder's menu in the explorer, or
   beside the terminal tabs. It shows when Umbra is installed.
-! Pasting a lot into a program that's busy no longer freezes Loom.
+! Pasting a lot into a program that's busy no longer freezes Perihelion.
 
 ## Run & Debug
 + **Tests:** run them all or just one, and see what passed and failed in a panel and beside each test. For Vitest, Cargo,
   Go, pytest, unittest, Django and Jest.
 + **Debug one test:** the bug button beside it in the Tests panel, or ⌘; D with the cursor in it.
-+ A terminal can send Loom the errors from a command that failed. They're at the top of the Problems panel, and F4 and ⇧F4
++ A terminal can send Perihelion the errors from a command that failed. They're at the top of the Problems panel, and F4 and ⇧F4
   step through them.
 
 ## Appearance
++ **A new name and icon:** this was called Loom. The first start copies your settings, sessions and breakpoints from it.
 + **Real file icons:** each language, tool and folder has its own, from Material Icon Theme.
 
 + **Lists work from the keyboard:** Tab to one, then the arrow keys and Return.
-+ If one part of Loom stops working, it says so there and the rest carries on.
++ If one part of Perihelion stops working, it says so there and the rest carries on.
 ! On Windows, menus, tooltips and shortcuts show Windows keys, and Ctrl keys in a terminal go to the shell.
 
 ## Updates
-+ **Loom updates itself.** It looks for a new version a few times a day, and *Loom → Check for Updates…* looks now. Restart
++ **Perihelion updates itself.** It looks for a new version a few times a day, and *Perihelion → Check for Updates…* looks now. Restart
   into it, or have it go in when you quit.
-+ **Release notes** for every version, by the part of Loom they're about, in *Help → Release Notes*.
++ **Release notes** for every version, by the part of Perihelion they're about, in *Help → Release Notes*.

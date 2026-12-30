@@ -31,7 +31,7 @@ async function check() {
   refreshMenu();
 }
 
-/** Looks for Umbra now, and again when you come back to Loom (you may have just installed it). */
+/** Looks for Umbra now, and again when you come back to Perihelion (you may have just installed it). */
 export function installUmbra() {
   void check();
   window.addEventListener("focus", () => void check());

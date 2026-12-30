@@ -7,7 +7,7 @@ describe("the path above the editor", () => {
   it("starts at the open folder", () => {
     expect(short("/w/app/", "/w/app/src/a.ts")).toEqual([["src", "/w/app"], ["a.ts", "/w/app/src"]]);
     expect(pathCrumbs("/w/app", "/w/app/src/a.ts")[1].path).toBe("/w/app/src/a.ts");
-    expect(short("homebase://loom", "homebase://loom/src/a.ts")).toEqual([["src", "homebase://loom"], ["a.ts", "homebase://loom/src"]]);
+    expect(short("homebase://perihelion", "homebase://perihelion/src/a.ts")).toEqual([["src", "homebase://perihelion"], ["a.ts", "homebase://perihelion/src"]]);
   });
   it("starts at the top for a file outside it", () => {
     expect(short("/w/app", "/w/application/a.ts")).toEqual([["w", "/"], ["application", "/w"], ["a.ts", "/w/application"]]);

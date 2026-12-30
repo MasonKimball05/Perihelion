@@ -146,7 +146,7 @@ function Setup({ error }: { error?: string }) {
     <div className="lai-intro">
       <h3>Ollama isn't answering</h3>
       <p>
-        Loom looked for it at <code>{host}</code>.
+        Perihelion looked for it at <code>{host}</code>.
       </p>
       {error && <p className="muted small">{error}</p>}
       <p>On this computer: install Ollama from ollama.com, start it (the app, or this), then pull a model:</p>
@@ -214,7 +214,7 @@ function Transcript({ items }: { items: Item[] }) {
         <p className="small">
           It follows your instructions for every project (
           <button className="link" onClick={() => void runCommand("localAi.editInstructions")}>
-            ~/.loom/QWEN.md
+            ~/.perihelion/QWEN.md
           </button>
           ) and this project's AGENTS.md and{" "}
           <button className="link" onClick={() => void runCommand("localAi.editProjectInstructions")}>

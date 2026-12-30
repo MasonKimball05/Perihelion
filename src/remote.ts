@@ -1,9 +1,9 @@
-// Folders on another machine (the PC), through its Homebase: Loom names them
+// Folders on another machine (the PC), through its Homebase: Perihelion names them
 // homebase://<project>/<path>, and api.ts sends file calls on those paths
 // here instead of to the local disk. Homebase does the work there
 // (internal/projects/remote.go); src-tauri/src/remote.rs is the HTTP.
 //
-// Settings (yours only; a project's .loom/settings.json can't set these
+// Settings (yours only; a project's .perihelion/settings.json can't set these
 // until you trust it):
 //   "remote": {
 //     "homebase": "http://my-pc:8090",  // "" = from localAi.host when it ends in /ollama
@@ -27,7 +27,7 @@ export interface RemoteSettings {
 
 export const isRemote = (p: string | null | undefined): p is string => !!p && p.startsWith(SCHEME);
 
-/** homebase://loom/src/a.ts → { project: "loom", rel: "src/a.ts" }. */
+/** homebase://perihelion/src/a.ts → { project: "perihelion", rel: "src/a.ts" }. */
 export function parseRemote(p: string): { project: string; rel: string } {
   const rest = p.slice(SCHEME.length);
   const i = rest.indexOf("/");
@@ -128,7 +128,7 @@ export function remoteSearch(root: string, query: string, regex: boolean, caseSe
 
 let projectCache: { at: number; list: RemoteProject[] } | null = null;
 
-/** Where a project is on the other machine (C:\Users\…\loom), from Homebase's list. */
+/** Where a project is on the other machine (C:\Users\…\perihelion), from Homebase's list. */
 export async function remoteProjectPath(project: string): Promise<string | null> {
   if (!projectCache || Date.now() - projectCache.at > 60_000) projectCache = { at: Date.now(), list: await remoteProjects() };
   return projectCache.list.find((p) => p.id === project)?.path ?? null;

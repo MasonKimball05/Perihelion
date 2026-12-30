@@ -7,7 +7,7 @@
 // Settings come from the nearest .prettierrc / .prettierrc.json /
 // .prettierrc.yaml or a "prettier" key in package.json, searching from the
 // file's folder up to the workspace root. JavaScript configs
-// (prettier.config.js) would mean running the project's code, which Loom
+// (prettier.config.js) would mean running the project's code, which Perihelion
 // never does, so they're skipped with a note. With no config, Prettier's
 // defaults apply, the same as running `npx prettier` there.
 
@@ -76,7 +76,7 @@ export interface PrettierConfig {
   options: Options;
   /** Where the settings came from, for messages ("" = Prettier's defaults). */
   source: string;
-  /** A JavaScript config Loom found but won't run. */
+  /** A JavaScript config Perihelion found but won't run. */
   skipped?: string;
 }
 
@@ -143,7 +143,7 @@ export function minimalChange(a: string, b: string): { from: number; to: number;
 
 let prettier: Promise<typeof import("prettier/standalone")> | null = null;
 
-/** Runs Prettier on `text`. The project's options apply, but Loom picks the parser. */
+/** Runs Prettier on `text`. The project's options apply, but Perihelion picks the parser. */
 export async function formatText(text: string, path: string, parser: string, options: Options, cursor: number, range?: { from: number; to: number }) {
   prettier ??= import("prettier/standalone");
   const [{ formatWithCursor }, plugins] = await Promise.all([prettier, pluginsFor(parser)]);

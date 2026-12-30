@@ -1,8 +1,8 @@
 // "Show this commit" from blame: the History tab, scrolled to and selecting
 // that commit. History is KrakenLite's own page in an iframe (shared with two
-// other repos, so Loom doesn't change it); it's same-origin, so Loom types the
+// other repos, so Perihelion doesn't change it); it's same-origin, so Perihelion types the
 // SHA into its search box, which jumps to the match. If History isn't
-// available or hasn't loaded that far back, Loom opens the commit's diff of
+// available or hasn't loaded that far back, Perihelion opens the commit's diff of
 // this one file instead.
 
 import { basename, dirname } from "../../api";

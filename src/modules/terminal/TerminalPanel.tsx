@@ -11,7 +11,7 @@ import { getState, subscribe, toast, update, useStore, type TerminalRun } from "
 import { openFile } from "../../workspace";
 import { isRemote } from "../../remote";
 import { openInUmbra } from "../../umbra";
-import { useLoomKeys } from "./terminalKeys";
+import { usePerihelionKeys } from "./terminalKeys";
 import { findFileLinks } from "./links";
 import { FindBar } from "./FindBar";
 import { addBeside, afterClosing, besides, groupsFrom, type Pane } from "./panes";
@@ -401,9 +401,9 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
 
     const input = term.onData((d) => id !== null && api.pty.write(id, d));
     const resize = term.onResize(({ cols, rows }) => id !== null && api.pty.resize(id, cols, rows));
-    // Let ⌘-shortcuts (palette, save...) reach Loom instead of the shell.
+    // Let ⌘-shortcuts (palette, save...) reach Perihelion instead of the shell.
     const find = () => setFinding((f) => ({ term, asked: (f?.asked ?? 0) + 1 }));
-    useLoomKeys(term, { "Mod-f": find });
+    usePerihelionKeys(term, { "Mod-f": find });
     views.set(session.key, { focus: () => term.focus(), find });
 
     const ro = new ResizeObserver(() => {

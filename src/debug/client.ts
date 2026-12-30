@@ -89,7 +89,7 @@ export class DapClient {
       const h = this.reverse.get(m.command);
       const reply = (success: boolean, body?: unknown, message?: string) =>
         this.send(JSON.stringify({ seq: this.seq++, type: "response", request_seq: m.seq, command: m.command, success, body, message }));
-      if (!h) return void (await reply(false, undefined, `Loom doesn't support ${m.command}`));
+      if (!h) return void (await reply(false, undefined, `Perihelion doesn't support ${m.command}`));
       try {
         await reply(true, (await h(m.arguments as never)) ?? {});
       } catch (e) {

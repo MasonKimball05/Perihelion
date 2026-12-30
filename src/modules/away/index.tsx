@@ -10,7 +10,7 @@
 //   AwayDiffTab.tsx  a task's changes or log, as a tab
 
 import { registerCommand } from "../../commands";
-import { registerSidebarView, registerTabView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, registerTabView, type PerihelionModule } from "../../moduleApi";
 import { ICONS } from "../../ui/Icon";
 import { remoteSettings } from "../../remote";
 import { AwayBadge, AwayView } from "./AwayView";
@@ -18,7 +18,7 @@ import { AwayDiffTab } from "./AwayDiffTab";
 import { refreshAway } from "./state";
 import "./away.css";
 
-export const awayModule: LoomModule = {
+export const awayModule: PerihelionModule = {
   id: "away",
   name: "Away",
   description: "Queue coding tasks for the PC to do while you're away (the local model, then Claude Code), and accept or discard what comes back.",

@@ -1,5 +1,5 @@
 // Writing a setting from the Settings screen: edit just that key in
-// ~/.loom/settings.json (comments and layout survive, see jsonc.ts), reload
+// ~/.perihelion/settings.json (comments and layout survive, see jsonc.ts), reload
 // it here so the change applies at once, and tell every other window.
 
 import * as api from "../../api";

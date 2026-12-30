@@ -1,5 +1,5 @@
 //! Copies of unsaved edits, so a crash doesn't lose them: one file per edited
-//! file, in ~/.loom/unsaved/, written shortly after you type (src/backup.ts)
+//! file, in ~/.perihelion/unsaved/, written shortly after you type (src/backup.ts)
 //! and removed once the edits are saved or thrown away. What's still there
 //! when a folder opens comes back as unsaved edits.
 //!
@@ -30,7 +30,7 @@ pub struct Backup {
 struct Inner {
     /// Edited file → the window whose copy it is.
     owners: HashMap<String, String>,
-    /// Loom is quitting and you chose not to save: write nothing more.
+    /// Perihelion is quitting and you chose not to save: write nothing more.
     done: bool,
 }
 
@@ -44,7 +44,7 @@ impl Backups {
 }
 
 fn dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/unsaved")
+    crate::old_name::data_dir().join("unsaved")
 }
 
 fn write(dir: &Path, b: &Backup) -> Result<(), String> {

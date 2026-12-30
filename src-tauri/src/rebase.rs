@@ -6,7 +6,7 @@
 //! How: GIT_SEQUENCE_EDITOR is `cp <prepared todo>`, so git's "edit the todo
 //! list" step just copies in the plan. Messages never go through an editor
 //! either. A reworded commit, or a squash group, is followed in the todo by
-//! an `exec` line that amends the commit with the message Loom wrote to a
+//! an `exec` line that amends the commit with the message Perihelion wrote to a
 //! file (`git commit --amend -F`). Unlike answering an editor prompt, that
 //! still works when the rebase stops on a conflict and you press Continue
 //! later: the exec lines are part of git's own saved todo. Squash and fixup
@@ -192,7 +192,7 @@ fn sh_quote(s: &str) -> String {
 /// group N; `amend N` sets the message, but only if the group made a commit
 /// (if you pressed Skip on it, HEAD is someone else's commit: leave it alone).
 const STEP_SCRIPT: &str = r#"#!/bin/sh
-# Written by Loom's rebase editor; deleted when the rebase finishes.
+# Written by Perihelion's rebase editor; deleted when the rebase finishes.
 d=$(dirname "$0")
 case "$1" in
   mark) git rev-parse --verify --quiet HEAD > "$d/before-$2" || : > "$d/before-$2" ;;
@@ -269,7 +269,7 @@ pub fn build_todo(steps: &[Step], commits: &[PlanCommit], dir: &Path) -> Result<
 }
 
 fn state_dir(top: &Path) -> Result<PathBuf, String> {
-    let p = read(top, &["rev-parse", "--path-format=absolute", "--git-path", "loom-rebase"])?;
+    let p = read(top, &["rev-parse", "--path-format=absolute", "--git-path", "perihelion-rebase"])?;
     Ok(PathBuf::from(p.trim()))
 }
 

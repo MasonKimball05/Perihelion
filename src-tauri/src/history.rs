@@ -1,8 +1,8 @@
-//! Local History: every version of a file Loom has seen (your saves, the
+//! Local History: every version of a file Perihelion has seen (your saves, the
 //! local model's edits, changes from outside to open files), kept outside the
 //! project and outside git, so any of them can be looked at and restored.
 //!
-//! One folder per project under ~/.loom/history/ (named like the session
+//! One folder per project under ~/.perihelion/history/ (named like the session
 //! files): `index.jsonl`, one line per version, and `blobs/<hash>`, each
 //! distinct content once. The webview decides what to record and when
 //! (src/history.ts); this file stores, lists and prunes.
@@ -60,7 +60,7 @@ pub struct Record {
 }
 
 fn history_root() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/history")
+    crate::old_name::data_dir().join("history")
 }
 
 pub fn project_dir(base: &Path, root: &str) -> PathBuf {

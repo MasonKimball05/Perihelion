@@ -1,5 +1,5 @@
 // Phase 4, "check after changes": when the local model has finished a
-// message in which changes were applied, Loom runs the project's check
+// message in which changes were applied, Perihelion runs the project's check
 // command (a type check, cargo check, …) and, if it reports errors in the
 // files the model changed, hands those back so it fixes them before you
 // see "done". The model can't run anything itself; this is how it finds out.
@@ -126,7 +126,7 @@ export function outcome(command: string, run: { code: number | null; output: str
 export function checkFeedback(o: CheckOutcome): string {
   const others = o.output.split(/\r?\n/).filter((l) => l.trim()).length - o.relevant.length;
   return [
-    `Loom ran \`${o.command}\` after your changes, and it reports errors in files you changed:`,
+    `Perihelion ran \`${o.command}\` after your changes, and it reports errors in files you changed:`,
     "```",
     ...o.relevant,
     "```",

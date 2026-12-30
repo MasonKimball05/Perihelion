@@ -12,7 +12,7 @@
 // Settings: "localAi": { "host", "model", "contextLength", "approve", "askFor", "skipFor" }.
 
 import { registerCommand } from "../../commands";
-import { registerSidePane, registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerSidePane, registerSidebarView, type PerihelionModule } from "../../moduleApi";
 import { ActivityWindow, showActivity } from "./activity";
 import { askClaude } from "./askClaude";
 import { toggleInlinePause } from "./inline";
@@ -62,7 +62,7 @@ async function pickModel() {
   );
 }
 
-export const localAiModule: LoomModule = {
+export const localAiModule: PerihelionModule = {
   id: "local-ai",
   name: "Local AI",
   description: "Chat with a model running in Ollama (e.g. Qwen) on this computer or another one. It can read the open folder and, with your approval, edit files.",
@@ -80,13 +80,13 @@ export const localAiModule: LoomModule = {
       { id: "localAi.history", title: "Earlier Conversations…", run: () => (showLocalAi(), showHistory()) },
       { id: "localAi.deleteConversation", title: "Delete a Conversation…", run: () => deleteFromHistory() },
       { id: "localAi.stop", title: "Stop", run: () => conversation.stop() },
-      { id: "localAi.editInstructions", title: "Edit Your Instructions for Every Project (~/.loom/QWEN.md)", run: () => void editGlobalInstructions() },
+      { id: "localAi.editInstructions", title: "Edit Your Instructions for Every Project (~/.perihelion/QWEN.md)", run: () => void editGlobalInstructions() },
       { id: "localAi.editProjectInstructions", title: "Edit This Project's Instructions (QWEN.md)", run: () => void editProjectInstructions() },
       { id: "localAi.togglePair", title: "Toggle Pair with Claude (Claude checks each change first)", run: () => {
         conversation.setPair(!conversation.pair);
         toast(conversation.pair ? "Pair with Claude is on: Claude checks each change before it comes to you." : "Pair with Claude is off.");
       } },
-      { id: "localAi.toggleInline", title: "Pause / Resume Inline Completions", run: () => toast(toggleInlinePause() ? "Inline completions paused until Loom restarts (or run this again)." : "Inline completions are back on.") },
+      { id: "localAi.toggleInline", title: "Pause / Resume Inline Completions", run: () => toast(toggleInlinePause() ? "Inline completions paused until Perihelion restarts (or run this again)." : "Inline completions are back on.") },
       { id: "localAi.askClaude", title: "Ask Claude About the Last Answer", run: () => void askClaude() },
       { id: "localAi.pickModel", title: "Choose Model…", run: () => void pickModel() },
       { id: "localAi.check", title: "Check Ollama Connection", run: async () => {

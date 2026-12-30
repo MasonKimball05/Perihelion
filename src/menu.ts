@@ -45,7 +45,7 @@ export async function installMenu() {
 
   await listen<string>("menu-command", (e) => {
     const id = e.payload;
-    // A shortcut Loom's key handler already ran: the menu saw the same key.
+    // A shortcut Perihelion's key handler already ran: the menu saw the same key.
     if (ranByKeyWithin(id, 400)) return;
     // A menu shortcut pressed while typing in the terminal or a text box is
     // meant for that (⌘[ in a shell, ⌘F in a search box), not the editor.

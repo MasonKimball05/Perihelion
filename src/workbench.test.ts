@@ -151,7 +151,7 @@ describe("minimalChange (reloading a file in place)", () => {
 
 describe("session serialisation", () => {
   const state = (): Pick<State, "tabs" | "groups" | "activeGroup" | "sidebar" | "sidebarVisible" | "panel" | "panelVisible" | "layout"> => ({
-    tabs: [file("t1", "/ws/a.py"), file("t2", "/ws/b.py"), { id: "t3", kind: "view", view: "history", title: "History", props: { repo: "loom" } }, file("t4", "/ws/a.py")],
+    tabs: [file("t1", "/ws/a.py"), file("t2", "/ws/b.py"), { id: "t3", kind: "view", view: "history", title: "History", props: { repo: "perihelion" } }, file("t4", "/ws/a.py")],
     groups: [g("g1", ["t1", "t2", "t3"], "t2", 1.4), g("g2", ["t4"], "t4", 0.6)],
     activeGroup: "g2",
     sidebar: "scm",
@@ -169,7 +169,7 @@ describe("session serialisation", () => {
         tabs: [
           { kind: "file", path: "/ws/a.py", anchor: 5, head: 9, top: 120 },
           { kind: "file", path: "/ws/b.py" },
-          { kind: "view", view: "history", title: "History", props: { repo: "loom" } },
+          { kind: "view", view: "history", title: "History", props: { repo: "perihelion" } },
         ],
         active: 1,
         size: 1.4,

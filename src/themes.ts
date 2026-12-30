@@ -2,8 +2,8 @@
 // that the UI and the editor's syntax highlighting both read, so switching
 // themes is just rewriting variables: nothing is rebuilt.
 //
-// Loom's own two themes borrow from natural dyes, the colours thread on a
-// loom was traditionally dyed with: indigo for the surfaces, weld (a yellow)
+// Perihelion's own two themes borrow from natural dyes, the colours thread on a
+// perihelion was traditionally dyed with: indigo for the surfaces, weld (a yellow)
 // for the accent thread, madder, cochineal and walnut for syntax. The rest are
 // close renditions of popular themes, including VS Code's built-ins.
 //
@@ -11,6 +11,8 @@
 // required; the rest are derived), then pick it with ⌘⇧P → "Color Theme".
 // Or install a VS Code theme from the Extensions view: it's converted to the
 // same shape and listed after these.
+
+import { themeNow } from "./oldName";
 
 export interface ThemeColors {
   chrome: string; // the canvas: title bar, activity bar, sidebar, status bar
@@ -129,16 +131,16 @@ const SOLARIZED: Syntax = {
 };
 
 export const THEMES: Theme[] = [
-  // ---- Loom ----
+  // ---- Perihelion ----
   theme(
-    "Loom Dark", "Loom", true,
+    "Perihelion Dark", "Perihelion", true,
     { chrome: "#0e1222", bg: "#151a2c", panel: "#131829", raised: "#1d2338", border: "#252b44", text: "#dde1ee", muted: "#7c84a3",
       accent: "#e4b65c", onAccent: "#1b1608", selection: "#2a3462", lineHighlight: "#1a2034" },
     { kw: "#e2786d", str: "#a3c98a", num: "#d68bc6", comment: "#656c8c", fn: "#82a6ec", type: "#e6c46e", prop: "#eba67a", op: "#8f99bd" },
     { error: "#ef6f6c", warning: "#e4b65c", added: "#86c78a" },
   ),
   theme(
-    "Loom Light", "Loom", false,
+    "Perihelion Light", "Perihelion", false,
     { chrome: "#e8ebf3", bg: "#ffffff", panel: "#fafbfd", raised: "#ffffff", border: "#d6dbe8", text: "#1b2033", muted: "#636b86",
       accent: "#3d4fb5", selection: "#d6defb", lineHighlight: "#f4f6fc" },
     { kw: "#b4443a", str: "#3e7a39", num: "#9c3f8c", comment: "#8a90a8", fn: "#2f53b2", type: "#94680a", prop: "#b0552a", op: "#596182" },
@@ -271,5 +273,6 @@ export function allThemes(): Theme[] {
 }
 
 export function findTheme(name: string): Theme {
-  return allThemes().find((t) => t.name === name) ?? THEMES[0];
+  const now = themeNow(name);
+  return allThemes().find((t) => t.name === now) ?? THEMES[0];
 }

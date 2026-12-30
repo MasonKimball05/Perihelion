@@ -51,7 +51,7 @@ async function prettierFormat(view: EditorView, path: string, o: FormatOpts): Pr
     const { changed, config } = await formatWithPrettier(view, path, languageFor(path).id, getState().root, o.range);
     if (config.skipped && !config.source && !o.quiet && !notedSkipped.has(config.skipped)) {
       notedSkipped.add(config.skipped);
-      toast(`Formatted with Prettier's defaults: Loom doesn't run ${config.skipped.slice(config.skipped.lastIndexOf("/") + 1)}. Put the settings in .prettierrc to use them.`);
+      toast(`Formatted with Prettier's defaults: Perihelion doesn't run ${config.skipped.slice(config.skipped.lastIndexOf("/") + 1)}. Put the settings in .prettierrc to use them.`);
     }
     return changed;
   } catch (e) {

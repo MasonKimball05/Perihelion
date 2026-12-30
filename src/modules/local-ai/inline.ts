@@ -142,7 +142,7 @@ export function inlineCompletion(): Extension {
           if (/405|method not allowed/i.test(msg)) {
             // homebase older than 2026-10-15 only passes chat through.
             pausedForSession = true;
-            toast("Inline completions need a newer homebase on the PC (it has to pass /api/generate through). Update it, then restart Loom.");
+            toast("Inline completions need a newer homebase on the PC (it has to pass /api/generate through). Update it, then restart Perihelion.");
           } else if (/not found|no such model|pull/i.test(msg)) {
             pausedForSession = true;
             toast(`Inline completions need the ${model} model in Ollama (ollama pull ${model}), or turn them off in Settings → Git & AI.`);
@@ -169,7 +169,7 @@ export function inlineCompletion(): Extension {
   ];
 }
 
-/** ⌘⇧P → "Local AI: Pause Inline Completions" (until Loom restarts, or Resume). */
+/** ⌘⇧P → "Local AI: Pause Inline Completions" (until Perihelion restarts, or Resume). */
 export function toggleInlinePause(): boolean {
   pausedForSession = !pausedForSession;
   return pausedForSession;

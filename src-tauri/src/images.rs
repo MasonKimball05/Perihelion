@@ -29,7 +29,7 @@ fn mime(path: &Path) -> Option<&'static str> {
 }
 
 fn read(path: &Path) -> Result<ImageFile, String> {
-    let mime = mime(path).ok_or("Not an image Loom can show.")?;
+    let mime = mime(path).ok_or("Not an image Perihelion can show.")?;
     let bytes = std::fs::metadata(path).map_err(|e| format!("Couldn't open: {e}"))?.len();
     if bytes > MAX_BYTES {
         return Err(format!("{} MB is too big to show here.", bytes / 1024 / 1024));

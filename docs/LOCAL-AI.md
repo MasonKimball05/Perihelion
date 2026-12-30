@@ -1,4 +1,4 @@
-# Local AI (and Claude) in Loom
+# Local AI (and Claude) in Perihelion
 
 The Local AI panel (the chip icon in the activity bar) talks to a model in
 Ollama, on this Mac or the desktop (through homebase:
@@ -18,27 +18,27 @@ menu bar's AI → Local AI has every command.
   answer to finish instead.
 - **Approvals.** Every change waits for Apply unless Settings says otherwise
   ("Local model: changes that wait for you", plus always-ask / never-ask
-  patterns). Changes to `.github`, `.vscode`, `.loom`, `.idea`, AGENTS.md /
+  patterns). Changes to `.github`, `.vscode`, `.perihelion`, `.idea`, AGENTS.md /
   QWEN.md and build files (package.json, tsconfig, Cargo.toml, build.rs…)
   always wait. A change waiting for you is pinned above the input, and the
   Local AI icon shows a badge.
 - **Check after changes.** When it finishes a message in which it changed
-  files, Loom runs the project's check (`npx tsc --noEmit`, `cargo check`,
+  files, Perihelion runs the project's check (`npx tsc --noEmit`, `cargo check`,
   `go vet`, ruff) and sends errors in those files back to it, up to 3 times.
   (`check.ts`, `src-tauri/src/check.rs`)
 - **Tests.** It can ask to run the project's tests (`run_tests`); you approve
   the command, once per conversation if you like.
 - **Limits.** A message pauses after 30 tool calls (Settings), when it repeats
   itself, or when it writes the same file a 4th time. Send "continue" to go on.
-- **Conversations** are saved per folder and come back after quitting Loom;
+- **Conversations** are saved per folder and come back after quitting Perihelion;
   the clock button lists earlier ones. (`conversations.ts`)
 - **See everything it did:** the expand button opens every step, input,
   output and diff, with the timer and token counts.
 
 ## Per-project settings
 
-A `.loom/settings.json` at the top of a folder overrides your
-`~/.loom/settings.json` while that folder is open (same format, comments
+A `.perihelion/settings.json` at the top of a folder overrides your
+`~/.perihelion/settings.json` while that folder is open (same format, comments
 allowed; saving it applies it). Settings marks each value that comes from the
 project with **Project**. (`src/projectSettings.ts`)
 
@@ -57,12 +57,12 @@ A cloned repo's file is someone else's, so it doesn't get everything at once:
   `terminal.shell`, `keybindings`, `disabledModules`, and `localAi.skipFor` or
   a looser `approve`.
 
-When a folder's file holds any of those back, Loom asks once, showing each
+When a folder's file holds any of those back, Perihelion asks once, showing each
 value exactly ("Trust and apply" / "Keep them off"). The answer is remembered
-per folder in `~/.loom/trusted-folders.json`, outside every project, and Loom
+per folder in `~/.perihelion/trusted-folders.json`, outside every project, and Perihelion
 asks again whenever one of those values changes (a `git pull` that edits the
 check command, say). Settings → the note at the top has **Review…** and
-**Stop trusting**. The local model can't change `.loom/` without you
+**Stop trusting**. The local model can't change `.perihelion/` without you
 approving it either.
 
 ## Search by meaning
@@ -71,7 +71,7 @@ Search (⌘⇧F) → **Meaning** finds code by what it does ("where is the tax
 added", "how do users log in"), whatever it's called. The local model gets
 the same as a `search_code` tool. An embedding model in Ollama on the Local AI
 host turns each project's files into vectors, kept in
-`~/.loom/semantic/<project>/`; the first search indexes the folder (a minute
+`~/.perihelion/semantic/<project>/`; the first search indexes the folder (a minute
 or two), later ones only re-embed files that changed. One-time setup on the
 machine running Ollama:
 
@@ -84,7 +84,7 @@ Settings → "Local model: search by meaning" picks the model (or `off`).
 
 ## Local History
 
-Every version of a file Loom sees is kept in `~/.loom/history/` (outside the
+Every version of a file Perihelion sees is kept in `~/.perihelion/history/` (outside the
 project and git): your saves, each of the local model's edits (tagged with
 the message that made them), and changes from outside to files you have open
 (Claude, git, another editor). 30 days, 100 versions per file.
@@ -107,12 +107,12 @@ itself recorded, so a restore can be undone too. (`src/history.ts`,
 
 At the start of each conversation it reads, in order:
 
-1. `~/.loom/QWEN.md`: yours, for every project (AI → Local AI → Your
-   Instructions creates it from Loom's template).
+1. `~/.perihelion/QWEN.md`: yours, for every project (AI → Local AI → Your
+   Instructions creates it from Perihelion's template).
 2. The project's `AGENTS.md` (for any coding agent) and `QWEN.md` (for the
    local model), at the top of the folder.
 
-Loom's own QWEN.md keeps a list of the mistakes the model made here before;
+Perihelion's own QWEN.md keeps a list of the mistakes the model made here before;
 add to it when you see a new one.
 
 ## With Claude
@@ -129,12 +129,12 @@ All through the Claude Code CLI and your subscription; never an API key.
 - **Send Selection to Local AI** (AI → Claude): the other direction.
 - **Fix with Local AI / Fix with Claude** in the ⌘. menu on any problem.
 - **✦** in Source Control writes the commit message from the diff.
-- **Loom is Claude Code's IDE.** Claude started from the Claude panel connects
-  to Loom (`--ide`; a `claude` in any terminal in the folder can too, with
+- **Perihelion is Claude Code's IDE.** Claude started from the Claude panel connects
+  to Perihelion (`--ide`; a `claude` in any terminal in the folder can too, with
   `/ide`). Its edits open as diff tabs ("Claude wants to change…") you can
   edit before Accept or Reject; it sees your selection and the editor's
   problems; "Add Selection to Claude" drops the reference into its prompt.
-  The panel says "Connected to Loom". (`src/modules/claude/ide.ts`,
+  The panel says "Connected to Perihelion". (`src/modules/claude/ide.ts`,
   `ideProtocol.ts`, `src-tauri/src/claude_ide.rs`; it's the same protocol as
   Claude Code's VS Code and JetBrains extensions, a WebSocket on localhost
   advertised in `~/.claude/ide/<port>.lock` with a random token.)

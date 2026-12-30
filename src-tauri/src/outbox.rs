@@ -2,7 +2,7 @@
 //!
 //! A pipe or a terminal holds only a few kilobytes. Once it's full, a write
 //! waits until the program at the other end reads, which a busy dev server may
-//! never do. So each one gets a thread that does the waiting, and Loom only
+//! never do. So each one gets a thread that does the waiting, and Perihelion only
 //! puts the bytes in its queue.
 
 use std::io::Write;

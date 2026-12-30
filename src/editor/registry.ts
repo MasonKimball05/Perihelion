@@ -84,7 +84,7 @@ export function syncToOtherViews(u: ViewUpdate, path: string): boolean {
 /**
  * The active editor, waiting up to `ms` for it: a file tab mounts its editor
  * only after the file is read, so a command run right after openFile (e.g.
- * `loom file.py --command=…`) would otherwise find nothing.
+ * `perihelion file.py --command=…`) would otherwise find nothing.
  * Don't await it inside a command's run(): startup commands run before the
  * first render, so the editor can't appear until the command returns.
  */

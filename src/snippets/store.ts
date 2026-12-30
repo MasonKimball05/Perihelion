@@ -3,8 +3,8 @@
 // Two sources, merged:
 //   - extensions: snippet files installed from Open VSX (Extensions → Snippets),
 //     handed over by src/modules/extensions/installed.ts
-//   - yours: ~/.loom/snippets/<language>.json (one language) and
-//     ~/.loom/snippets/*.code-snippets (each snippet's "scope" says where)
+//   - yours: ~/.perihelion/snippets/<language>.json (one language) and
+//     ~/.perihelion/snippets/*.code-snippets (each snippet's "scope" says where)
 //
 // Yours are re-read when you save one of them, and at most every few
 // seconds otherwise, so editing them doesn't need a reload.
@@ -47,7 +47,7 @@ export function setExtensionSnippets(list: { displayName: string; snippets?: { l
 
 let loading: Promise<void> | null = null;
 
-/** Reads ~/.loom/snippets again (now, or only if it's been a while). */
+/** Reads ~/.perihelion/snippets again (now, or only if it's been a while). */
 export function loadUserSnippets(force = false): Promise<void> {
   // A read already under way is the one to wait for.
   if (loading) return loading;

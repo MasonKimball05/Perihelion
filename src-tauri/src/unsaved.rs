@@ -14,7 +14,7 @@ struct Inner {
     files: BTreeMap<String, Vec<String>>,
     /// The question is on screen.
     asking: bool,
-    /// Windows still saving before Loom quits.
+    /// Windows still saving before Perihelion quits.
     saving: Option<HashSet<String>>,
 }
 
@@ -44,7 +44,7 @@ fn question(names: &[String]) -> String {
     format!("{} files have unsaved changes. If you don't save, you'll lose them.\n\n{}", names.len(), list.join("\n"))
 }
 
-/// Whether Loom can quit right now. If not, it asks, and quits by itself after a yes.
+/// Whether Perihelion can quit right now. If not, it asks, and quits by itself after a yes.
 pub fn may_quit(app: &AppHandle) -> bool {
     let state = app.state::<Unsaved>();
     let names: Vec<String> = {
@@ -65,10 +65,10 @@ pub fn may_quit(app: &AppHandle) -> bool {
     let mut dialog = app
         .dialog()
         .message(question(&names))
-        .title("Quit Loom?")
+        .title("Quit Perihelion?")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::YesNoCancelCustom(SAVE.into(), DISCARD.into(), CANCEL.into()));
-    // On a window it's Loom's own dialog; on none, macOS shows a bare notice that isn't.
+    // On a window it's Perihelion's own dialog; on none, macOS shows a bare notice that isn't.
     if let Some(w) = window_to_ask_on(app) {
         let _ = w.set_focus();
         dialog = dialog.parent(&w);
@@ -115,7 +115,7 @@ pub fn unsaved_files(window: tauri::Window, state: State<Unsaved>, names: Vec<St
     state.lock().files.insert(window.label().to_string(), names);
 }
 
-/// A window's answer to `save-and-quit`. One that couldn't save keeps Loom open.
+/// A window's answer to `save-and-quit`. One that couldn't save keeps Perihelion open.
 #[tauri::command]
 pub fn unsaved_saved(app: AppHandle, window: tauri::Window, ok: bool) {
     done(&app, window.label(), ok);
@@ -172,7 +172,7 @@ pub fn install(app: &AppHandle) {
         return;
     }
     let Some(class) = AnyClass::get(c"TaoAppDelegateParent") else {
-        return eprintln!("Loom can't ask about unsaved files when it quits: tao's delegate has another name now");
+        return eprintln!("Perihelion can't ask about unsaved files when it quits: tao's delegate has another name now");
     };
     // SAFETY: the function has applicationShouldTerminate:'s signature (an
     // NSUInteger back, the application in), which the type string repeats.
@@ -181,7 +181,7 @@ pub fn install(app: &AppHandle) {
         objc2::ffi::class_addMethod((class as *const AnyClass).cast_mut(), sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr())
     };
     if !added.as_bool() {
-        eprintln!("Loom can't ask about unsaved files when it quits: tao answers for itself now");
+        eprintln!("Perihelion can't ask about unsaved files when it quits: tao answers for itself now");
     }
 }
 
@@ -199,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn loom_quits_once_every_window_has_saved() {
+    fn perihelion_quits_once_every_window_has_saved() {
         let mut i = Inner { saving: Some(["main".to_string(), "main-1".to_string()].into()), ..Default::default() };
         assert!(!finished(&mut i, "main", true));
         assert!(!finished(&mut i, "main", true));

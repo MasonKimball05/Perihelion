@@ -15,9 +15,8 @@ take from the next.
 - [ ] **S** README pictures: the editor, a test being debugged, Replace in
       Files, the home screen.
 - [ ] **S** The first published release, under the new name, from
-      `npm run release`. Its version
-      starts with the year, so from January 1 it's a 27 and the heading in
-      RELEASE_NOTES.md changes with it.
+      `npm run release`. Its version starts with the year, so from January 1
+      it's a 27 and the heading in RELEASE_NOTES.md changes with it.
 - [ ] **S** Minor updates to CodeMirror, Tauri, Vite and Vitest. TypeScript 7
       and the version 6 fonts are separate, later steps.
 - [ ] **M** Terminal output that can't outrun the drawing: `yes` loses some of
@@ -28,9 +27,9 @@ take from the next.
 - [ ] **M** Renaming or moving a file updates the imports that name it
       (`workspace/willRenameFiles`, for servers that offer it).
 
-**What people expect and Loom doesn't have.** The rule: something you'd miss on
-your first day gets built, and works the way it does everywhere else, keys
-included. Anything rarer waits until it's missed.
+**What people expect and Perihelion doesn't have.** The rule: something you'd
+miss on your first day gets built, and works the way it does everywhere else,
+keys included. Anything rarer waits until it's missed.
 
 - [ ] **S** Recent files: ⌘P with nothing typed lists them, newest first.
 - [ ] **S** Follow a project's `.editorconfig`, and a file's own indentation
@@ -49,17 +48,17 @@ included. Anything rarer waits until it's missed.
   same on two computers.
 
 **What makes it its own.** Agreed: *threads*, a working name until the app has
-its new one (below). A thread is one piece of work: its branch, open files, terminals, breakpoints, notes, Claude and
-local model conversations, and every edit made along the way. Loom already keeps
-most of these, separately. Weaving them together is the one idea no familiar
-feature has to make room for.
+its new one (below). A thread is one piece of work: its branch, open files,
+terminals, breakpoints, notes, Claude and local model conversations, and every
+edit made along the way. Perihelion already keeps most of these, separately.
+Bringing them together is the one idea no familiar feature has to make room for.
 
 - [x] **S** The new name: **Perihelion**, the point in an orbit closest to the
       sun, beside Eclipse and Umbra.
 - [ ] **S** The word for threads (*orbits* fits the name), and one sentence that
       says what the app is.
-- [ ] **M** The rename itself, before the first release: once people have the
-      app, it has to move their settings, links and updates too. The plan is in
+- [ ] **M** The rename itself, before the first release. The app is done; the
+      repository and the other apps that open it are left, in
       [RENAME.md](RENAME.md).
 - [ ] **M** The first thread: start one, switch to another and have everything
       come back as it was. Built on session parts and Local History's tags.
@@ -88,7 +87,7 @@ feature has to make room for.
       Cargo and Go already write.
 - [ ] **M** A pull request's review comments in the editor, on their lines.
 - [ ] **S** Pictures in diffs, old and new side by side.
-- [ ] **S** The Preview reloads for changes made outside Loom too (the file
+- [ ] **S** The Preview reloads for changes made outside Perihelion too (the file
       watcher knows about them; the Preview doesn't listen yet).
 - [ ] **S** Files over 5 MB: open them read-only, without colors, instead of not at all.
 - [ ] **S** Language servers and debug adapters that stop are restarted once by
@@ -108,7 +107,7 @@ feature has to make room for.
 - [ ] **L** TextMate grammars, for languages CodeMirror doesn't color (tier 4
       below). VS Code's file icon themes can come with it.
 - [ ] **M** Vue 3 and TOML language servers.
-- [ ] **M** A project's own settings (`.loom/settings.json`) as a second page
+- [ ] **M** A project's own settings (`.perihelion/settings.json`) as a second page
       in Settings.
 - [ ] **M** Rust values shown properly in the debugger, with CodeLLDB from
       Open VSX.
@@ -118,7 +117,7 @@ feature has to make room for.
 
 Each of these is a big step, so pick two or three:
 
-- [ ] **L** Loom on Linux: the app, its keys and an installer, with the tests
+- [ ] **L** Perihelion on Linux: the app, its keys and an installer, with the tests
       on GitHub running there too.
 - [ ] **L** Folders on another computer over plain SSH: files, search,
       terminals and Git, without Homebase on the other end.
@@ -137,7 +136,7 @@ GitHub runs the tests on Windows for every push, but these need trying there:
 
 - [ ] **M** Build the app and its installer there, and go through
       docs/WINDOWS.md: paths, keys, the terminal, Local AI, Python debugging.
-- [ ] **S** `loom://` links on Windows. Only macOS passes them to a Loom
+- [ ] **S** `perihelion://` links on Windows. Only macOS passes them to a Perihelion
       that's running.
 - [ ] **S** Messages that say `brew install …` say what to do on Windows.
 - [ ] **M** Rust and C++ debugging there, with CodeLLDB from Open VSX.
@@ -146,17 +145,17 @@ GitHub runs the tests on Windows for every push, but these need trying there:
 
 ## Extensions (VS Code's, from Open VSX)
 
-Loom supports declarative extension content only and never runs extension
+Perihelion supports declarative extension content only and never runs extension
 JavaScript. Each tier reuses the same download-and-extract path in
 `src-tauri/src/extensions.rs`; only the `contributes.*` section it reads changes.
 
 - **Tier 1: colour themes. Done.** Extensions view (⌘⇧X) searches Open VSX,
-  installs `contributes.themes` JSON into `~/.loom/extensions/`, and
-  `src/modules/extensions/convert.ts` turns it into Loom themes for the picker.
+  installs `contributes.themes` JSON into `~/.perihelion/extensions/`, and
+  `src/modules/extensions/convert.ts` turns it into Perihelion themes for the picker.
   Possible polish: `.tmTheme` (plist XML) themes, fontStyle (italic comments),
   `semanticTokenColors`, update checks against the installed version.
 - **Tier 2: snippets. Done** (`src/snippets/`, `snippet_files()` in
-  extensions.rs; the Snippets tab; yours in `~/.loom/snippets`). Possible
+  extensions.rs; the Snippets tab; yours in `~/.perihelion/snippets`). Possible
   polish: a real choice list for `${1|a,b|}` (today the first choice is
   filled in), regex transforms (`${TM_FILENAME/(.*)/${1:/upcase}/}`), and a
   Settings page listing where each snippet comes from.
@@ -177,9 +176,9 @@ JavaScript. Each tier reuses the same download-and-extract path in
   `setSettingInText` → `src/jsonc.ts`, which edits one value (nested paths,
   arrays, objects, removal) and keeps comments. Next: a `colors` override
   editor (colour pickers per theme token), per-workspace settings
-  (`.loom/settings.json` in the project, shown as a second scope), and editing
+  (`.perihelion/settings.json` in the project, shown as a second scope), and editing
   custom language-server entries (command, args) in the screen.
-- **Theme the History view. Done.** `src/graph/app.js` copies Loom's theme
+- **Theme the History view. Done.** `src/graph/app.js` copies Perihelion's theme
   colours onto the page (`:root[data-themed]` in `app.css`), and the column
   headers no longer overlap at narrow widths (the graph column is at least as
   wide as its header, and headers cut off with "…"). Copy both to krakenlite
@@ -231,7 +230,7 @@ JavaScript. Each tier reuses the same download-and-extract path in
   shows its limits.
 - **Run configurations: next steps.** Done: run.json, detection, ⌘R,
   restart, stop, clickable errors. Next: a "running" indicator (shell
-  integration via OSC 133 marks tells Loom when a command finishes),
+  integration via OSC 133 marks tells Perihelion when a command finishes),
   compound configurations (start the server and a worker together).
 
 - **Preview: next steps.** Done: docked dev-server preview, element → template
@@ -260,8 +259,8 @@ JavaScript. Each tier reuses the same download-and-extract path in
   saved in the folder's session file (`src/sessionParts.ts`).
 - **User modules without rebuilding. Done** (`src/userModules.ts`,
   `src-tauri/src/user_modules.rs`; docs/MODULES.md). Served from a
-  `loom-module://` scheme that only hands out files directly in
-  `~/.loom/modules`, the one extra `script-src` in the CSP. Next: a Settings
+  `perihelion-module://` scheme that only hands out files directly in
+  `~/.perihelion/modules`, the one extra `script-src` in the CSP. Next: a Settings
   page listing them with on/off switches, and unregistering what a module no
   longer registers on reload (today that waits for a restart).
 - **Claude integration. Done** (`src/modules/claude/`): Claude Code in a

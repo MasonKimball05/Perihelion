@@ -85,7 +85,7 @@ impl Terminals {
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
-        cmd.env("TERM_PROGRAM", "Loom");
+        cmd.env("TERM_PROGRAM", "Perihelion");
         // Extra variables from a run configuration (e.g. DJANGO_SETTINGS_MODULE).
         for (k, v) in env {
             cmd.env(k, v);

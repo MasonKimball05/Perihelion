@@ -1,8 +1,9 @@
-// Settings: defaults here, your overrides in ~/.loom/settings.json.
+// Settings: defaults here, your overrides in ~/.perihelion/settings.json.
 //
 // The file is JSON with comments ("JSONC", like VS Code's), and only needs
 // the keys you want to change: it's deep-merged over DEFAULT_SETTINGS.
 
+import { themeNow } from "./oldName";
 import { findTheme, type Theme, type ThemeColors } from "./themes";
 import { setJsoncValue } from "./jsonc";
 
@@ -89,7 +90,7 @@ export interface Settings {
   localAi: { host: string; model: string; contextLength: number; approve: "ask" | "edits" | "all"; askFor: string; skipFor: string; maxToolCalls: number; checkCommand: string; testCommand: string; inlineModel: string; embedModel: string };
   /** The Repos module: `root` is the folder of repos it lists ("" = ~/projects/GitHub; "~/…" works). */
   repos: { root: string };
-  /** Loom's own updates (src-tauri/src/updates.rs): look for them, and fetch each one to go in when you quit. */
+  /** Perihelion's own updates (src-tauri/src/updates.rs): look for them, and fetch each one to go in when you quit. */
   updates: { check: boolean; installOnQuit: boolean };
   /** Modules (by id) to leave switched off. */
   disabledModules: string[];
@@ -98,10 +99,10 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: "Loom Dark",
+  theme: "Perihelion Dark",
   autoTheme: false,
-  lightTheme: "Loom Light",
-  darkTheme: "Loom Dark",
+  lightTheme: "Perihelion Light",
+  darkTheme: "Perihelion Dark",
   colors: {},
   fontFamily: '"IBM Plex Mono", "SF Mono", Menlo, monospace',
   fontSize: 13,
@@ -129,7 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codeActionsOnSave: [],
   keybindings: {},
   languageServers: {
-    // Bundled with Loom (an npm dependency), so Python works out of the box.
+    // Bundled with Perihelion (an npm dependency), so Python works out of the box.
     // Installing basedpyright from ⌘⇧X → Languages replaces it.
     python: { command: "pyright-langserver", args: ["--stdio"] },
   },
@@ -142,11 +143,11 @@ export const DEFAULT_SETTINGS: Settings = {
   gitLineBlame: false,
 };
 
-/** What a brand-new ~/.loom/settings.json contains: a commented starting point. */
-export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to change; everything else uses
+/** What a brand-new ~/.perihelion/settings.json contains: a commented starting point. */
+export const SETTINGS_TEMPLATE = `// Perihelion settings. Only list what you want to change; everything else uses
 // the defaults in src/settings.ts. Saving this file applies it immediately.
 {
-  // "theme": "Loom Light",          // ⌘⇧P → "Color Theme" previews them all
+  // "theme": "Perihelion Light",          // ⌘⇧P → "Color Theme" previews them all
   // "autoTheme": true,               // follow macOS light/dark mode, using:
   // "lightTheme": "GitHub Light",
   // "darkTheme": "Tokyo Night",
@@ -162,7 +163,7 @@ export const SETTINGS_TEMPLATE = `// Loom settings. Only list what you want to c
   // "languageServers": { "lua": { "command": "lua-language-server", "args": [], "languages": ["lua"] } }
   // "remote": { "token": "…", "sshHost": "Admin@my-pc" }   // File → Open Folder on Another Machine (src/remote.ts)
 }
-// A project can have its own .loom/settings.json, which overrides this file
+// A project can have its own .perihelion/settings.json, which overrides this file
 // while that folder is open. Editor and appearance options from it apply at
 // once; anything that runs a command (localAi.checkCommand / testCommand,
 // claude.command, languageServers, terminal.shell) waits until you trust the
@@ -230,7 +231,9 @@ export function languageSetting<K extends LanguageOverridable>(s: Settings, lang
 export function parseSettings(text: string): Settings {
   const user = JSON.parse(stripJsonc(text));
   if (!isObject(user)) throw new Error("settings.json must be an object");
-  return deepMerge(DEFAULT_SETTINGS, user);
+  const settings = deepMerge(DEFAULT_SETTINGS, user);
+  for (const key of ["theme", "lightTheme", "darkTheme"] as const) if (typeof settings[key] === "string") settings[key] = themeNow(settings[key]);
+  return settings;
 }
 
 const systemDark = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;

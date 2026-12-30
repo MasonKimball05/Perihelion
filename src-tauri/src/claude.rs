@@ -8,7 +8,7 @@
 //! in TypeScript (src/modules/claude/stream.ts); Rust never looks inside it.
 //!
 //! Everything goes through the `claude` binary and the user's own Claude Code
-//! login. Loom never sees or stores credentials.
+//! login. Perihelion never sees or stores credentials.
 //!
 //! The webview picks the prompt and the model, never the flags: the argument
 //! list is built here, so a quick run can only ever read files (Read, Grep,
@@ -150,7 +150,7 @@ impl Runs {
         let mut child = Command::new(crate::platform::program(command))
             .args(quick_args(model))
             .current_dir(cwd)
-            // Set when Loom was started from a Claude Code session; this run isn't part of it.
+            // Set when Perihelion was started from a Claude Code session; this run isn't part of it.
             .env_remove("CLAUDE_CODE_ENTRYPOINT")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

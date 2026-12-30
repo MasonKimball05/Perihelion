@@ -4,7 +4,7 @@ import { reposRootFrom } from "./root";
 const paths = { home: "/Users/me", reposRoot: "/Users/me/projects/GitHub" };
 
 describe("reposRootFrom", () => {
-  it("uses Loom's default when the setting is empty", () => {
+  it("uses Perihelion's default when the setting is empty", () => {
     expect(reposRootFrom("", paths)).toBe("/Users/me/projects/GitHub");
     expect(reposRootFrom("   ", paths)).toBe("/Users/me/projects/GitHub");
   });

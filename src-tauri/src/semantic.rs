@@ -2,7 +2,7 @@
 //! whatever it's called. Each project's text files are cut into overlapping
 //! chunks of lines, turned into vectors by an embedding model in Ollama
 //! (nomic-embed-text by default, on the same host as Local AI), and kept in
-//! ~/.loom/semantic/<project>/. A search embeds the question and returns the
+//! ~/.perihelion/semantic/<project>/. A search embeds the question and returns the
 //! closest chunks. Only files whose size or modified time changed are
 //! embedded again, so keeping it fresh is cheap.
 //!
@@ -88,7 +88,7 @@ static CACHE: Mutex<Option<HashMap<String, Index>>> = Mutex::new(None);
 static BUSY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn base_dir() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")).join(".loom/semantic")
+    crate::old_name::data_dir().join("semantic")
 }
 
 fn project_dir(base: &Path, root: &str) -> PathBuf {

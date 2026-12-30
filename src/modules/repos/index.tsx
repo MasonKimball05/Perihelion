@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { registerCommand } from "../../commands";
-import { registerSidebarView, registerTabView, type LoomModule, type ViewTab } from "../../moduleApi";
+import { registerSidebarView, registerTabView, type PerihelionModule, type ViewTab } from "../../moduleApi";
 import * as api from "../../api";
 import { basename, dirname } from "../../api";
 import { getState, toast, useStore } from "../../store";
@@ -51,7 +51,7 @@ function HistoryTab({ tab }: { tab: ViewTab }) {
   return <iframe ref={frame} className="history-frame" title={tab.title} src={src} />;
 }
 
-/** A sidebar list of repos: click to open one in Loom, or see its history. */
+/** A sidebar list of repos: click to open one in Perihelion, or see its history. */
 function ReposSidebar() {
   const [repos, setRepos] = useState<string[]>([]);
   const [root, setRoot] = useState("");
@@ -96,10 +96,10 @@ function ReposSidebar() {
   );
 }
 
-export const reposModule: LoomModule = {
+export const reposModule: PerihelionModule = {
   id: "repos",
   name: "Repos",
-  description: "Repo Radar's dashboard and KrakenLite's commit graph, inside Loom.",
+  description: "Repo Radar's dashboard and KrakenLite's commit graph, inside Perihelion.",
   activate() {
     registerTabView({ id: "repos.dashboard", component: DashboardTab });
     registerTabView({ id: "repos.history", component: HistoryTab });

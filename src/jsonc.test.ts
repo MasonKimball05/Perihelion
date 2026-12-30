@@ -7,7 +7,7 @@ import { parseSettings, setSettingInText, stripJsonc, SETTINGS_TEMPLATE } from "
 
 const parse = (t: string) => JSON.parse(stripJsonc(t));
 
-const MINE = `// My Loom settings
+const MINE = `// My Perihelion settings
 {
   // Big text for the projector
   "fontSize": 16, // was 13

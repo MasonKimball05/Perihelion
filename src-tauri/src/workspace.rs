@@ -96,7 +96,7 @@ fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let path = real.as_deref().unwrap_or(path);
     let dir = path.parent().ok_or("no parent folder")?;
     let name = path.file_name().ok_or("no file name")?.to_string_lossy();
-    let tmp = dir.join(format!(".{name}.loom-save"));
+    let tmp = dir.join(format!(".{name}.perihelion-save"));
     fs::write(&tmp, bytes).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         e.to_string()
@@ -540,7 +540,7 @@ mod tests {
         let f = t.path().join("src/main.py");
         write_file(&f, "x = 2\n").unwrap();
         assert_eq!(fs::read_to_string(&f).unwrap(), "x = 2\n");
-        assert!(!t.path().join("src/.main.py.loom-save").exists());
+        assert!(!t.path().join("src/.main.py.perihelion-save").exists());
     }
 
     #[test]

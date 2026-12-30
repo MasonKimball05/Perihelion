@@ -1,5 +1,5 @@
 //! The Repos module: Repo Radar's dashboard and KrakenLite's History view,
-//! moved into Loom. scan.rs, git.rs, ci.rs and history.rs are copied from
+//! moved into Perihelion. scan.rs, git.rs, ci.rs and history.rs are copied from
 //! repo-radar with only their `use` paths changed. Like there, every git call
 //! is read-only and runs with GIT_OPTIONAL_LOCKS=0.
 

@@ -25,7 +25,7 @@ function defaultUrl(): string {
   if (s.suggested) return s.suggested;
   if (s.url) return s.url;
   try {
-    const saved = JSON.parse(localStorage.getItem(`loom.preview.${urlKey()}`) ?? "null");
+    const saved = JSON.parse(localStorage.getItem(`perihelion.preview.${urlKey()}`) ?? "null");
     if (typeof saved === "string") return saved;
   } catch {
     /* none */
@@ -96,7 +96,7 @@ export function navigate(raw: string) {
   }
   setPreview({ url, open: true, hmr: false });
   try {
-    localStorage.setItem(`loom.preview.${urlKey()}`, JSON.stringify(url));
+    localStorage.setItem(`perihelion.preview.${urlKey()}`, JSON.stringify(url));
   } catch {
     /* fine */
   }
@@ -183,7 +183,7 @@ export function onMessage(kind: string, data: unknown, trusted: boolean) {
     case "blocked": {
       if (!trusted) return;
       const url = str(data, 2000);
-      log("loom", `Blocked a navigation to ${url}: the preview only loads local URLs.`, url);
+      log("perihelion", `Blocked a navigation to ${url}: the preview only loads local URLs.`, url);
       return;
     }
     case "popup":

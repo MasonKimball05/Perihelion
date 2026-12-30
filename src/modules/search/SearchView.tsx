@@ -20,7 +20,7 @@ export const focusReplace = { current: () => {} };
 export function SearchView() {
   const [mode, setMode] = useState<"text" | "meaning">(() => {
     try {
-      return localStorage.getItem("loom.searchMode") === "meaning" ? "meaning" : "text";
+      return localStorage.getItem("perihelion.searchMode") === "meaning" ? "meaning" : "text";
     } catch {
       return "text";
     }
@@ -28,7 +28,7 @@ export function SearchView() {
   const pickMode = (m: "text" | "meaning") => {
     setMode(m);
     try {
-      localStorage.setItem("loom.searchMode", m);
+      localStorage.setItem("perihelion.searchMode", m);
     } catch {
       /* fine */
     }
@@ -68,7 +68,7 @@ interface TextSearchProps {
 
 function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearchProps) {
   const root = useStore((s) => s.root);
-  // A folder on another machine can be searched, but its files aren't Loom's to change in bulk.
+  // A folder on another machine can be searched, but its files aren't Perihelion's to change in bulk.
   const replacing = wanted && !!root && !isRemote(root);
   const [replacement, setReplacement] = useState("");
   const [query, setQuery] = useState("");

@@ -68,7 +68,7 @@ export interface ToolHost {
   hasUnsavedEdits(path: string): boolean;
   /** Called after a write is applied (to reload tabs and the explorer). */
   afterWrite(path: string): void;
-  /** Your instructions for every project (~/.loom/QWEN.md), or null. Outside the project, so not through readText. */
+  /** Your instructions for every project (~/.perihelion/QWEN.md), or null. Outside the project, so not through readText. */
   globalRules?(): Promise<string | null>;
 }
 
@@ -143,7 +143,7 @@ export type Item =
       review?: Review;
     }
   | { id: number; kind: "note" | "error"; text: string }
-  /** Loom ran the project's check after the model's changes (check.ts). */
+  /** Perihelion ran the project's check after the model's changes (check.ts). */
   | { id: number; kind: "check"; command: string; status: "running" | "passed" | "failed" | "error"; output?: string; relevant?: string[]; ms?: number; note?: string; sentBack?: boolean };
 
 /** Tool calls per message you send, so a model stuck in a loop stops on its own. */
@@ -171,13 +171,13 @@ export function toolCallLimit(setting: number | undefined): number {
 
 /**
  * The instructions for the model, read at the start of each conversation:
- * yours for every project (~/.loom/QWEN.md), then the project's own,
+ * yours for every project (~/.perihelion/QWEN.md), then the project's own,
  * AGENTS.md (for any coding agent) and QWEN.md (for the local model only),
  * at the top of the folder. All optional; the project's come last, so where
  * they're more specific they win.
  */
 export const RULE_FILES = ["AGENTS.md", "QWEN.md"];
-export const GLOBAL_RULES_NAME = "~/.loom/QWEN.md (yours, for every project)";
+export const GLOBAL_RULES_NAME = "~/.perihelion/QWEN.md (yours, for every project)";
 const MAX_RULES_CHARS = 16_000;
 
 const capRules = (text: string) => (text.length > MAX_RULES_CHARS ? text.slice(0, MAX_RULES_CHARS) + "\n… (cut off)" : text);
@@ -212,7 +212,7 @@ function withContext(text: string, context?: EditorContext): string {
 
 export function systemPrompt(folderName: string, tools: boolean, rules: { name: string; text: string }[] = [], canTest = false, canFind = false): string {
   const base =
-    `You are a coding assistant inside Loom, an IDE, working in the project folder "${folderName}". ` +
+    `You are a coding assistant inside Perihelion, an IDE, working in the project folder "${folderName}". ` +
     `Be concise and practical. Use Markdown, with fenced code blocks for code.`;
   const project = rules.length
     ? `\n\nInstructions follow: the user's own for every project, then this project's. Follow them; the project's are more specific where they differ. Where they conflict with the user's latest message, ask before going ahead.\n` +
@@ -316,7 +316,7 @@ export interface Queued {
   atNextStep: boolean;
 }
 
-/** A conversation as saved on disk (~/.loom/local-ai/, one file per folder; see state.ts). */
+/** A conversation as saved on disk (~/.perihelion/local-ai/, one file per folder; see state.ts). */
 export interface SavedConversation {
   version: 1;
   savedAt: number;
@@ -485,10 +485,10 @@ export class Conversation {
     let interrupted = 0;
     const items = s.items.map((it): Item => {
       if (it.kind === "assistant" && it.streaming) return { ...it, streaming: false };
-      if (it.kind === "check" && it.status === "running") return { ...it, status: "error", note: "Interrupted: Loom closed first" };
+      if (it.kind === "check" && it.status === "running") return { ...it, status: "error", note: "Interrupted: Perihelion closed first" };
       if (it.kind === "tool" && (it.status === "running" || it.status === "reviewing" || it.status === "waiting")) {
         interrupted++;
-        return { ...it, status: "error", result: "Interrupted: Loom closed first", ...(it.review?.status === "running" ? { review: { ...it.review, status: "error" as const, error: "Interrupted" } } : {}) };
+        return { ...it, status: "error", result: "Interrupted: Perihelion closed first", ...(it.review?.status === "running" ? { review: { ...it.review, status: "error" as const, error: "Interrupted" } } : {}) };
       }
       return it;
     });
@@ -499,7 +499,7 @@ export class Conversation {
       const calls = messages[lastCall].tool_calls ?? [];
       const answered = messages.slice(lastCall + 1).filter((m) => m.role === "tool").length;
       for (const call of calls.slice(answered)) {
-        messages.push({ role: "tool", tool_name: call.function?.name ?? "", content: "Not run: Loom was closed before this finished. Nothing was changed; ask again if it's still needed." });
+        messages.push({ role: "tool", tool_name: call.function?.name ?? "", content: "Not run: Perihelion was closed before this finished. Nothing was changed; ask again if it's still needed." });
       }
     }
     this.items = items;
@@ -516,7 +516,7 @@ export class Conversation {
     this.usage = { ...noUsage(), ...(s.usage ?? {}), since: 0 };
     this.nextId = items.reduce((m, it) => Math.max(m, it.id), 0) + 1;
     this.turnNo = items.reduce((m, it) => (it.kind === "user" && it.turn ? Math.max(m, it.turn) : m), 0);
-    if (interrupted) this.add({ kind: "note", text: `Loom closed while ${interrupted === 1 ? "a step was" : `${interrupted} steps were`} in progress, so ${interrupted === 1 ? "it was" : "they were"} stopped. Send a message to carry on.` });
+    if (interrupted) this.add({ kind: "note", text: `Perihelion closed while ${interrupted === 1 ? "a step was" : `${interrupted} steps were`} in progress, so ${interrupted === 1 ? "it was" : "they were"} stopped. Send a message to carry on.` });
     this.changed();
     return true;
   }
@@ -624,12 +624,12 @@ export class Conversation {
     this.changed();
     try {
       if (!this.messages.length) {
-        // A new conversation: the project's own instructions go in with Loom's.
+        // A new conversation: the project's own instructions go in with Perihelion's.
         const rules = host ? await projectRules(host) : [];
         if (gen !== this.gen) return;
         this.rules = rules;
         this.messages.push({ role: "system", content: systemPrompt(host ? basename(host.root) : "(no folder open)", !!host && !this.toolsOff, rules, !!this.tester, !!this.finder) });
-        if (rules.length) this.add({ kind: "note", text: `Following ${rules.map((r) => (r.name === GLOBAL_RULES_NAME ? "your instructions (~/.loom/QWEN.md)" : r.name)).join(", ")}.` });
+        if (rules.length) this.add({ kind: "note", text: `Following ${rules.map((r) => (r.name === GLOBAL_RULES_NAME ? "your instructions (~/.perihelion/QWEN.md)" : r.name)).join(", ")}.` });
       }
       this.messages.push({ role: "user", content: withContext(text, context) });
       await this.loop(gen);

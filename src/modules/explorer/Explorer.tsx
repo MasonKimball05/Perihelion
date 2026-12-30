@@ -31,7 +31,7 @@ const ROW_KEYS = `F2 ${TRASH_KEY}`;
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
-const expandedKey = (root: string) => `loom.expanded:${root}`;
+const expandedKey = (root: string) => `perihelion.expanded:${root}`;
 
 export function Explorer() {
   const root = useStore((s) => s.root);

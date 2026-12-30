@@ -1,11 +1,12 @@
 // The Run module: ⌘R runs the selected run configuration in its own terminal
 // tab (running it again restarts it), ⌥⌘R picks one, ⇧⌘. stops it. See
-// config.ts for the .loom/run.json format and what gets detected.
+// config.ts for the .perihelion/run.json format and what gets detected.
 
+import { PROJECT_FOLDER, projectFiles, readProjectFile } from "../../oldName";
 import { useSyncExternalStore } from "react";
 import * as api from "../../api";
 import { registerCommand, keyText, withKey } from "../../commands";
-import { registerStatusItem, type LoomModule } from "../../moduleApi";
+import { registerStatusItem, type PerihelionModule } from "../../moduleApi";
 import { getState, runInTerminal, subscribe, toast } from "../../store";
 import { openFile } from "../../workspace";
 import { pick } from "../../ui/Palette";
@@ -19,7 +20,7 @@ import { pathOnDisk } from "../../editor/untitled";
 interface Loaded {
   root: string | null;
   configs: RunConfig[];
-  /** A problem reading .loom/run.json, shown instead of failing silently. */
+  /** A problem reading .perihelion/run.json, shown instead of failing silently. */
   error: string | null;
   hasFile: boolean;
 }
@@ -31,21 +32,20 @@ const notify = () => listeners.forEach((f) => f());
 const useLoaded = () => useSyncExternalStore((f) => (listeners.add(f), () => listeners.delete(f)), () => loaded);
 const useSelected = () => useSyncExternalStore((f) => (listeners.add(f), () => listeners.delete(f)), () => selectedName);
 
-const runFile = (root: string) => `${root}/.loom/run.json`;
-const selectedKey = (root: string) => `loom.run.selected:${root}`;
+const readRunFile = (root: string) => readProjectFile(root, "run.json", api.readFile);
+const selectedKey = (root: string) => `perihelion.run.selected:${root}`;
 
 async function load(): Promise<Loaded> {
   const root = getState().root;
   if (!root) return (loaded = { root: null, configs: [], error: null, hasFile: false });
   let configs: RunConfig[] = [];
   let error: string | null = null;
-  let hasFile = false;
+  const file = await readRunFile(root);
+  const hasFile = file !== null;
   try {
-    const text = (await api.readFile(runFile(root))).text;
-    hasFile = true;
-    configs = parseRunFile(text);
+    if (file) configs = parseRunFile(file.text);
   } catch (e) {
-    if (hasFile) error = `.loom/run.json: ${e instanceof Error ? e.message : e}`;
+    error = `${file?.label}: ${e instanceof Error ? e.message : e}`;
   }
   if (!hasFile) {
     const names = new Set((await api.listDir(root).catch(() => [])).map((e) => e.name));
@@ -131,7 +131,7 @@ async function choose() {
   const all = available(l);
   const sel = selected(l);
   pick(
-    l.hasFile ? "Run configuration (from .loom/run.json)" : `Run configuration (detected; ${keyText("palette.commands")} → Edit Run Configurations to customise)`,
+    l.hasFile ? "Run configuration (from .perihelion/run.json)" : `Run configuration (detected; ${keyText("palette.commands")} → Edit Run Configurations to customise)`,
     [
       ...all.map((c) => ({
         label: c.name,
@@ -141,7 +141,7 @@ async function choose() {
           runConfig(c);
         },
       })),
-      { label: "Edit run configurations…", detail: ".loom/run.json", run: editConfigs },
+      { label: "Edit run configurations…", detail: ".perihelion/run.json", run: editConfigs },
     ],
     { selected: Math.max(0, all.findIndex((c) => c.name === sel?.name)) },
   );
@@ -159,13 +159,12 @@ function stop() {
 async function editConfigs() {
   const root = getState().root;
   if (!root) return toast("Open a folder first.");
-  const path = runFile(root);
-  try {
-    await api.readFile(path);
-  } catch {
-    // Start from what Loom detected, so the file is useful immediately.
+  let path = (await readRunFile(root))?.path;
+  if (!path) {
+    path = projectFiles(root, "run.json")[0];
+    // Start from what Perihelion detected, so the file is useful immediately.
     const l = await load();
-    await api.createPath(`${root}/.loom`, true).catch(() => {});
+    await api.createPath(`${root}/${PROJECT_FOLDER}`, true).catch(() => {});
     await api.writeFile(path, runFileTemplate(l.configs));
   }
   await openFile(path);
@@ -189,7 +188,7 @@ function RunStatus() {
   );
 }
 
-export const runModule: LoomModule = {
+export const runModule: PerihelionModule = {
   id: "run",
   name: "Run",
   description: `Run configurations: ${displayBinding("Mod-r")} runs your project's commands in a terminal tab.`,
@@ -197,7 +196,7 @@ export const runModule: LoomModule = {
     registerCommand({ id: "run.run", category: "Run", title: "Run (or Restart)", key: "Mod-r", run });
     registerCommand({ id: "run.choose", category: "Run", title: "Choose Run Configuration…", key: "Mod-Alt-r", run: choose });
     registerCommand({ id: "run.stop", category: "Run", title: "Stop", key: "Mod-Shift-.", run: stop });
-    registerCommand({ id: "run.edit", category: "Run", title: "Edit Run Configurations (.loom/run.json)", run: editConfigs });
+    registerCommand({ id: "run.edit", category: "Run", title: "Edit Run Configurations (.perihelion/run.json)", run: editConfigs });
     registerStatusItem({ id: "run", align: "left", order: 5, component: RunStatus });
 
     // Re-read when the folder changes or files are saved (both refresh git state).

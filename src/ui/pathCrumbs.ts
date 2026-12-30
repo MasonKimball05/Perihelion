@@ -21,6 +21,6 @@ export function pathCrumbs(root: string | null, path: string): Crumb[] {
     // A drive's own list needs its slash: "C:" alone is that drive's current folder.
     out.push({ name, path: at, parent: !parent ? "/" : /^[A-Za-z]:$/.test(parent) ? `${parent}/` : parent });
   }
-  // The drive itself has nothing beside it that Loom can list.
+  // The drive itself has nothing beside it that Perihelion can list.
   return /^[A-Za-z]:$/.test(out[0]?.name ?? "") ? out.slice(1) : out;
 }

@@ -1,4 +1,4 @@
-// The full activity of a Local AI conversation, in a large window over Loom:
+// The full activity of a Local AI conversation, in a large window over Perihelion:
 // every step in order, with each tool call's exact inputs, exactly what the
 // model got back, and every edit as a full diff (with Apply / Reject for the
 // ones waiting on you). The sidebar panel shows the short version; this is

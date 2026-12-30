@@ -1,6 +1,6 @@
 // Starts language servers on demand and keeps them in sync with open editors.
 //
-// The life of a Python file in Loom:
+// The life of a Python file in Perihelion:
 //   open tab  → start every server for Python that isn't running (say
 //               basedpyright and Ruff) → "initialize" handshake → "didOpen"
 //   type      → "textDocument/didChange" to each (debounced, whole text)
@@ -147,7 +147,7 @@ class LspManager {
           "initialize",
           {
             processId: null,
-            clientInfo: { name: "Loom", version: "0.1" },
+            clientInfo: { name: "Perihelion", version: "0.1" },
             rootUri: pathToUri(root),
             workspaceFolders: [{ uri: pathToUri(root), name: basename(root) }],
             capabilities: CLIENT_CAPABILITIES,
@@ -208,7 +208,7 @@ class LspManager {
     client.onRequest("eslint/openDoc", (p) => (void openUrl((p as { url: string }).url).catch(console.error), {}));
     // A server running a command (a code action's "fix all", say) asks the
     // editor to make the edit; the code-actions module supplies the applier.
-    client.onRequest("workspace/applyEdit", async (p) => (applyEditHandler ? applyEditHandler(p as { edit: unknown; label?: string }) : { applied: false, failureReason: "Loom can't apply edits yet" }));
+    client.onRequest("workspace/applyEdit", async (p) => (applyEditHandler ? applyEditHandler(p as { edit: unknown; label?: string }) : { applied: false, failureReason: "Perihelion can't apply edits yet" }));
   }
 
   private publishDiagnostics(config: ServerConfig, p: { uri: string; diagnostics: LspDiagnostic[] }) {
@@ -553,7 +553,7 @@ export async function findPython(root: string): Promise<string | null> {
 }
 
 /**
- * What Loom tells servers it can do. Servers only send what the client
+ * What Perihelion tells servers it can do. Servers only send what the client
  * supports: without `prepareSupport` a server won't expect prepareRename,
  * without `documentChanges` it falls back to the simpler `changes` map, and
  * `resourceOperations` lets a rename also create, rename or delete files

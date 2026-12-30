@@ -1,4 +1,4 @@
-// Loom as Claude Code's IDE, the protocol part (pure; claude.test.ts): MCP
+// Perihelion as Claude Code's IDE, the protocol part (pure; claude.test.ts): MCP
 // over the WebSocket that src-tauri/src/claude_ide.rs serves. Claude Code is
 // the client: it initializes, lists the tools, and calls them. The tools and
 // their answers match what Claude Code expects from its VS Code and JetBrains
@@ -11,7 +11,7 @@
 //   getLatestSelection, getOpenEditors, getWorkspaceFolders,
 //   checkDocumentDirty, saveDocument
 //
-// and Loom sends selection_changed as you move around, so Claude always knows
+// and Perihelion sends selection_changed as you move around, so Claude always knows
 // what you're looking at. ide.ts connects this to the real editor.
 
 export interface Range {
@@ -30,7 +30,7 @@ export interface Selection {
 export interface EditorDiagnostic {
   /** Absolute path. */
   path: string;
-  /** 1-based (Loom's store). */
+  /** 1-based (Perihelion's store). */
   line: number;
   col: number;
   severity: "error" | "warning" | "info" | "hint";
@@ -67,7 +67,7 @@ export const uriPath = (uri: string) => {
 
 const SEVERITY = { error: "Error", warning: "Warning", info: "Info", hint: "Hint" } as const;
 
-/** Loom's problems in the shape Claude reads (one entry per file, 0-based ranges). */
+/** Perihelion's problems in the shape Claude reads (one entry per file, 0-based ranges). */
 export function toClaudeDiagnostics(list: EditorDiagnostic[], onlyPath?: string) {
   const byFile = new Map<string, EditorDiagnostic[]>();
   for (const d of list) {
@@ -165,7 +165,7 @@ export async function handleMessage(
         return ok({
           protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : "2025-03-26",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "loom", version: "1.0.0" },
+          serverInfo: { name: "perihelion", version: "1.0.0" },
         });
       case "ping":
         return ok({});
@@ -186,7 +186,7 @@ export async function handleMessage(
   }
 }
 
-/** The notification Loom sends as the selection moves. */
+/** The notification Perihelion sends as the selection moves. */
 export const selectionChanged = (s: Selection) => ({
   jsonrpc: "2.0",
   method: "selection_changed",

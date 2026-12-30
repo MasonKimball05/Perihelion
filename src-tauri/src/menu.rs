@@ -1,6 +1,6 @@
 //! The menu bar: at the top of the screen on macOS, under the title bar on
 //! Windows. The webview decides what's in it (src/menuSpec.ts, so items follow
-//! Loom's commands and the user's keybindings); Rust only builds the native
+//! Perihelion's commands and the user's keybindings); Rust only builds the native
 //! menu and reports clicks back. A click on "cmd:<id>" becomes a
 //! `menu-command` event to the focused window, which runs command <id>.
 //! "Roles" are the system's own items (Copy, Paste, Minimize, Quit…).
@@ -32,7 +32,7 @@ const QUIT: &str = "quit";
 
 fn role<R: Runtime>(app: &AppHandle<R>, role: &str, label: Option<&str>) -> tauri::Result<Option<PredefinedMenuItem<R>>> {
     Ok(Some(match role {
-        "about" => PredefinedMenuItem::about(app, label, Some(AboutMetadata { name: Some("Loom".into()), ..Default::default() }))?,
+        "about" => PredefinedMenuItem::about(app, label, Some(AboutMetadata { name: Some("Perihelion".into()), ..Default::default() }))?,
         "services" => PredefinedMenuItem::services(app, label)?,
         "hide" => PredefinedMenuItem::hide(app, label)?,
         "hideOthers" => PredefinedMenuItem::hide_others(app, label)?,

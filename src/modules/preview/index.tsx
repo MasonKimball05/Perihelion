@@ -1,8 +1,8 @@
 // The Preview module: a browser for your local dev server, docked right of
-// the editor. Pick an element on the page and Loom opens the template line
+// the editor. Pick an element on the page and Perihelion opens the template line
 // that produced it; save a file and the page reloads (CSS swaps in place).
 //
-// How the page is isolated from Loom: src-tauri/src/preview.rs and
+// How the page is isolated from Perihelion: src-tauri/src/preview.rs and
 // docs/WALKTHROUGH.md ("The Preview"). The pieces here:
 //
 //   state.ts         the pane's state and the Rust commands
@@ -14,7 +14,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { registerCommand, withKey } from "../../commands";
-import { registerSidePane, registerStatusItem, type LoomModule } from "../../moduleApi";
+import { registerSidePane, registerStatusItem, type PerihelionModule } from "../../moduleApi";
 import { getState, subscribe, toast } from "../../store";
 import { bridge, persist, preview, setPreview, subscribePreview, usePreview } from "./state";
 import { onMessage, openPreview, reload, setPicking, showMatches, togglePreview, watchSaves, watchTerminals } from "./controller";
@@ -34,7 +34,7 @@ function PreviewStatus() {
   );
 }
 
-export const previewModule: LoomModule = {
+export const previewModule: PerihelionModule = {
   id: "preview",
   name: "Preview",
   description: "A browser for your local dev server: live reload, and click an element to open its template.",
@@ -79,7 +79,7 @@ export const previewModule: LoomModule = {
       run: () => setPreview((s) => ({ open: true, drawer: s.drawer === "console" ? null : "console", unseenErrors: 0 })),
     });
 
-    // A reload of Loom's page leaves the old preview webview behind: close it.
+    // A reload of Perihelion's page leaves the old preview webview behind: close it.
     bridge.control("close").catch(() => {});
     listen<{ kind: string; data: unknown; trusted: boolean }>("preview-message", (e) => {
       try {

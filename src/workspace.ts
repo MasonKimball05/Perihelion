@@ -18,7 +18,6 @@ import {
   describeHeld,
   parseProjectSettings,
   parseTrustStore,
-  PROJECT_SETTINGS_FILE,
   recordTrust,
   type ProjectSettingsInfo,
   type TrustStore,
@@ -30,16 +29,18 @@ import { swapTabs } from "./editor/follow";
 import { isUntitled, untitledPath } from "./editor/untitled";
 import { recordVersions } from "./history";
 import { afterFolderOpen, beforeFolderChange } from "./session";
+import { projectFiles, readProjectFile } from "./oldName";
 
-const RECENTS_KEY = "loom.recentFolders";
+const RECENTS_KEY = "perihelion.recentFolders";
 let configDir = "";
 
 export function settingsPath() {
   return `${configDir}/settings.json`;
 }
-/** The open folder's .loom/settings.json (null with no folder open). */
-export function projectSettingsPath(root = getState().root) {
-  return root ? `${root}/${PROJECT_SETTINGS_FILE}` : null;
+/** Whether this is the open folder's .perihelion/settings.json. */
+function isProjectSettings(path: string) {
+  const { root } = getState();
+  return !!root && projectFiles(root, "settings.json").includes(path);
 }
 /** Which folders you trusted to set commands (projectSettings.ts). Outside any project, so a repo can't write it. */
 function trustPath() {
@@ -70,8 +71,8 @@ function setRecents(list: string[]) {
 }
 
 /**
- * Loads ~/.loom/settings.json (creating it the first time), the open folder's
- * .loom/settings.json on top of it, and ~/.loom/style.css.
+ * Loads ~/.perihelion/settings.json (creating it the first time), the open folder's
+ * .perihelion/settings.json on top of it, and ~/.perihelion/style.css.
  */
 export async function loadSettings(dir?: string) {
   if (dir) configDir = dir;
@@ -107,18 +108,14 @@ async function readTrustStore(): Promise<TrustStore> {
   }
 }
 
-/** Your settings with the open folder's .loom/settings.json on top (only its safe part until you trust it). */
+/** Your settings with the open folder's .perihelion/settings.json on top (only its safe part until you trust it). */
 async function withProjectSettings(mine: Settings): Promise<{ settings: Settings; project: ProjectSettingsInfo | null }> {
   const root = getState().root;
-  const path = projectSettingsPath(root);
-  // With your home folder open, its .loom/settings.json is your own file.
-  if (!root || !path || path === settingsPath()) return { settings: mine, project: null };
-  let text: string;
-  try {
-    text = (await api.readFile(path)).text;
-  } catch {
-    return { settings: mine, project: null };
-  }
+  // With your home folder open, its .perihelion/settings.json is your own file.
+  if (!root || isProjectSettings(settingsPath())) return { settings: mine, project: null };
+  const file = await readProjectFile(root, "settings.json", api.readFile);
+  if (!file) return { settings: mine, project: null };
+  const { path, text } = file;
   try {
     const { settings, info } = applyProjectSettings(mine, parseProjectSettings(text), await readTrustStore(), root);
     return { settings, project: { ...info, path, error: null } };
@@ -132,7 +129,7 @@ const offered = new Set<string>();
 
 /**
  * Asks whether to trust the open folder with the settings its
- * .loom/settings.json holds back, showing each value exactly. The answer is
+ * .perihelion/settings.json holds back, showing each value exactly. The answer is
  * remembered (trusted-folders.json) until those values change. `again` asks
  * even if this window already did (Settings → Review).
  */
@@ -144,8 +141,8 @@ export async function offerTrust(again = true) {
   if (offered.has(key) && !again) return;
   offered.add(key);
   const yes = await ask(
-    `${basename(root)}/${PROJECT_SETTINGS_FILE} sets these, which let Loom run programs or change how it works:\n\n${describeHeld(project.held)}\n\n` +
-      "Trust this folder only if you know what they do. Until then, Loom uses your own settings for them. If they change, Loom asks again.",
+    `${basename(root)}/${project.path.slice(root.length + 1)} sets these, which let Perihelion run programs or change how it works:\n\n${describeHeld(project.held)}\n\n` +
+      "Trust this folder only if you know what they do. Until then, Perihelion uses your own settings for them. If they change, Perihelion asks again.",
     { title: "Trust this folder's settings?", kind: "warning", okLabel: "Trust and apply", cancelLabel: "Keep them off" },
   );
   await setFolderTrust(yes);
@@ -166,7 +163,7 @@ export async function setFolderTrust(trusted: boolean) {
   await broadcastSettingsChanged();
 }
 
-/** ~/.loom/style.css is injected last, so it can restyle anything in the UI. */
+/** ~/.perihelion/style.css is injected last, so it can restyle anything in the UI. */
 async function loadUserCss() {
   let css = "";
   try {
@@ -174,10 +171,10 @@ async function loadUserCss() {
   } catch {
     /* no user stylesheet: fine */
   }
-  let el = document.getElementById("loom-user-css");
+  let el = document.getElementById("perihelion-user-css");
   if (!el) {
     el = document.createElement("style");
-    el.id = "loom-user-css";
+    el.id = "perihelion-user-css";
     document.head.appendChild(el);
   }
   el.textContent = css;
@@ -215,8 +212,8 @@ export async function openFolder(path?: string) {
   remember(path);
   closed = [];
   update((s) => ({ root: path, tabs: [], active: null, diagnostics: {}, lsp: {}, fsVersion: s.fsVersion + 1 }));
-  document.title = `${basename(path)} — Loom`;
-  // Its .loom/settings.json (if any) on top of yours.
+  document.title = `${basename(path)} — Perihelion`;
+  // Its .perihelion/settings.json (if any) on top of yours.
   await loadSettings();
   await refreshGit();
   // Watch it for changes, and bring back its tabs and layout from last time.
@@ -232,7 +229,7 @@ export async function closeFolder() {
   await api.watchStop();
   closed = [];
   update((s) => ({ root: null, tabs: [], active: null, diagnostics: {}, lsp: {}, git: { top: null, branch: null, changes: {} }, panelVisible: false, fsVersion: s.fsVersion + 1 }));
-  document.title = "Loom";
+  document.title = "Perihelion";
   await loadSettings(); // without the folder's own
 }
 
@@ -348,7 +345,7 @@ export async function saveTab(id = getState().active, { utf8 = false } = {}): Pr
   const view = id ? editors.get(id) : undefined;
   if (!tab || tab.kind !== "file" || !view) return;
   if (isUntitled(tab.path)) return saveAs(tab.id);
-  if (tab.readOnly) return toast("This file is read-only in Loom.", "error");
+  if (tab.readOnly) return toast("This file is read-only in Perihelion.", "error");
   for (const hook of beforeSave.values()) await hook(tab.path, view).catch((e) => console.warn("before-save hook failed:", e));
   let text = view.state.doc.toString();
   if (getState().settings.trimTrailingWhitespace) {
@@ -380,7 +377,7 @@ export async function saveTab(id = getState().active, { utf8 = false } = {}): Pr
     // Typed while it was being written: that's still unsaved.
     setPathTabs(tab.path, { dirty: view.state.doc.toString() !== editorText(text), changedOnDisk: false, deleted: false });
     lspManager.didSave(tab.path, text);
-    if (tab.path === settingsPath() || tab.path === projectSettingsPath()) await broadcastSettingsChanged();
+    if (tab.path === settingsPath() || isProjectSettings(tab.path)) await broadcastSettingsChanged();
     if (tab.path === userCssPath()) await loadUserCss();
     refreshGit();
   } catch (e) {
@@ -401,7 +398,7 @@ export async function saveAs(id = getState().active): Promise<void> {
   const tab = getState().tabs.find((t) => t.id === id);
   const view = id ? editors.get(id) : undefined;
   if (!tab || tab.kind !== "file") return;
-  if (!view || tab.readOnly) return toast("Loom can only save a copy of a text file.", "error");
+  if (!view || tab.readOnly) return toast("Perihelion can only save a copy of a text file.", "error");
   const { root } = getState();
   const isNew = isUntitled(tab.path);
   const folder = isNew || isRemote(tab.path) ? (root && !isRemote(root) ? root : null) : dirname(tab.path);

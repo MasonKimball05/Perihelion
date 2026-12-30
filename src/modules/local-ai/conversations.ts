@@ -1,6 +1,6 @@
 // Several conversations per project folder: the one you're in, and earlier
 // ones you can go back to (the panel's history button). All of a folder's
-// conversations live in one file, ~/.loom/local-ai/<folder>.json; this file
+// conversations live in one file, ~/.perihelion/local-ai/<folder>.json; this file
 // is its format and the pure operations on it (local-ai.test.ts). state.ts
 // does the reading and writing.
 

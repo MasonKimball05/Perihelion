@@ -1,8 +1,8 @@
 // The Extensions module: install VS Code colour themes from Open VSX.
 //
-// Only declarative content is supported, and Loom never runs extension code:
+// Only declarative content is supported, and Perihelion never runs extension code:
 // Rust (src-tauri/src/extensions.rs) downloads the .vsix and copies out just
-// the theme JSON; convert.ts maps it onto Loom's ThemeColors. Installed
+// the theme JSON; convert.ts maps it onto Perihelion's ThemeColors. Installed
 // themes show up in ⌘⇧P → "Color Theme" with the extension's name beside them.
 //
 // Why Open VSX and not the VS Code Marketplace: the Marketplace's terms only
@@ -10,7 +10,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { registerCommand } from "../../commands";
-import { registerSidebarView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, type PerihelionModule } from "../../moduleApi";
 import { update } from "../../store";
 import { ICONS } from "../../ui/Icon";
 import { ExtensionsView, focusExtensions } from "./ExtensionsView";
@@ -22,7 +22,7 @@ import { getState, subscribe } from "../../store";
 import { languageFor } from "../../editor/languages";
 import { pathOnDisk } from "../../editor/untitled";
 
-export const extensionsModule: LoomModule = {
+export const extensionsModule: PerihelionModule = {
   id: "extensions",
   name: "Extensions",
   description: "Language servers and colour themes from VS Code extensions on Open VSX.",
@@ -70,7 +70,7 @@ export const extensionsModule: LoomModule = {
       if (file && file !== lastFile) setTimeout(() => recommendFor(languageFor(file).id), 600);
       lastFile = file;
     });
-    // Coming back to Loom after installing gopls (say) in a terminal: look again.
+    // Coming back to Perihelion after installing gopls (say) in a terminal: look again.
     window.addEventListener("focus", () => loadCatalog().catch(() => {}));
   },
 };

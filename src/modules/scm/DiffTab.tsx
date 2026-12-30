@@ -23,7 +23,7 @@ import { Icon, ICONS } from "../../ui/Icon";
 import { applyLines, stage, unstage, useScm, versions } from "./state";
 import { chunkSelection, fingerprint, hasRealSelection, selectedLines, type HunkAction, type LineSelection } from "./hunks";
 
-const MODE_KEY = "loom.diffMode";
+const MODE_KEY = "perihelion.diffMode";
 
 type Versions = { original: string; modified: string; note: string | null };
 

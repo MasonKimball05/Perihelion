@@ -33,4 +33,4 @@ The implementation leverages xterm.js's built-in `getSelection()` method to extr
 
 This fulfills the requirements of Phase 2 "Claude → Qwen" hand-off by providing a command that takes selected text from Claude's panel and queues it as a message in Qwen's conversation.
 
-The code compiles successfully and follows existing patterns in the Loom codebase.
+The code compiles successfully and follows existing patterns in the Perihelion codebase.

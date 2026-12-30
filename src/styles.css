@@ -1,6 +1,6 @@
-/* Loom's UI. Every colour is a CSS variable set from the theme (themes.ts +
+/* Perihelion's UI. Every colour is a CSS variable set from the theme (themes.ts +
    settings.colors), so nothing here changes to re-theme the app.
-   To restyle anything, put rules in ~/.loom/style.css (⌘⇧P → "User Stylesheet"):
+   To restyle anything, put rules in ~/.perihelion/style.css (⌘⇧P → "User Stylesheet"):
    it loads after this file, so it wins.
 
    The layout idea: the chrome (title bar, activity bar, sidebar, status bar)
@@ -329,10 +329,10 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 
 /* ---------- welcome ---------- */
 .welcome { margin: auto; width: min(620px, 90%); padding: 48px 0; }
-.weave-mark { display: block; margin-bottom: 22px; }
-.weave-weft { fill: color-mix(in srgb, var(--text) 16%, transparent); }
-.weave-thread { fill: var(--accent); }
-.weave-warp { fill: color-mix(in srgb, var(--text) 38%, var(--bg)); }
+.orbit-mark { display: block; margin-bottom: 22px; }
+.orbit-sun { fill: var(--accent); }
+.orbit-path { fill: none; stroke: color-mix(in srgb, var(--text) 38%, var(--bg)); stroke-width: 2.5; }
+.orbit-planet { fill: var(--text); }
 .welcome h1 { font-size: 44px; line-height: 1; margin: 0; font-weight: 600; letter-spacing: -0.035em; }
 .welcome-lede { margin: 12px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .welcome-actions { display: flex; gap: 8px; margin-top: 26px; flex-wrap: wrap; }

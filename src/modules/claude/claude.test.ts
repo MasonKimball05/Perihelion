@@ -112,7 +112,7 @@ describe("claude prompts: typing into the terminal", () => {
     expect(launchCommand("", false)).toBe("exec claude");
     expect(launchCommand("claude", true, true)).toBe("& 'claude' --continue; exit");
     expect(launchCommand("C:/Users/O'Neil/claude.cmd", false, true)).toBe("& 'C:/Users/O''Neil/claude.cmd'; exit");
-    // Connected to Loom as its IDE.
+    // Connected to Perihelion as its IDE.
     expect(launchCommand("claude", true, false, true)).toBe("exec claude --continue --ide");
     expect(launchCommand("claude", false, true, true)).toBe("& 'claude' --ide; exit");
   });
@@ -257,7 +257,7 @@ describe("claude markdown", () => {
   });
 });
 
-describe("Loom as Claude Code's IDE", () => {
+describe("Perihelion as Claude Code's IDE", () => {
   const sel: Selection = { filePath: "/w/src/a.ts", text: "x", selection: { start: { line: 2, character: 4 }, end: { line: 2, character: 5 }, isEmpty: false } };
   function fakeEditor(over: Partial<IdeEditor> = {}): IdeEditor & { diffs: string[] } {
     const diffs: string[] = [];
@@ -305,7 +305,7 @@ describe("Loom as Claude Code's IDE", () => {
     expect(textOf(await call(e, "closeAllDiffTabs"))).toEqual(["CLOSED_2_DIFF_TABS"]);
   });
 
-  it("getDiagnostics: Loom's problems in Claude's shape, 0-based, per file", async () => {
+  it("getDiagnostics: Perihelion's problems in Claude's shape, 0-based, per file", async () => {
     const all = JSON.parse(textOf(await call(fakeEditor(), "getDiagnostics"))[0]);
     expect(all).toHaveLength(2);
     expect(all[0]).toEqual({ uri: "file:///w/src/a.ts", diagnostics: [{ message: "Cannot find name 'y'", severity: "Error", source: "ts", range: { start: { line: 2, character: 4 }, end: { line: 2, character: 4 } } }] });

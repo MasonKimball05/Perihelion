@@ -3,7 +3,7 @@
 import { flushBackups } from "./backup";
 import { getState } from "./store";
 
-const KEY = "loom.reopen";
+const KEY = "perihelion.reopen";
 
 /** Reloads this window. Unsaved edits come back with it (backup.ts). */
 export async function reloadWindow() {

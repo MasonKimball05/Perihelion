@@ -2,7 +2,7 @@
 // The git work happens in src-tauri/src/scm.rs.
 
 import { registerCommand } from "../../commands";
-import { registerSidebarView, registerTabView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, registerTabView, type PerihelionModule } from "../../moduleApi";
 import { getState, subscribe, toast, update } from "../../store";
 import { ICONS } from "../../ui/Icon";
 import { DiffTab } from "./DiffTab";
@@ -36,7 +36,7 @@ function withEditor(f: (v: EditorView, path: string) => unknown) {
 }
 let editorQueue: Promise<void> = Promise.resolve();
 
-/** Flips one boolean in ~/.loom/settings.json, touching only that line. */
+/** Flips one boolean in ~/.perihelion/settings.json, touching only that line. */
 async function toggleSetting(key: "gitLineBlame") {
   const on = !getState().settings[key];
   const path = settingsPath();
@@ -53,7 +53,7 @@ function Badge() {
 
 const show = () => update({ sidebar: "scm", sidebarVisible: true });
 
-export const scmModule: LoomModule = {
+export const scmModule: PerihelionModule = {
   id: "scm",
   name: "Source Control",
   description: "Stage, unstage, discard and commit changes, and view diffs.",
@@ -139,7 +139,7 @@ export const scmModule: LoomModule = {
       },
     });
 
-    // Re-read status whenever Loom refreshes git (open folder, save, window
+    // Re-read status whenever Perihelion refreshes git (open folder, save, window
     // focus, file operations): those all replace state.git.
     let git = getState().git;
     let root = getState().root;

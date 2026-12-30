@@ -130,7 +130,7 @@ export function shellQuote(s: string): string {
 
 /** What the panel types into its shell to start Claude Code. `exec` so quitting Claude ends the tab. */
 export function launchCommand(command: string, resume: boolean, windows = false, ide = false): string {
-  // --ide: connect to Loom (the port is in CLAUDE_CODE_SSE_PORT; claude_ide.rs).
+  // --ide: connect to Perihelion (the port is in CLAUDE_CODE_SSE_PORT; claude_ide.rs).
   const flags = `${resume ? " --continue" : ""}${ide ? " --ide" : ""}`;
   // PowerShell has no `exec`; `claude; exit` ends the tab when Claude quits, the same way.
   if (windows) return `& '${(command || "claude").replace(/'/g, "''")}'${flags}; exit`;

@@ -3,7 +3,7 @@
 
 import * as api from "../../api";
 import { registerCommand } from "../../commands";
-import type { LoomModule } from "../../moduleApi";
+import type { PerihelionModule } from "../../moduleApi";
 import { activeEditorReady } from "../../editor/registry";
 import { languageFor } from "../../editor/languages";
 import { activeFilePath, openFile, registerBeforeSave } from "../../workspace";
@@ -38,7 +38,7 @@ async function insertCommand() {
   );
 }
 
-/** Opens ~/.loom/snippets/<language>.json, creating it with an example if needed. */
+/** Opens ~/.perihelion/snippets/<language>.json, creating it with an example if needed. */
 async function editUserSnippets(language?: string) {
   const dir = await snippetsDir();
   const open = async (lang: string) => {
@@ -56,7 +56,7 @@ async function editUserSnippets(language?: string) {
   const langs = ["python", "go", "html", "javascript", "typescript", "typescriptreact", "rust", "css", "markdown", "shellscript", "sql"];
   const ordered = here && here.id !== "plaintext" ? [here.id, ...langs.filter((l) => l !== here.id)] : langs;
   pick("Edit your snippets for which language?", [
-    ...ordered.map((l) => ({ label: l, detail: `~/.loom/snippets/${l}.json`, run: () => void open(l) })),
+    ...ordered.map((l) => ({ label: l, detail: `~/.perihelion/snippets/${l}.json`, run: () => void open(l) })),
     { label: "Snippets folder", detail: "for .code-snippets files that cover several languages", run: () => void openFolderInExplorer(dir) },
   ]);
 }
@@ -66,10 +66,10 @@ async function openFolderInExplorer(dir: string) {
   toast(`Your snippets live in ${dir}. A file named something.code-snippets can set "scope" per snippet.`);
 }
 
-export const snippetsModule: LoomModule = {
+export const snippetsModule: PerihelionModule = {
   id: "snippets",
   name: "Snippets",
-  description: "VS Code-style snippets: from extensions and from ~/.loom/snippets.",
+  description: "VS Code-style snippets: from extensions and from ~/.perihelion/snippets.",
   activate() {
     registerCommand({ id: "snippets.insert", category: "Snippets", title: "Insert Snippet…", run: insertCommand });
     registerCommand({ id: "snippets.edit", category: "Snippets", title: "Configure Your Snippets…", run: () => editUserSnippets() });
@@ -79,7 +79,7 @@ export const snippetsModule: LoomModule = {
       title: "Find Snippet Extensions…",
       run: () => {
         try {
-          localStorage.setItem("loom.extTab", "snippets");
+          localStorage.setItem("perihelion.extTab", "snippets");
         } catch {
           /* fine */
         }

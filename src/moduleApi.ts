@@ -1,4 +1,4 @@
-// The module system. Everything you see in Loom (the explorer, search, the
+// The module system. Everything you see in Perihelion (the explorer, search, the
 // terminal, Repos, History) is a module that registers pieces into the shell:
 //
 //   sidebar views  – the panels behind the icons on the far left
@@ -9,7 +9,7 @@
 //   editor actions – buttons at the right end of a tab bar (Markdown's Open Preview)
 //   commands       – via registerCommand (commands.ts)
 //
-// To add your own: make a folder in src/modules/, export a LoomModule, and
+// To add your own: make a folder in src/modules/, export a PerihelionModule, and
 // list it in src/modules/index.ts. docs/MODULES.md walks through one.
 
 import type { ComponentType } from "react";
@@ -71,7 +71,7 @@ export interface EditorAction {
   when: (tab: Tab) => boolean;
 }
 
-export interface LoomModule {
+export interface PerihelionModule {
   id: string;
   name: string;
   description: string;
@@ -89,7 +89,7 @@ export const registry = {
   status: [] as StatusItem[],
   sidePanes: [] as SidePane[],
   editorActions: [] as EditorAction[],
-  modules: [] as LoomModule[],
+  modules: [] as PerihelionModule[],
 };
 
 /** Adds an item, replacing any earlier one with the same id (so re-registering is harmless). */
@@ -120,7 +120,7 @@ export function registerEditorAction(v: EditorAction) {
   upsert(registry.editorActions, v);
 }
 
-export async function activateModules(mods: LoomModule[]) {
+export async function activateModules(mods: PerihelionModule[]) {
   const off = new Set(getState().settings.disabledModules);
   const pending: Promise<void>[] = [];
   for (const m of mods) {

@@ -3,7 +3,7 @@ import { buildNumber, nextVersion, notesFor, pageText, publishedVersions } from 
 
 describe("releases", () => {
   it("numbers them as Eclipse does", () => {
-    const v = publishedVersions(["Loom 26.1.3.0", "Loom 26.1.10.1", "26.1.9.0", "Loom beta", "Loom 25.4.2.0"]);
+    const v = publishedVersions(["Perihelion 26.1.3.0", "Perihelion 26.1.10.1", "26.1.9.0", "Perihelion beta", "Perihelion 25.4.2.0"]);
     expect(v).toHaveLength(4);
     expect(nextVersion("week", v, 2026)).toBe("26.1.11.0");
     expect(nextVersion("minor", v, 2026)).toBe("26.1.10.2");

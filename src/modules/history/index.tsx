@@ -1,4 +1,4 @@
-// Local History: every version of a file Loom has seen, outside git (your
+// Local History: every version of a file Perihelion has seen, outside git (your
 // saves, the local model's edits, outside changes to open files), with diffs
 // and Restore, and "undo what the local model did". Recording is in
 // src/history.ts; storage in src-tauri/src/history.rs.
@@ -9,7 +9,7 @@
 //   open.ts          opening the tabs
 
 import { registerCommand } from "../../commands";
-import { registerTabView, type LoomModule } from "../../moduleApi";
+import { registerTabView, type PerihelionModule } from "../../moduleApi";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import { getState, subscribe } from "../../store";
 import { activeFilePath } from "../../workspace";
@@ -18,10 +18,10 @@ import { HistoryTab } from "./HistoryTab";
 import { openFileHistory, openProjectHistory } from "./open";
 import "./history.css";
 
-export const historyModule: LoomModule = {
+export const historyModule: PerihelionModule = {
   id: "history",
   name: "Local History",
-  description: "Every version of your files Loom has seen (saves, the local model's edits, outside changes), with diffs, Restore, and undo for the local model's changes.",
+  description: "Every version of your files Perihelion has seen (saves, the local model's edits, outside changes), with diffs, Restore, and undo for the local model's changes.",
   activate() {
     registerTabView({ id: "history", component: HistoryTab });
     registerCommand({

@@ -33,7 +33,7 @@ export function editorContext(s: EditorSnapshot): EditorContext {
   const sel = s.selection && s.selection.text.trim() ? s.selection : undefined;
   const label = sel ? `${s.rel}:${sel.fromLine}${sel.toLine > sel.fromLine ? `–${sel.toLine}` : ""}` : `${s.rel}:${s.cursorLine}`;
   const lines = [
-    `(Loom: what I have open in the editor. Use it when my message says "this", "here" or doesn't name a file; otherwise ignore it.)`,
+    `(Perihelion: what I have open in the editor. Use it when my message says "this", "here" or doesn't name a file; otherwise ignore it.)`,
     `File: ${s.rel}, cursor on line ${s.cursorLine} of ${s.lineCount}`,
   ];
   if (sel) {

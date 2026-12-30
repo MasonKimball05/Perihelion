@@ -39,7 +39,7 @@ export function handoffPrompt(items: Item[], itemId?: number): string | null {
   let text = answer.text.trim();
   if (text.length > MAX_ANSWER) text = text.slice(0, MAX_ANSWER) + "\n… (cut off)";
   const lines = [
-    `The local model (Qwen, running in Loom) has been working on this, and I'd like your help with it.`,
+    `The local model (Qwen, running in Perihelion) has been working on this, and I'd like your help with it.`,
     ``,
     `What I asked it:`,
     quote(task || "(not shown)"),

@@ -31,7 +31,7 @@ describe("menu bar", () => {
 
   it("builds the Mac menus: app menu first, shortcuts as accelerators, missing commands left out", () => {
     const m = buildMenus("mac", lookup);
-    expect(m[0].label).toBe("Loom");
+    expect(m[0].label).toBe("Perihelion");
     expect(m.map((x) => x.label)).toContain("Window");
     expect(cmd(m, "file.save")).toMatchObject({ label: "Save", accelerator: "Cmd+S" });
     expect(cmd(m, "preferences.settings")).toMatchObject({ label: "Settings…", accelerator: "Cmd+Comma" });
@@ -45,7 +45,7 @@ describe("menu bar", () => {
     const m = buildMenus("windows", lookup);
     expect(m[0].label).toBe("&File");
     expect(cmd(m, "file.save")).toMatchObject({ label: "Save\tCtrl+S" });
-    expect(cmd(m, "file.save")!.accelerator).toBeUndefined(); // Loom's key handler does the work
+    expect(cmd(m, "file.save")!.accelerator).toBeUndefined(); // Perihelion's key handler does the work
     expect(cmd(m, "terminal.toggle")!.label).toBe("Terminal\tCtrl+`");
     const roles = m.flatMap((x) => flat(x.items)).flatMap((i) => (i.kind === "role" ? [i.role] : []));
     expect(roles).toContain("quit");
@@ -74,7 +74,7 @@ describe("menu bar", () => {
     }
   });
 
-  it("lays out most of Loom's commands", () => {
+  it("lays out most of Perihelion's commands", () => {
     const all = new Set<string>();
     const collect = (items: unknown[]) =>
       items.forEach((e) => {

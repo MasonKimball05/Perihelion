@@ -1,5 +1,5 @@
 // The instruction files the local model follows (agent.ts, projectRules):
-// yours for every project, ~/.loom/QWEN.md, and the open project's QWEN.md.
+// yours for every project, ~/.perihelion/QWEN.md, and the open project's QWEN.md.
 // The commands open them, creating them first from a starting point.
 
 import * as api from "../../api";
@@ -23,12 +23,12 @@ async function openOrCreate(path: string, text: string, created: string) {
   await openFile(path);
 }
 
-/** ~/.loom/QWEN.md, from the universal template the first time. */
+/** ~/.perihelion/QWEN.md, from the universal template the first time. */
 export async function editGlobalInstructions() {
   await openOrCreate(
     await globalRulesPath(),
     TEMPLATE,
-    "Created ~/.loom/QWEN.md from Loom's template. The local model reads it at the start of every new conversation, in every project.",
+    "Created ~/.perihelion/QWEN.md from Perihelion's template. The local model reads it at the start of every new conversation, in every project.",
   );
 }
 
@@ -40,7 +40,7 @@ export async function editProjectInstructions() {
   await openOrCreate(
     `${root.replace(/[\\/]+$/, "")}/QWEN.md`,
     `# For the local model in ${name}\n\n` +
-      `Your instructions for every project (~/.loom/QWEN.md) still apply. This file adds what's specific to ${name}.\n\n` +
+      `Your instructions for every project (~/.perihelion/QWEN.md) still apply. This file adds what's specific to ${name}.\n\n` +
       `## How it's built and checked\n\n- \n\n## Where things live\n\n- \n\n## Don't\n\n- \n`,
     `Created QWEN.md in ${name}. Fill in what's specific to this project; the local model reads it at the start of every new conversation here.`,
   );

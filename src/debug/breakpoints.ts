@@ -77,7 +77,7 @@ export function loadBreakpoints(saved: unknown, folder: string) {
   let raw = saved;
   if (raw === undefined) {
     try {
-      raw = JSON.parse(localStorage.getItem(`loom.breakpoints:${folder}`) ?? "{}");
+      raw = JSON.parse(localStorage.getItem(`perihelion.breakpoints:${folder}`) ?? "{}");
     } catch {
       raw = {};
     }

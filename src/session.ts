@@ -2,7 +2,7 @@
 // groups, with cursors and scroll positions), the sidebar and panel as you
 // left them, and its terminals (fresh shells in the same folders; commands
 // aren't re-run). The format and the pure conversions are in sessionData.ts;
-// the files live in ~/.loom/sessions/ (src-tauri/src/sessions.rs).
+// the files live in ~/.perihelion/sessions/ (src-tauri/src/sessions.rs).
 //
 // Saved shortly after anything relevant changes, every 15 s (terminals can
 // `cd` without telling anyone), and when the window closes.

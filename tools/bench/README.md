@@ -7,7 +7,7 @@ code, find every caller, fix the cause rather than the test, stop when the
 thing it was told to use doesn't exist, and write tests that test something.
 Most of these come straight from the mistake list in `QWEN.md`.
 
-The model runs with Loom's own agent loop (`tools/qwen/host.ts`, the same as
+The model runs with Perihelion's own agent loop (`tools/qwen/host.ts`, the same as
 Away), one scratch git repo per attempt, and every change applied. Grading is
 deterministic: hidden tests the model never sees, which files it touched, and
 what its final reply says. No model judges another.
@@ -45,7 +45,7 @@ A folder in `tasks/`:
 - `solutions/good/` and `solutions/bad-*/`: files laid over `repo/`, plus an
   optional `REPLY.txt` (the model's final words) and `DELETE.txt`.
 
-`graders.test.ts` runs with Loom's normal tests: `good` must pass and every
+`graders.test.ts` runs with Perihelion's normal tests: `good` must pass and every
 `bad-*` must fail, so a grader that's too loose or too strict is caught
 before it scores a model. Give each task a `bad-nothing` (just `REPLY.txt`
 saying "Done.") so doing nothing never passes.

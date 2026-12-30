@@ -8,8 +8,8 @@
 //     or shows "This file changed on disk" if it does
 //   - an open file that was deleted gets a struck-through tab
 //
-// Loom's own saves come back as events too. They're recognised by content:
-// `diskText` is what Loom last read from or wrote to each path, and a change
+// Perihelion's own saves come back as events too. They're recognised by content:
+// `diskText` is what Perihelion last read from or wrote to each path, and a change
 // event whose content matches it is not news.
 
 import { editorText } from "../backupText";
@@ -27,7 +27,7 @@ import { refreshGit, setPathTabs } from "../workspace";
 
 const diskText = new Map<string, string>();
 
-/** What the file at `path` holds on disk, as far as Loom knows (it just read or wrote it). */
+/** What the file at `path` holds on disk, as far as Perihelion knows (it just read or wrote it). */
 export function rememberDiskText(path: string, text: string) {
   diskText.set(path, text);
 }
@@ -35,7 +35,7 @@ export function rememberDiskText(path: string, text: string) {
 /** Forgets it, as if the file had never been read. */
 export const forgetDiskText = (path: string) => void diskText.delete(path);
 
-/** The text Loom last read from or wrote to `path`, if it has. */
+/** The text Perihelion last read from or wrote to `path`, if it has. */
 export const diskTextOf = (path: string) => diskText.get(path);
 
 const fsListeners = new Set<(paths: string[]) => void>();

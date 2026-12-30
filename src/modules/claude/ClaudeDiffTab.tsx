@@ -1,4 +1,4 @@
-// A change Claude Code wants to make, shown as a diff in Loom (openDiff, from
+// A change Claude Code wants to make, shown as a diff in Perihelion (openDiff, from
 // ide.ts). The proposed side is editable: Accept sends back what's there (so
 // you can fix it up first), Reject says no. Claude writes the file itself
 // once accepted; answering in its terminal closes this tab too.

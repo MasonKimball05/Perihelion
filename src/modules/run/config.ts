@@ -1,7 +1,7 @@
 // Run configurations: the pure parts (parsing, detection, variables), kept
 // free of I/O so they're unit-tested in src/logic.test.ts.
 //
-// A project's configurations live in <project>/.loom/run.json (JSON with
+// A project's configurations live in <project>/.perihelion/run.json (JSON with
 // comments), so they can be committed and shared:
 //
 //   {
@@ -11,7 +11,7 @@
 //     ]
 //   }
 //
-// Without the file, Loom suggests configurations from what it finds in the
+// Without the file, Perihelion suggests configurations from what it finds in the
 // project (manage.py, package.json scripts, Cargo.toml, go.mod, a Makefile).
 
 import { stripJsonc } from "../../settings";
@@ -85,7 +85,7 @@ export function detect(f: ProjectFacts): RunConfig[] {
   return out;
 }
 
-/** "Run current file", for file types Loom knows how to run. */
+/** "Run current file", for file types Perihelion knows how to run. */
 export function currentFileConfig(path: string | null): RunConfig | null {
   if (!path) return null;
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();

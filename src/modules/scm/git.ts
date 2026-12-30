@@ -134,7 +134,7 @@ export const pull = (rebase?: boolean) =>
 export async function push(force = false) {
   if (force) {
     const ok = await ask(
-      "Force push replaces the remote branch with yours. Loom uses --force-with-lease, so it refuses if someone else pushed since you last fetched.",
+      "Force push replaces the remote branch with yours. Perihelion uses --force-with-lease, so it refuses if someone else pushed since you last fetched.",
       { title: "Force push", kind: "warning", okLabel: "Force push" },
     );
     if (!ok) return false;

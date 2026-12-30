@@ -3,7 +3,7 @@
 // CodeMirror shows every source's results side by side and never merges
 // them. A Python file has the grammar's own sources (keywords, builtins,
 // names in the file) and the language server's, so `ZeroDivisionError` came
-// from both. Instead of letting CodeMirror find the sources itself, Loom
+// from both. Instead of letting CodeMirror find the sources itself, Perihelion
 // hands it this fixed list of proxies (autocompletion's `override`):
 //
 //   proxy "lsp"        the language server's source (tagged by extension.ts)
@@ -20,10 +20,10 @@ import type { CompletionContext, CompletionResult, CompletionSource } from "@cod
 import type { EditorState } from "@codemirror/state";
 
 type Tag = "lsp" | "snippets";
-const TAG = Symbol("loomCompletionTag");
+const TAG = Symbol("perihelionCompletionTag");
 type Tagged = CompletionSource & { [TAG]?: Tag };
 
-/** Marks one of Loom's own completion sources so the router can find it. */
+/** Marks one of Perihelion's own completion sources so the router can find it. */
 export function tagSource<T extends CompletionSource>(source: T, tag: Tag): T {
   (source as Tagged)[TAG] = tag;
   return source;

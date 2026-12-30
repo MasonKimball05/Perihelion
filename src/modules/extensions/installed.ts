@@ -1,5 +1,5 @@
 // Installed extensions: talks to src-tauri/src/extensions.rs and turns each
-// installed theme file into a Loom theme (via convert.ts).
+// installed theme file into a Perihelion theme (via convert.ts).
 
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
@@ -39,7 +39,7 @@ interface Installed extends Manifest {
 }
 
 export interface InstalledExtension extends Manifest {
-  /** The Loom names of the themes that converted. */
+  /** The Perihelion names of the themes that converted. */
   themeNames: string[];
   /** Themes that couldn't be read, with why. */
   problems: string[];
@@ -75,7 +75,7 @@ export function buildThemes(list: Installed[]): { themes: Theme[]; extensions: I
   return { themes, extensions };
 }
 
-/** Reads ~/.loom/extensions and registers their themes. */
+/** Reads ~/.perihelion/extensions and registers their themes. */
 export async function loadInstalled() {
   const list = await invoke<Installed[]>("ext_list");
   const { themes, extensions } = buildThemes(list);

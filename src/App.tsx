@@ -31,7 +31,7 @@ async function start() {
   const paths = await api.paths();
   await loadSettings(paths.configDir);
   await activateModules(MODULES);
-  // Yours, from ~/.loom/modules, after the built-in ones (src/userModules.ts).
+  // Yours, from ~/.perihelion/modules, after the built-in ones (src/userModules.ts).
   registerUserModuleCommands();
   await loadUserModules().catch((e) => console.error("Couldn't load your modules", e));
   installKeyHandler();
@@ -82,19 +82,19 @@ async function openFirstFolder(paths: api.Paths) {
     await openFolder(reopen).catch(() => {});
     return;
   }
-  // A loom:// link that started Loom (src/links.ts) comes before the rest.
+  // A perihelion:// link that started Perihelion (src/links.ts) comes before the rest.
   if (await openStartingLinks()) return;
 
   // A window opened with ⌘⇧N / "Open in New Window" gets its folder (or null,
   // for the welcome screen) from open_window in Rust.
-  const fromWindow = (window as { __LOOM_FOLDER__?: string | null }).__LOOM_FOLDER__;
+  const fromWindow = (window as { __PERIHELION_FOLDER__?: string | null }).__PERIHELION_FOLDER__;
   if (fromWindow !== undefined) {
     startupCommands = []; // those were for the first window
     if (fromWindow) await openFolder(fromWindow).catch(() => {});
     return;
   }
 
-  // The first window: `loom <folder>` / `loom <file>` on the command line,
+  // The first window: `perihelion <folder>` / `perihelion <file>` on the command line,
   // else the last folder you had open (or the home screen: the `startup` setting).
   const last = getState().settings.startup === "home" ? undefined : recentFolders()[0];
   const initial = paths.initialFolder ?? last;
@@ -105,7 +105,7 @@ async function openFirstFolder(paths: api.Paths) {
 /**
  * `--command=<id>` flags. They run after the first render, not during
  * start(), so a command can wait for the editor a file opens in (e.g.
- * `loom app.py --command=editor.organizeImports`).
+ * `perihelion app.py --command=editor.organizeImports`).
  */
 let startupCommands: string[] = [];
 async function runStartupCommands() {
@@ -127,7 +127,7 @@ export function App() {
   }, [ready]);
   if (error) return (
       <div className="fatal">
-        <pre>Loom couldn't start: {error}</pre>
+        <pre>Perihelion couldn't start: {error}</pre>
         <button onClick={() => void reloadWindow()}>Try again</button>
       </div>
     );

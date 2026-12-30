@@ -1,5 +1,5 @@
-// Unsaved edits when a window or Loom itself is about to go. Rust asks when
-// Loom quits (src-tauri/src/unsaved.rs), so it's told which files have some;
+// Unsaved edits when a window or Perihelion itself is about to go. Rust asks when
+// Perihelion quits (src-tauri/src/unsaved.rs), so it's told which files have some;
 // closing or reloading one window asks here.
 
 import { invoke } from "@tauri-apps/api/core";

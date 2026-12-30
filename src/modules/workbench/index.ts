@@ -3,14 +3,14 @@
 // src/editor/diskSync.ts and src/session.ts.
 
 import { registerCommand } from "../../commands";
-import type { LoomModule } from "../../moduleApi";
+import type { PerihelionModule } from "../../moduleApi";
 import { focusGroup, moveActiveTab, splitEditor } from "../../editor/groupActions";
 import { reloadFromDisk } from "../../editor/diskSync";
 import { installSessionSaving } from "../../session";
 import { activeFilePath } from "../../workspace";
 import { isMac } from "../../keys";
 
-export const workbenchModule: LoomModule = {
+export const workbenchModule: PerihelionModule = {
   id: "workbench",
   name: "Editor Groups & Sessions",
   description: "Split editors, reloading files changed on disk, and reopening each folder the way you left it.",

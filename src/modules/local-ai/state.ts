@@ -66,7 +66,7 @@ function host(): ToolHost | null {
   };
 }
 
-/** ~/.loom/QWEN.md: your instructions for the local model in every project. */
+/** ~/.perihelion/QWEN.md: your instructions for the local model in every project. */
 export async function globalRulesPath(): Promise<string> {
   return `${(await api.paths()).configDir.replace(/[\\/]+$/, "")}/QWEN.md`;
 }
@@ -84,7 +84,7 @@ conversation.checker = async (changed) => {
   const { files, pkg } = await rootFilesAndPackage(root);
   let command = chooseCheck(localAiSettings().checkCommand ?? "", files, pkg);
   if (!command) return null;
-  // Ruff often isn't on PATH, but Loom's Ruff language server brings its own copy.
+  // Ruff often isn't on PATH, but Perihelion's Ruff language server brings its own copy.
   if (command.startsWith("ruff ")) {
     const own = `${(await api.paths()).configDir.replace(/[\\/]+$/, "")}/extensions/charliermarsh.ruff/bundled/libs/bin/ruff${isWindows ? ".exe" : ""}`;
     if (await api.readFile(own).then(() => true, () => false)) command = `"${own}"${command.slice(4)}`;
@@ -194,9 +194,9 @@ export function onDraft(l: () => void): () => void {
   return () => draftListeners.delete(l);
 }
 
-// Saving: each folder's conversations live in ~/.loom/local-ai/ (one file
+// Saving: each folder's conversations live in ~/.perihelion/local-ai/ (one file
 // per folder, conversations.ts) and come back when the folder opens again
-// (also after quitting Loom). The open one is saved a moment after it changes
+// (also after quitting Perihelion). The open one is saved a moment after it changes
 // (at most every 1.5 s while the model streams) and right away when an answer
 // finishes. "New conversation" keeps the old one in the history list.
 

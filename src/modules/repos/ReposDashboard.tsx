@@ -1,6 +1,6 @@
-// Repo Radar's dashboard, as a Loom tab. Ported from repo-radar/src/App.tsx:
-// the logic is unchanged; the differences are that "History" opens a Loom
-// tab instead of a window, and there's an "Open in Loom" action.
+// Repo Radar's dashboard, as a Perihelion tab. Ported from repo-radar/src/App.tsx:
+// the logic is unchanged; the differences are that "History" opens a Perihelion
+// tab instead of a window, and there's an "Open in Perihelion" action.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -203,7 +203,7 @@ function RepoRow({ row, ci, onHistory }: { row: Row; ci?: CiState; onHistory: ()
         <span className={`dot ${level}`} title={flags.map((f) => f.label).join(", ") || "clean"} />
       </td>
       <td>
-        <button className="name link" title="Open in Loom" onClick={() => openFolder(repo.path)}>
+        <button className="name link" title="Open in Perihelion" onClick={() => openFolder(repo.path)}>
           {repo.name}
         </button>
         <div className="muted small">{repo.github ?? repo.remote ?? "no remote"}</div>
@@ -237,7 +237,7 @@ function RepoRow({ row, ci, onHistory }: { row: Row; ci?: CiState; onHistory: ()
         <CiBadge state={ci} hasGithub={!!repo.github} />
       </td>
       <td className="actions">
-        <button className="icon" title="Open in Loom" onClick={() => openFolder(repo.path)}>
+        <button className="icon" title="Open in Perihelion" onClick={() => openFolder(repo.path)}>
           ⏎
         </button>
         <button className="icon" title="Open in a new window" onClick={() => openFolderInNewWindow(repo.path)}>

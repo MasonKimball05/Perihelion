@@ -1,12 +1,12 @@
-// Per-project settings: a .loom/settings.json at the top of the open folder
-// overrides your ~/.loom/settings.json while that folder is open.
+// Per-project settings: a .perihelion/settings.json at the top of the open folder
+// overrides your ~/.perihelion/settings.json while that folder is open.
 //
 // A project's file usually arrives with a clone, so it's someone else's text,
-// and it doesn't get to set everything. Some settings make Loom run programs
+// and it doesn't get to set everything. Some settings make Perihelion run programs
 // by itself (localAi.checkCommand and testCommand after the local model's
 // changes, claude.command, language servers, terminal.shell) or send your code
 // somewhere (localAi.host). From a project those are held back until you trust
-// the folder, like VS Code's workspace trust: Loom shows you the exact values
+// the folder, like VS Code's workspace trust: Perihelion shows you the exact values
 // once and remembers the answer for that folder, until the values change.
 // Editor and appearance options, and approval rules that only make the local
 // model ask you more, apply straight away.
@@ -15,9 +15,6 @@
 // workspace.ts reads the files and asks the question.
 
 import { deepMerge, stripJsonc, type LanguageOverridable, type Settings } from "./settings";
-
-/** Where a project's settings live, relative to its top folder. */
-export const PROJECT_SETTINGS_FILE = ".loom/settings.json";
 
 /** Top-level settings a project may set without being trusted: how the editor looks and behaves. */
 const SAFE_KEYS: (keyof Settings)[] = [
@@ -65,7 +62,7 @@ function isObject(v: unknown): v is Obj {
 /** The project's file, or an error message. Comments and trailing commas are fine, as in settings.json. */
 export function parseProjectSettings(text: string): Obj {
   const parsed: unknown = JSON.parse(stripJsonc(text));
-  if (!isObject(parsed)) throw new Error(`${PROJECT_SETTINGS_FILE} must be an object`);
+  if (!isObject(parsed)) throw new Error("the file must be an object");
   return parsed;
 }
 
@@ -86,7 +83,7 @@ function put(target: Obj, path: string[], value: unknown) {
 
 /**
  * Sorts a project's settings into what applies now and what waits for trust.
- * `user` is your own settings (defaults plus ~/.loom/settings.json): approval
+ * `user` is your own settings (defaults plus ~/.perihelion/settings.json): approval
  * rules from the project are safe only when they're at least as careful as yours.
  * Anything not known to be harmless waits, so a new setting is held back until
  * someone decides otherwise here.
@@ -163,14 +160,14 @@ export function describeHeld(held: HeldValue[]): string {
 
 // ---------- remembering trust ----------
 
-/** Per folder: the fingerprint you trusted, or the one you said no to (so Loom doesn't keep asking). */
+/** Per folder: the fingerprint you trusted, or the one you said no to (so Perihelion doesn't keep asking). */
 export interface TrustEntry {
   trusted?: string;
   declined?: string;
 }
 export type TrustStore = Record<string, TrustEntry>;
 
-/** ~/.loom/trusted-folders.json; anything unreadable counts as trusting nothing. */
+/** ~/.perihelion/trusted-folders.json; anything unreadable counts as trusting nothing. */
 export function parseTrustStore(text: string): TrustStore {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -217,7 +214,7 @@ export function recordTrust(store: TrustStore, folder: string, fp: string, trust
 
 // ---------- putting it together ----------
 
-/** What the Settings screen shows about the open folder's .loom/settings.json. */
+/** What the Settings screen shows about the open folder's .perihelion/settings.json. */
 export interface ProjectSettingsInfo {
   path: string;
   /** Settings whose value comes from the project, e.g. ["localAi", "askFor"]. */

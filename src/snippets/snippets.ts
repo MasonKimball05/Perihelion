@@ -29,7 +29,7 @@ export interface Snippet {
   source: string;
 }
 
-/** VS Code language ids that Loom shows under another id. */
+/** VS Code language ids that Perihelion shows under another id. */
 const ALIASES: Record<string, string> = { "django-html": "html", "jinja-html": "html", "jinja": "html", "shellscript": "shellscript", "sh": "shellscript" };
 export const normalizeLanguage = (id: string) => ALIASES[id.trim()] ?? id.trim();
 

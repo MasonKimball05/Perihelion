@@ -1,11 +1,12 @@
 // The Debug module: the Run and Debug sidebar, the Debug Console panel, the
 // floating toolbar and the debugging keys. The engine is src/debug/.
 
+import { readProjectFile } from "../../oldName";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../../api";
 import { registerCommand, withKey } from "../../commands";
-import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
+import { registerPanel, registerSidebarView, registerStatusItem, type PerihelionModule } from "../../moduleApi";
 import { getState, subscribe, toast, update, useStore } from "../../store";
 import { activeEditorReady } from "../../editor/registry";
 import { openFile } from "../../workspace";
@@ -28,10 +29,8 @@ async function loadConfigs(): Promise<DebugConfig[]> {
   const root = getState().root;
   if (!root) return [];
   let fromFile: DebugConfig[] = [];
-  const text = await api
-    .readFile(`${root}/.loom/run.json`)
-    .then((f) => f.text)
-    .catch(() => null); // no run.json: only the detected ones
+  const file = await readProjectFile(root, "run.json", api.readFile);
+  const text = file?.text ?? null; // no run.json: only the detected ones
   let fromRuns: DebugConfig[] = [];
   if (text !== null) {
     try {
@@ -47,7 +46,7 @@ async function loadConfigs(): Promise<DebugConfig[]> {
       })();
     } catch (e) {
       // Say so: quietly debugging something else would be worse.
-      toast(`.loom/run.json couldn't be read, so only detected configurations are offered: ${e instanceof Error ? e.message : e}`, "error");
+      toast(`${file?.label} couldn't be read, so only detected configurations are offered: ${e instanceof Error ? e.message : e}`, "error");
     }
   }
   const names = new Set((await api.listDir(root).catch(() => [])).map((e) => e.name));
@@ -63,7 +62,7 @@ async function loadConfigs(): Promise<DebugConfig[]> {
   return out;
 }
 
-const selectedKey = () => `loom.debug.selected:${getState().root ?? ""}`;
+const selectedKey = () => `perihelion.debug.selected:${getState().root ?? ""}`;
 function selectedName() {
   try {
     return localStorage.getItem(selectedKey());
@@ -81,14 +80,14 @@ function remember(name: string) {
 
 async function startSelected() {
   const all = await loadConfigs();
-  if (!all.length) return toast("Nothing to debug here: open a Python or Go file, or add a debug entry to .loom/run.json.");
+  if (!all.length) return toast("Nothing to debug here: open a Python or Go file, or add a debug entry to .perihelion/run.json.");
   const c = all.find((x) => x.name === selectedName()) ?? all[0];
   await dbg.start(c);
 }
 
 async function chooseAndStart() {
   const all = await loadConfigs();
-  if (!all.length) return toast("Nothing to debug here: open a Python or Go file, or add a debug entry to .loom/run.json.");
+  if (!all.length) return toast("Nothing to debug here: open a Python or Go file, or add a debug entry to .perihelion/run.json.");
   pick(
     "Start debugging",
     all.map((c) => ({
@@ -390,7 +389,7 @@ function DebugStatus() {
   );
 }
 
-export const debugModule: LoomModule = {
+export const debugModule: PerihelionModule = {
   id: "debug",
   name: "Run and Debug",
   description: "A debugger for Python (debugpy) and Go (Delve), over the Debug Adapter Protocol.",

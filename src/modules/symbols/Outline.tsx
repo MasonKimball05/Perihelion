@@ -11,7 +11,7 @@ import { KIND_LABEL, KIND_LETTER } from "./kinds";
 import "./symbols.css";
 import { pressable } from "../../ui/pressable";
 
-const KEY = "loom.outline";
+const KEY = "perihelion.outline";
 const remembered = () => {
   try {
     return localStorage.getItem(KEY) !== "closed";

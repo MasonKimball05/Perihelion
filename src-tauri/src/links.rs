@@ -1,21 +1,21 @@
-//! `loom://` links, so other apps (Umbra, a script) can open a file or folder
-//! in the Loom that's already running:
+//! `perihelion://` links, so other apps (Umbra, a script) can open a file or folder
+//! in the Perihelion that's already running:
 //!
-//!   loom://open?path=/absolute/path&line=12&col=5
-//!   loom://errors?list={"folder":"/absolute/path","title":"npm test","items":[
+//!   perihelion://open?path=/absolute/path&line=12&col=5
+//!   perihelion://errors?list={"folder":"/absolute/path","title":"npm test","items":[
 //!     {"path":"src/a.ts","line":12,"col":5,"message":"…","kind":"error"}]}
 //!
 //! The second (its JSON percent-encoded) lists places in the Problems panel.
 //!
 //! Any website can send one too, so a link only ever *opens*: there's no way
 //! to run a command with it, and the page asks before opening a folder you
-//! haven't opened in Loom before (src/links.ts), because opening a folder
+//! haven't opened in Perihelion before (src/links.ts), because opening a folder
 //! starts Git and language servers in it.
 //!
 //! Which window gets it: the one whose folder holds the file (or is the
 //! folder), else one with no folder open, else a new one. A page collects its
 //! links with `links_take`, so none is lost while a window is still starting.
-//! macOS only: Windows would start a second Loom for each link.
+//! macOS only: Windows would start a second Perihelion for each link.
 
 use crate::platform;
 use serde::Serialize;
@@ -59,6 +59,9 @@ pub struct ErrorItem {
     /// "error" or "warning".
     kind: String,
 }
+
+/// From when this was called Loom: an Umbra or a script from then still sends these.
+const OLD_SCHEME: &str = "loom";
 
 const MOST_ITEMS: usize = 200;
 const MOST_TEXT: usize = 300;
@@ -111,7 +114,7 @@ pub fn percent_encode(s: &str) -> String {
 }
 
 fn is_link(url: &tauri::Url, what: &str) -> bool {
-    url.scheme() == "loom" && url.host_str() == Some(what) && matches!(url.path(), "" | "/")
+    matches!(url.scheme(), "perihelion" | OLD_SCHEME) && url.host_str() == Some(what) && matches!(url.path(), "" | "/")
 }
 
 fn value(url: &tauri::Url, name: &str) -> Option<String> {
@@ -122,7 +125,7 @@ fn value(url: &tauri::Url, name: &str) -> Option<String> {
 /// The path, line and column a link asks for. Anything else in it is ignored.
 fn parse(url: &tauri::Url) -> Result<(PathBuf, Option<u32>, Option<u32>), String> {
     if !is_link(url, "open") {
-        return Err("Loom doesn't know that kind of link.".into());
+        return Err("Perihelion doesn't know that kind of link.".into());
     }
     let get = |name| value(url, name);
     let path = PathBuf::from(get("path").unwrap_or_default());
@@ -155,7 +158,7 @@ fn repo_of(path: &Path) -> Option<&Path> {
 
 /// A list of places: the ones whose files are here, once each.
 fn resolve_errors(url: &tauri::Url) -> Result<Link, String> {
-    let list: ErrorList = value(url, "list").and_then(|l| serde_json::from_str(&l).ok()).ok_or("Loom can't read that list of errors.")?;
+    let list: ErrorList = value(url, "list").and_then(|l| serde_json::from_str(&l).ok()).ok_or("Perihelion can't read that list of errors.")?;
     let asked = Path::new(&list.folder);
     if !asked.is_absolute() {
         return Err("That list of errors has no full path to its folder.".into());
@@ -295,23 +298,24 @@ mod tests {
 
     #[test]
     fn reads_a_path_line_and_column() {
-        assert_eq!(parsed("loom://open?path=/a/b.py&line=12&col=5"), Ok(("/a/b.py".into(), Some(12), Some(5))));
-        assert_eq!(parsed("loom://open?line=3&path=/a/b.py"), Ok(("/a/b.py".into(), Some(3), None)));
-        assert_eq!(parsed("loom://open/?path=/a"), Ok(("/a".into(), None, None)));
-        assert_eq!(parsed("loom://open?path=/a&line=0&col=x"), Ok(("/a".into(), None, None)));
+        assert_eq!(parsed("perihelion://open?path=/a/b.py&line=12&col=5"), Ok(("/a/b.py".into(), Some(12), Some(5))));
+        assert_eq!(parsed("perihelion://open?line=3&path=/a/b.py"), Ok(("/a/b.py".into(), Some(3), None)));
+        assert_eq!(parsed("perihelion://open/?path=/a"), Ok(("/a".into(), None, None)));
+        assert_eq!(parsed("loom://open?path=/a/b.py&line=12"), Ok(("/a/b.py".into(), Some(12), None)));
+        assert_eq!(parsed("perihelion://open?path=/a&line=0&col=x"), Ok(("/a".into(), None, None)));
     }
 
     #[test]
     fn odd_names_survive_the_trip() {
         for name in ["/a/c++/main.cpp", "/a/b c&d=e#f?g%20h.py", "/a/ünï/文件.py"] {
-            assert_eq!(parsed(&format!("loom://open?path={}", percent_encode(name))).unwrap().0, name);
+            assert_eq!(parsed(&format!("perihelion://open?path={}", percent_encode(name))).unwrap().0, name);
         }
-        assert_eq!(parsed("loom://open?path=/a/c++/x").unwrap().0, "/a/c++/x");
+        assert_eq!(parsed("perihelion://open?path=/a/c++/x").unwrap().0, "/a/c++/x");
     }
 
     #[test]
     fn refuses_anything_but_opening_a_full_path() {
-        for bad in ["loom://run?path=/a", "loom://open/x?path=/a", "loom://open", "loom://open?path=a/b", "loom://open?path=homebase://pc/x", "loom://open?path=/a%00b", "loom://open?path=/a%zz", "loom://open?command=repos.dashboard", "http://open?path=/a"] {
+        for bad in ["perihelion://run?path=/a", "perihelion://open/x?path=/a", "perihelion://open", "perihelion://open?path=a/b", "perihelion://open?path=homebase://pc/x", "perihelion://open?path=/a%00b", "perihelion://open?path=/a%zz", "perihelion://open?command=repos.dashboard", "http://open?path=/a"] {
             assert!(parsed(bad).is_err(), "{bad}");
         }
     }
@@ -325,7 +329,7 @@ mod tests {
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.py"), "").unwrap();
         let s = |p: &Path| p.to_string_lossy().into_owned();
-        let send = |v: serde_json::Value| resolve(&format!("loom://errors?list={}", percent_encode(&v.to_string())).parse().unwrap());
+        let send = |v: serde_json::Value| resolve(&format!("perihelion://errors?list={}", percent_encode(&v.to_string())).parse().unwrap());
         let a = serde_json::json!({"path": "a.py", "line": 3, "col": 0, "message": " bad\n\u{1b}[31m\u{202e}name ", "kind": "fatal"});
 
         let link = send(serde_json::json!({"folder": s(&root.join("src")), "title": "npm test", "items": [
@@ -365,7 +369,7 @@ mod tests {
         std::fs::create_dir_all(root.join("sub/.git")).unwrap();
         std::fs::write(root.join("sub/a.py"), "").unwrap();
         std::os::unix::fs::symlink(&root, dir.path().join("alias")).unwrap();
-        let link = |p: PathBuf| resolve(&format!("loom://open?path={}&line=2", percent_encode(p.to_str().unwrap())).parse().unwrap());
+        let link = |p: PathBuf| resolve(&format!("perihelion://open?path={}&line=2", percent_encode(p.to_str().unwrap())).parse().unwrap());
         let file = link(root.join("sub/a.py")).unwrap();
         assert!(file.folder.ends_with("/proj/sub") && file.line == Some(2));
 

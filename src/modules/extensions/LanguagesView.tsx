@@ -30,7 +30,7 @@ export async function installWithFeedback(entry: CatalogEntry) {
 /** Runs a system install command in a terminal, then re-checks once it's had time. */
 function installInTerminal(entry: CatalogEntry) {
   runInTerminal(entry.installCommand!);
-  toast(`Running the ${entry.label} install in a terminal. Loom picks it up when you come back to this window.`);
+  toast(`Running the ${entry.label} install in a terminal. Perihelion picks it up when you come back to this window.`);
 }
 
 /**
@@ -43,11 +43,11 @@ export function recommendFor(languageId: string, force = false) {
   if (!entry) {
     if (force) {
       const running = lspManager.configsFor(languageId);
-      toast(running.length ? `Already running: ${running.map((c) => c.label).join(", ")}` : "Loom's catalog has no language server for this file type yet.");
+      toast(running.length ? `Already running: ${running.map((c) => c.label).join(", ")}` : "Perihelion's catalog has no language server for this file type yet.");
     }
     return;
   }
-  const key = `loom.recommended.${entry.id}`;
+  const key = `perihelion.recommended.${entry.id}`;
   if (!force) {
     try {
       if (localStorage.getItem(key)) return;
@@ -91,7 +91,7 @@ export function LanguagesView() {
   return (
     <div className="lang-list">
       <p className="lang-intro muted">
-        Language servers give Loom errors, completion and go-to-definition. Loom extracts only the server from each extension and never runs extension code.
+        Language servers give Perihelion errors, completion and go-to-definition. Perihelion extracts only the server from each extension and never runs extension code.
       </p>
       {sorted.map((e) => {
         const off = e.id in userServers && userServers[e.id] === null;

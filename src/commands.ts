@@ -1,4 +1,4 @@
-// The command registry: every action in Loom is a named command.
+// The command registry: every action in Perihelion is a named command.
 //
 // The palette (Cmd+Shift+P) lists them, keybindings point at them by id, and
 // modules add their own. This is the single most important idea for making
@@ -20,7 +20,7 @@ export interface Command {
   hidden?: boolean;
   /**
    * A key something else handles (the editor's own Mod-f, Mod-/), shown in
-   * menus only. Loom's key handler ignores it. Per platform when they differ.
+   * menus only. Perihelion's key handler ignores it. Per platform when they differ.
    */
   hint?: string | { mac: string; other: string };
 }
@@ -79,7 +79,7 @@ function keymap(): Map<string, string> {
   return m;
 }
 
-// The first key(s) of a chord, while Loom waits for the rest. The status bar
+// The first key(s) of a chord, while Perihelion waits for the rest. The status bar
 // shows it; useSyncExternalStore(onChordChange, pendingChord) reads it.
 let pending: string | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +121,7 @@ function runSafely(id: string) {
   runCommand(id).catch((err) => console.error(err));
 }
 
-// For the menu bar (menu.ts): a native menu shortcut can fire for a key Loom
+// For the menu bar (menu.ts): a native menu shortcut can fire for a key Perihelion
 // just handled itself, or for a key meant for the terminal.
 let lastByKey = { id: "", at: 0 };
 let lastStroke = { stroke: "", at: 0 };
@@ -149,7 +149,7 @@ export function installKeyHandler() {
       if (e.isComposing || MODIFIER_KEYS.has(e.key)) return;
       const stroke = eventToBinding(e);
       lastStroke = { stroke, at: Date.now() };
-      // Where Loom's keys use Ctrl, the shell's own (Ctrl+C, Ctrl+R) come first in a terminal.
+      // Where Perihelion's keys use Ctrl, the shell's own (Ctrl+C, Ctrl+R) come first in a terminal.
       if (!pending && forShell(stroke) && (e.target as Element | null)?.closest?.(".xterm")) return;
       if (!pending && ownsKey(e.target, stroke)) return;
       const step = chordStep(keymap(), pending, stroke);

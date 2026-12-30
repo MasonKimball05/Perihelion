@@ -30,7 +30,7 @@ export function TestsPanel() {
   if (!root) return <div className="panel-empty muted">Open a folder to run its tests.</div>;
   if (isRemote(root)) return <div className="panel-empty muted">Tests run in folders on this computer.</div>;
   if (!suites.length) {
-    return <div className="panel-empty muted">{loading ? "Looking for tests…" : "No tests found. Loom knows Vitest, Jest, Cargo, Go, pytest, unittest and Django, and an npm test script."}</div>;
+    return <div className="panel-empty muted">{loading ? "Looking for tests…" : "No tests found. Perihelion knows Vitest, Jest, Cargo, Go, pytest, unittest and Django, and an npm test script."}</div>;
   }
   return (
     <div className="tests">

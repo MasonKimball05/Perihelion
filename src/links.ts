@@ -1,5 +1,5 @@
-// loom:// links from other apps: loom://open?path=/a/b.py&line=12&col=5, and
-// loom://errors with a list of places for the Problems panel (errorList.ts).
+// perihelion:// links from other apps: perihelion://open?path=/a/b.py&line=12&col=5, and
+// perihelion://errors with a list of places for the Problems panel (errorList.ts).
 // Rust reads them and picks the window (src-tauri/src/links.rs); this opens
 // them in it. A link only ever opens or lists files. Any website can send
 // one, and opening a folder starts Git and language servers there, so a folder
@@ -58,8 +58,8 @@ async function openHere(link: Link): Promise<boolean> {
   const { folder, path, known } = folderForLink(link, before);
   if (!known) {
     const yes = await ask(
-      `${folder}\n\nA link from another app asked for this${link.errors ? ", to list errors in it" : link.isDir ? "" : `, to show ${api.basename(path)}`}. Loom runs Git and language servers in a folder it opens, so only open one you trust.`,
-      { title: `Open “${api.basename(folder)}” in Loom?`, kind: "warning", okLabel: "Open", cancelLabel: "Don't Open" },
+      `${folder}\n\nA link from another app asked for this${link.errors ? ", to list errors in it" : link.isDir ? "" : `, to show ${api.basename(path)}`}. Perihelion runs Git and language servers in a folder it opens, so only open one you trust.`,
+      { title: `Open “${api.basename(folder)}” in Perihelion?`, kind: "warning", okLabel: "Open", cancelLabel: "Don't Open" },
     );
     if (!yes) return false;
   }
@@ -92,7 +92,7 @@ function openWaiting(): Promise<number> {
 }
 
 /**
- * At startup: opens the links that started Loom (or this window). True if one
+ * At startup: opens the links that started Perihelion (or this window). True if one
  * opened a folder. A window made only for a link you said no to closes again.
  */
 export async function openStartingLinks(): Promise<boolean> {

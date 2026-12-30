@@ -140,8 +140,8 @@ async function tools(root: string): Promise<Tools> {
 }
 
 const initializeArgs = (adapterID: string) => ({
-  clientID: "loom",
-  clientName: "Loom",
+  clientID: "perihelion",
+  clientName: "Perihelion",
   adapterID,
   locale: "en",
   linesStartAt1: true,
@@ -444,7 +444,7 @@ function wire(c: DapClient, root: string) {
     await startChild(root, a.request, a.configuration);
     return {};
   });
-  // Run the program in a Loom terminal tab, so it can read input.
+  // Run the program in a Perihelion terminal tab, so it can read input.
   c.onRequest<{ kind?: string; title?: string; cwd: string; args: string[]; env?: Record<string, string | null> }>("runInTerminal", (a) => {
     const env = Object.fromEntries(Object.entries(a.env ?? {}).filter((e): e is [string, string] => e[1] !== null));
     runInTerminal({ command: a.args.map(shellQuote).join(" "), cwd: a.cwd || root, env, title: a.title ?? "Debug", key: "debug:program" });
@@ -576,7 +576,7 @@ export function loadWatches(saved: unknown) {
   let list = saved;
   if (list === undefined) {
     try {
-      list = JSON.parse(localStorage.getItem("loom.debug.watches") ?? "[]");
+      list = JSON.parse(localStorage.getItem("perihelion.debug.watches") ?? "[]");
     } catch {
       list = [];
     }

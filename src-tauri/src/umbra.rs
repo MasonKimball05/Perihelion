@@ -1,4 +1,4 @@
-//! "Open in Umbra": Umbra is the terminal app that goes with Loom. Loom only
+//! "Open in Umbra": Umbra is the terminal app that goes with Perihelion. Perihelion only
 //! offers it when an installed Umbra opens `umbra:` links (older ones don't),
 //! and sends it nothing but a folder: umbra://open?folder=/absolute/path.
 
@@ -39,7 +39,7 @@ pub fn umbra_installed() -> bool {
 pub async fn umbra_open(folder: String) -> Result<(), String> {
     crate::blocking(move || {
         let link = link(&folder)?;
-        let app = app().ok_or("Umbra isn't installed, or is too old to open folders from Loom.")?;
+        let app = app().ok_or("Umbra isn't installed, or is too old to open folders from Perihelion.")?;
         let out = std::process::Command::new("/usr/bin/open").arg("-a").arg(app).arg(link).output().map_err(|e| e.to_string())?;
         if out.status.success() { Ok(()) } else { Err(format!("Couldn't open Umbra: {}", String::from_utf8_lossy(&out.stderr).trim())) }
     })

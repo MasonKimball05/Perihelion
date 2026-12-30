@@ -1,4 +1,4 @@
-# Loom's tests on a Mac and on Windows, for every push and pull request.
+# Perihelion's tests on a Mac and on Windows, for every push and pull request.
 name: Tests
 
 on:

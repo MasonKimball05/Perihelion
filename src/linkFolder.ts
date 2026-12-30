@@ -1,8 +1,8 @@
-// Which folder a loom:// link opens when no window has it yet (pure; linkFolder.test.ts).
+// Which folder a perihelion:// link opens when no window has it yet (pure; linkFolder.test.ts).
 
 import type { ErrorList } from "./errorList";
 
-/** What Rust hands over for a loom:// link (src-tauri/src/links.rs). */
+/** What Rust hands over for a perihelion:// link (src-tauri/src/links.rs). */
 export interface Link {
   path: string;
   isDir: boolean;
@@ -10,7 +10,7 @@ export interface Link {
   folder: string;
   line: number | null;
   col: number | null;
-  /** Places to list (loom://errors). `path` is then only what the open folder should hold. */
+  /** Places to list (perihelion://errors). `path` is then only what the open folder should hold. */
   errors: ErrorList | null;
   /** Why it can't be opened. */
   error: string | null;
@@ -27,7 +27,7 @@ const within = (folder: string, path: string) => path === folder || path.startsW
 /**
  * A folder you've had open before, if one fits: for a file, the closest one
  * around it; for a folder, that same folder. Otherwise the link's own choice,
- * with `known` false so Loom asks first. `path` is spelled to match `folder`.
+ * with `known` false so Perihelion asks first. `path` is spelled to match `folder`.
  */
 export function folderForLink(link: Link, before: KnownFolder[]): { folder: string; path: string; known: boolean } {
   const fits = before

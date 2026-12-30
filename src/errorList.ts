@@ -1,4 +1,4 @@
-// The error list another app sent with a loom://errors link (Umbra, after a
+// The error list another app sent with a perihelion://errors link (Umbra, after a
 // command failed). It shows above the problems in the Problems panel, and
 // F4 / ⇧F4 step through it across files. The newest list replaces the last.
 //

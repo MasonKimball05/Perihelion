@@ -1,6 +1,6 @@
 // The functions, classes and headings in a file, for Go to Symbol and the
 // outline. A language server knows best (fromServer converts its answer);
-// without one, the syntax tree does (fromTree), and for languages Loom only
+// without one, the syntax tree does (fromTree), and for languages Perihelion only
 // colours line by line (Swift, Ruby…) a scan for declarations (fromLines).
 // All pure (symbols.test.ts); src/lsp/symbols.ts does the asking.
 

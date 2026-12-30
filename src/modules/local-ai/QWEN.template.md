@@ -1,7 +1,7 @@
 # How to work with me (every project)
 
 These are my instructions for the local model in every project I open in
-Loom. A project can add its own in AGENTS.md and QWEN.md at its top level;
+Perihelion. A project can add its own in AGENTS.md and QWEN.md at its top level;
 where they're more specific than this file, follow them.
 
 You work in small steps, and I approve each change. Staying on task matters
@@ -58,7 +58,7 @@ more than doing a lot, and saying "I'm not sure" is better than guessing.
 
 ## Check your work before you say it's done
 
-You can't run anything yourself. Loom may run the project's check (a type
+You can't run anything yourself. Perihelion may run the project's check (a type
 check, a compiler) after your changes and send you the errors in the files you
 changed: fix those, and only those. Before that, read:
 

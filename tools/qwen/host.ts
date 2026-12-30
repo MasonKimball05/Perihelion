@@ -1,4 +1,4 @@
-// The local model outside the app: Loom's agent loop (src/modules/local-ai/
+// The local model outside the app: Perihelion's agent loop (src/modules/local-ai/
 // agent.ts) with the project on disk and Ollama over HTTP. Shared by
 // run.test.ts (one task, for Away and for trying things) and tools/bench
 // (many tasks, scored).
@@ -22,7 +22,7 @@ export function walk(root: string, rel = "", acc: string[] = []): string[] {
   return acc;
 }
 
-/** The project as Loom's tools see it, on disk. */
+/** The project as Perihelion's tools see it, on disk. */
 export function nodeHost(root: string): ToolHost {
   return {
     root,

@@ -1,5 +1,5 @@
-// Local History, the recording side: every version of a file that Loom sees
-// goes into ~/.loom/history/ (src-tauri/src/history.rs), so it can be looked
+// Local History, the recording side: every version of a file that Perihelion sees
+// goes into ~/.perihelion/history/ (src-tauri/src/history.rs), so it can be looked
 // at and restored later (the History module, src/modules/history/). Saves,
 // the local model's edits (tagged with the message that made them) and
 // changes from outside to open files are recorded; nothing here blocks, and a

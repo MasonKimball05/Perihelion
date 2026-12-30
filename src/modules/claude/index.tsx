@@ -1,5 +1,5 @@
-// The Claude module: Claude Code inside Loom, through the `claude` CLI and
-// your own Claude Code login (no API key; Loom never handles credentials).
+// The Claude module: Claude Code inside Perihelion, through the `claude` CLI and
+// your own Claude Code login (no API key; Perihelion never handles credentials).
 //
 //   panel.tsx     the Claude sidebar view, hosting Claude Code's terminal UI
 //   session.ts    that terminal: start / continue / type a prompt into it
@@ -12,7 +12,7 @@
 //   cli.ts        install / login check and the Rust calls (src-tauri/src/claude.rs)
 
 import { registerCommand } from "../../commands";
-import { registerSidebarView, registerTabView, type LoomModule } from "../../moduleApi";
+import { registerSidebarView, registerTabView, type PerihelionModule } from "../../moduleApi";
 import { installIde, mentionSelection } from "./ide";
 import { ClaudeDiffTab } from "./ClaudeDiffTab";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
@@ -32,7 +32,7 @@ import { conversation as localAiConversation } from "../local-ai/state";
 import { showLocalAi } from "../local-ai/panel";
 
 // Editor commands return at once and finish in the background (see
-// activeEditorReady), so they also work as `loom file --command=claude.explain`.
+// activeEditorReady), so they also work as `perihelion file --command=claude.explain`.
 
 /** Checks Claude Code is usable; if not, opens the panel, which says what to do. */
 async function ready(): Promise<boolean> {
@@ -81,13 +81,13 @@ async function sendToLocalAI() {
   toast(busy ? "Queued for the local model, after its current answer." : "Sent to the local model.");
 }
 
-export const claudeModule: LoomModule = {
+export const claudeModule: PerihelionModule = {
   id: "claude",
   name: "Claude",
   description: "Claude Code in a sidebar panel, plus Explain / Fix / Write Tests from the editor. Uses the claude CLI and your Claude login.",
   activate() {
     registerSidebarView({ id: "claude", title: "Claude", icon: CLAUDE_ICON, order: 25, component: ClaudeView });
-    // Loom as Claude Code's IDE: its edits as diffs here, your selection, diagnostics (ide.ts).
+    // Perihelion as Claude Code's IDE: its edits as diffs here, your selection, diagnostics (ide.ts).
     registerTabView({ id: "claude.diff", component: ClaudeDiffTab });
     installIde();
 

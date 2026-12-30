@@ -1,4 +1,4 @@
-// The core module: Loom's built-in commands, panels and status-bar items.
+// The core module: Perihelion's built-in commands, panels and status-bar items.
 // It uses exactly the same registration API as any other module, so it's
 // also the best example of how to write one.
 
@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord, withKey } from "../../commands";
 import { displayBinding, isMac, normalize } from "../../keys";
-import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
+import { registerPanel, registerSidebarView, registerStatusItem, type PerihelionModule } from "../../moduleApi";
 import { activeTab, getState, toast, update, useStore } from "../../store";
 import { activeTheme, setSettingInText } from "../../settings";
 import { allThemes } from "../../themes";
@@ -63,7 +63,7 @@ async function editSettingsFile(path: string, template: string) {
   openFile(path);
 }
 
-export const coreModule: LoomModule = {
+export const coreModule: PerihelionModule = {
   id: "core",
   name: "Core",
   description: "Explorer, search, terminal, problems, and the basic editor commands.",
@@ -199,7 +199,7 @@ export const coreModule: LoomModule = {
         run: () =>
           editSettingsFile(
             userCssPath(),
-            "/* Loom user stylesheet: loaded after the built-in styles, so anything here wins.\n   Saving applies it immediately. Example:\n\n.tab.active { border-top: 2px solid var(--accent); }\n*/\n",
+            "/* Perihelion user stylesheet: loaded after the built-in styles, so anything here wins.\n   Saving applies it immediately. Example:\n\n.tab.active { border-top: 2px solid var(--accent); }\n*/\n",
           ),
       },
       {

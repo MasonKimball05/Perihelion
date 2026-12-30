@@ -1,4 +1,4 @@
-// Loom as Claude Code's IDE, the editor side: answers Claude's MCP messages
+// Perihelion as Claude Code's IDE, the editor side: answers Claude's MCP messages
 // (ideProtocol.ts) with the real editor, shows its proposed edits as diff tabs
 // (ClaudeDiffTab.tsx), and tells it what you've selected as you move around.
 // src-tauri/src/claude_ide.rs is the socket; session.ts starts Claude Code

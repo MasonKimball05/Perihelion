@@ -1,6 +1,6 @@
-# Loom status (October 14, 2026, late evening)
+# Perihelion status (October 14, 2026, late evening)
 
-Where Loom stands after the parallel build, what's verified, what still needs
+Where Perihelion stands after the parallel build, what's verified, what still needs
 a human to click, and what's waiting on you. README.md describes every
 feature; this file is the handoff.
 
@@ -31,7 +31,7 @@ modified and 56 new files). Nothing is committed or pushed.
 | Breakpoints per folder | Saved in the session file now, not localStorage (old ones are carried over once) | `src/sessionParts.ts`, `src/debug/breakpoints.ts` |
 | Editor right-click menu | Definition, references, rename, quick fix, format, breakpoints | `src/modules/refactor`, `src/modules/debug` |
 | Chord hint | "(⌘K, X) is not a command" in the status bar | `src/commands.ts`, `src/keys.ts` |
-| `loom file.py:12:5` | Opens at that line and column | `src-tauri/src/lib.rs` (`split_line_suffix`) |
+| `perihelion file.py:12:5` | Opens at that line and column | `src-tauri/src/lib.rs` (`split_line_suffix`) |
 | Attach to a running program | "Attach to Python (debugpy on port 5678)" or "Attach to a Go process…" in the Run and Debug picker, or `"request": "attach"` in run.json | `src/debug/config.ts`, `src-tauri/src/dap.rs` (`connect`, `processes`) |
 | Debug any run configuration | A run.json entry like `${python} manage.py runserver 8001` appears in the debugger as "Debug: <name>" | `src/debug/config.ts` (`debugFromRun`) |
 | Problems: fixes and F8 | Hover a problem for "Quick fix" (or right-click); F8 / ⇧F8 go to the next / previous problem | `src/modules/core/ProblemsPanel.tsx`, `src/lsp/problemNav.ts` |
@@ -48,14 +48,14 @@ Bugs found and fixed on the way:
   Quick Fix like everywhere else. Shortcuts with ⇧/⌥ plus punctuation work now.
 - Debug commands run at startup (or right after opening a file) ran before
   the editor existed and did nothing. They wait for it now.
-- A broken `.loom/run.json` made the debugger quietly offer only its detected
+- A broken `.perihelion/run.json` made the debugger quietly offer only its detected
   configurations. It now says the file couldn't be read.
 
 ### Added after that (the "do all of those" round)
 
 | Feature | How to use it | Where the code is |
 |---|---|---|
-| Snippets | Type a prefix; ⌘⇧P → Insert Snippet…; yours in `~/.loom/snippets/<language>.json` (⌘⇧P → Configure Your Snippets…); packs from ⌘⇧X → Snippets | `src/snippets/`, `src/modules/snippets/`, `snippet_files()` in `extensions.rs` |
+| Snippets | Type a prefix; ⌘⇧P → Insert Snippet…; yours in `~/.perihelion/snippets/<language>.json` (⌘⇧P → Configure Your Snippets…); packs from ⌘⇧X → Snippets | `src/snippets/`, `src/modules/snippets/`, `snippet_files()` in `extensions.rs` |
 | Node / TypeScript debugging | F5 in a .js/.ts file, or "Debug: <name>" for `node …` / `npm run …` run configs; installs js-debug on first use | `NODE_ADAPTER` in `src/debug/config.ts`, `startChild` in `session.ts`, `install_js_debug` in `dap.rs` |
 | Rust / C / C++ debugging | "Debug cargo run" in a Cargo project (builds first); C needs `"program"` in run.json | `ADAPTERS.lldb`, `cargo_build` in `dap.rs` |
 | ⌘Z across files | ⌘Z right after a rename undoes it in every file | `workspaceUndo` in `src/lsp/apply.ts` |
@@ -83,7 +83,7 @@ added a sidebar view and a command, and a broken one was reported while the
 others loaded.
 
 Tests: 204 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
-The installed `/Applications/Loom.app` is a release build of all of it.
+The installed `/Applications/Perihelion.app` is a release build of all of it.
 
 ### Added on December 30, 2026 (the "problems and features" round)
 
@@ -112,7 +112,7 @@ or Django test, and the reload after macOS ends the window's web process.
 
 | Feature | How to use it | Where the code is |
 |---|---|---|
-| Programs that don't read can't freeze Loom | Paste a lot while something is busy | `src-tauri/src/outbox.rs`, for terminals, language servers and debuggers |
+| Programs that don't read can't freeze Perihelion | Paste a lot while something is busy | `src-tauri/src/outbox.rs`, for terminals, language servers and debuggers |
 | Encodings | Open a UTF-16 or Windows-1252 file | `src-tauri/src/encoding.rs`, `workspace.rs` |
 | Tabs follow a moved file | Rename, or drag in the explorer | `src/editor/follow.ts`, `movedPath.ts`; `src/modules/explorer/drag.ts` |
 | Back, forward | ⌃- and ⌃⇧- (Alt with an arrow on Windows) | `src/editor/navigation.ts`, `places.ts` |
@@ -154,7 +154,7 @@ Afterwards: the Settings screen gained the settings other sessions added
 
 ## Verified in the running app (screenshots)
 
-- Merged app opens on the Loom repo: blame gutter, file icons, Claude and
+- Merged app opens on the Perihelion repo: blame gutter, file icons, Claude and
   Debug in the activity bar, run configuration detected, session restore.
 - Settings screen with the theme gallery and the new Git & Claude section.
 - Run configuration spots a dev server's address and offers "Open preview".
@@ -163,9 +163,9 @@ Afterwards: the Settings screen gained the settings other sessions added
   debugpy's exception options, the program in a terminal tab.
 - Go (after you enabled Developer Tools access): paused on a breakpoint with
   the call stack, variables and inline values; no password prompt.
-- Attach: Loom joined a Python script started with `debugpy --listen` (after
+- Attach: Perihelion joined a Python script started with `debugpy --listen` (after
   154 loop passes) and a running Go program by process id; both paused on
-  their breakpoints and both kept running after Loom closed.
+  their breakpoints and both kept running after Perihelion closed.
 - Code actions with Ruff: Organize Imports and Fix All rewrote a messy file
   (sorted imports, unused ones removed); the "Quick fix ⌘." hint on a line
   with a warning.
@@ -184,7 +184,7 @@ Each takes under a minute. If one misbehaves, tell me which step.
 1. **Split editors**: open a file, ⌘\\, type in one group, see it in the
    other. Drag a tab to the other group.
 2. **File watching**: with a file open, change it in another editor and save.
-   Loom's copy updates. Do it again with unsaved edits in Loom: the "changed
+   Perihelion's copy updates. Do it again with unsaved edits in Perihelion: the "changed
    on disk" bar appears.
 3. **Session restore**: open a few tabs, quit, reopen the folder.
 4. **Settings**: ⌘, → change the font size, open settings.json, check your
@@ -216,7 +216,7 @@ Each takes under a minute. If one misbehaves, tell me which step.
 18. **Snippets**: ⌘⇧X → Snippets → install "Python Snippets 3", then type
     `ifmain` in a Python file and press Tab through the fields.
 19. **Your module**: ⌘⇧P → New Module… → Create; a "Hello" icon appears.
-20. **Node**: F5 in a .js file with a breakpoint (Loom offers to install js-debug).
+20. **Node**: F5 in a .js file with a breakpoint (Perihelion offers to install js-debug).
 
 ## Waiting on you
 
@@ -231,7 +231,7 @@ Each takes under a minute. If one misbehaves, tell me which step.
   sync. The Repos folder is now a setting (Settings → Git & AI → Repos
   folder, or `"repos": { "root": "…" }`).
 - **Night Owl theme**: the theme-import session's test installed it into
-  your real `~/.loom/extensions`. Keep it or remove it under Extensions →
+  your real `~/.perihelion/extensions`. Keep it or remove it under Extensions →
   Themes.
 
 ## Next steps

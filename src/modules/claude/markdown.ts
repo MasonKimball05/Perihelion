@@ -137,7 +137,7 @@ export function parseMarkdown(md: string): Block[] {
 export interface RenderOptions {
   /**
    * For documents: real h1–h6, each with this as its data-anchor (what a
-   * "#anchor" link scrolls to; not an id, which could clash with Loom's own).
+   * "#anchor" link scrolls to; not an id, which could clash with Perihelion's own).
    * Without it every heading is a small h4, which suits a chat answer.
    */
   headingAnchor?: (text: string) => string;

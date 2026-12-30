@@ -1,10 +1,10 @@
-// VS Code colour theme JSON → a Loom theme. Pure functions, no I/O, so it's
+// VS Code colour theme JSON → a Perihelion theme. Pure functions, no I/O, so it's
 // all covered by src/logic.test.ts.
 //
 // A VS Code theme has two halves:
 //   colors       – UI colours by "workbench key" ("editor.background", ...)
 //   tokenColors  – TextMate rules: { scope: "keyword.control", settings: { foreground } }
-// Loom's ThemeColors is much smaller, so each Loom colour takes the first
+// Perihelion's ThemeColors is much smaller, so each Perihelion colour takes the first
 // VS Code key the theme actually sets, and anything still missing is left to
 // theme() in src/themes.ts, which derives it just as for the built-ins.
 
@@ -102,7 +102,7 @@ function saturation(hex: string): number {
  * How well a TextMate selector matches a scope: "keyword" matches
  * "keyword.control.flow" with 1 segment, "keyword.control" with 2. 0 = no match.
  * Selectors with spaces ("source.python keyword", "a -b") only apply inside
- * a particular language or context; Loom's colours are language-wide, so
+ * a particular language or context; Perihelion's colours are language-wide, so
  * those are skipped.
  */
 export function scopeScore(selector: string, scope: string): number {
@@ -135,7 +135,7 @@ export function tokenColor(rules: TokenRule[], scope: string): string | undefine
   return color;
 }
 
-/** Each Loom syntax colour, and the TextMate scopes that stand for it (tried in order). */
+/** Each Perihelion syntax colour, and the TextMate scopes that stand for it (tried in order). */
 const SCOPES = {
   kw: ["keyword.control", "storage.type", "keyword"],
   str: ["string.quoted.double", "string"],
@@ -217,7 +217,7 @@ export function convertVsTheme(vs: VsTheme, opts: ConvertOptions): Theme {
       ) ??
       mix(text, bg, 0.4),
     // High-contrast themes may select in solid white and recolour the text;
-    // Loom keeps the text colour, so the selection has to leave it readable.
+    // Perihelion keeps the text colour, so the selection has to leave it readable.
     selection: first(["editor.selectionBackground"], bg, (v) => contrast(v, text) >= 2) ?? mix(bg, accent, 0.3),
   };
   const set = <T extends object>(o: T, key: string, v: string | undefined) => {

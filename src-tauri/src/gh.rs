@@ -1,4 +1,4 @@
-//! Pull requests, through the GitHub CLI (`gh`). Loom never handles a GitHub
+//! Pull requests, through the GitHub CLI (`gh`). Perihelion never handles a GitHub
 //! token itself: `gh` keeps it in the macOS keychain (`gh auth login`), and
 //! these functions run `gh` with fixed arguments, never prompting.
 

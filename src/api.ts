@@ -66,7 +66,7 @@ export const search = (root: string, query: string, regex: boolean, caseSensitiv
     ? remote.remoteSearch(root, query, regex, caseSensitive)
     : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive, everyMatch, files });
 export const paths = () => invoke<Paths>("paths");
-/** Opens another Loom window (on a folder, or on the welcome screen). */
+/** Opens another Perihelion window (on a folder, or on the welcome screen). */
 export const openWindow = (folder: string | null = null) => invoke<void>("open_window", { folder });
 export const sessionReset = () => invoke<void>("session_reset");
 export const workspaceGit = (root: string) =>

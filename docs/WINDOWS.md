@@ -1,6 +1,6 @@
-# Loom on Windows
+# Perihelion on Windows
 
-Loom was built on a Mac. This page is what it took to build and run it on the
+Perihelion was built on a Mac. This page is what it took to build and run it on the
 Windows desktop (Windows 11, RTX 5070), what was changed for that, and what
 still only works on macOS.
 
@@ -23,9 +23,9 @@ Added on 2026-10-15:
    ```
    Open a new terminal afterwards so `cargo` is on PATH.
 2. **`CARGO_TARGET_DIR`** (a user environment variable, optional), so build output
-   goes to `%LOCALAPPDATA%\loom\target`:
+   goes to `%LOCALAPPDATA%\perihelion\target`:
    ```powershell
-   setx CARGO_TARGET_DIR "%LOCALAPPDATA%\loom\target"
+   setx CARGO_TARGET_DIR "%LOCALAPPDATA%\perihelion\target"
    ```
    This keeps gigabytes of build files out of the project folder.
 
@@ -59,7 +59,7 @@ about 20 seconds. Remove `CARGO_TARGET_DIR` again with
 | `src/modules/claude/prompts.ts`, `session.ts` | Claude Code starts with `& 'claude'; exit` in PowerShell instead of `exec claude` | PowerShell has no `exec` |
 | `src/main.tsx`, `src/styles.css` | `data-os="windows"` on `<html>`; no traffic-light gap in the title bar | Windows draws its own title bar |
 | `src/ui/EditorGroups.tsx` | The empty-editor hints show the real bindings (`Ctrl+P` on Windows) | They were hard-coded as `⌘P` |
-| `src/menuSpec.ts`, `src/menu.ts`, `src-tauri/src/menu.rs` (2026-10-15) | The menu bar has a Windows layout: no app menu, Exit and Preferences under File, About under Help, and the shortcut shown after a tab (`Save\tCtrl+S`) instead of a native accelerator, so Loom's key handler stays the only thing that runs it. Full Screen is a Loom command. **Not yet tried on Windows** | Windows puts the menu bar in the window, and has no About/Services/Hide/Full Screen system items |
+| `src/menuSpec.ts`, `src/menu.ts`, `src-tauri/src/menu.rs` (2026-10-15) | The menu bar has a Windows layout: no app menu, Exit and Preferences under File, About under Help, and the shortcut shown after a tab (`Save\tCtrl+S`) instead of a native accelerator, so Perihelion's key handler stays the only thing that runs it. Full Screen is a Perihelion command. **Not yet tried on Windows** | Windows puts the menu bar in the window, and has no About/Services/Hide/Full Screen system items |
 | Tests (`git_ops`, `scm`, `rebase`) | Test repos set `core.autocrlf=false` | Git for Windows turns autocrlf on, and the tests compare exact bytes |
 | Tests (`extensions`, `language_servers`, `dap`) | Executable-bit, `/bin/ps` and `which("sh")` tests run on Unix only; a Windows test checks `ruff.exe` | They test Unix behaviour |
 
@@ -69,7 +69,7 @@ Tooltips, menus and messages show the keys Windows has, and
 `src/otherSystems.test.ts` fails if a Mac symbol is written into one, or if two
 commands end up on the same key there. In a terminal, Ctrl with a letter goes to
 the shell (Ctrl+C copies when text is selected, else interrupts), except Ctrl+F,
-which finds. Ctrl+Shift keys and Ctrl+` stay Loom's (`forShell` in `src/keys.ts`).
+which finds. Ctrl+Shift keys and Ctrl+` stay Perihelion's (`forShell` in `src/keys.ts`).
 
 `.github/workflows/tests.yml` runs both test suites on a Mac and on Windows for
 every push, and both pass. The keys and the newer features haven't been tried
@@ -94,4 +94,4 @@ These parts weren't ported; they fail or do nothing on Windows.
   Windows ignores.
 - **Shell syntax.** Run configurations and anything typed into a terminal
   run in PowerShell, so `FOO=1 cmd` style environment prefixes don't work
-  there; use `"env"` in `.loom/run.json` instead.
+  there; use `"env"` in `.perihelion/run.json` instead.

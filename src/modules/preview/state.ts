@@ -9,7 +9,7 @@ import type { Device } from "./url";
 
 export interface ConsoleEntry {
   id: number;
-  level: "log" | "info" | "warn" | "error" | "debug" | "network" | "loom";
+  level: "log" | "info" | "warn" | "error" | "debug" | "network" | "perihelion";
   text: string;
   at: number;
   /** For "blocked" entries: a URL the user can open in their browser. */
@@ -50,7 +50,7 @@ export interface PreviewState {
 
 const persisted = <T>(key: string, fallback: T): T => {
   try {
-    const v = localStorage.getItem(`loom.preview.${key}`);
+    const v = localStorage.getItem(`perihelion.preview.${key}`);
     return v === null ? fallback : (JSON.parse(v) as T);
   } catch {
     return fallback;
@@ -58,7 +58,7 @@ const persisted = <T>(key: string, fallback: T): T => {
 };
 export const persist = (key: string, value: unknown) => {
   try {
-    localStorage.setItem(`loom.preview.${key}`, JSON.stringify(value));
+    localStorage.setItem(`perihelion.preview.${key}`, JSON.stringify(value));
   } catch {
     /* not critical */
   }

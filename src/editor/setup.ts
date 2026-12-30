@@ -2,7 +2,7 @@
 //
 // CodeMirror 6 is "nothing by default": line numbers, undo, bracket matching
 // and autocomplete are each an extension you opt into. That's what makes it
-// so customisable, and this file is where Loom makes its choices.
+// so customisable, and this file is where Perihelion makes its choices.
 //
 // Settings that can change while the editor is open (tab size, word wrap,
 // line numbers, rulers) live in Compartments, which can be swapped out on a
@@ -45,7 +45,7 @@ import { indentGuides } from "./indentGuides";
 import { stickyScroll } from "./stickyScroll";
 
 /** Syntax colours point at CSS variables, so themes swap without touching editors. */
-export const loomHighlight = HighlightStyle.define([
+export const perihelionHighlight = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.definitionKeyword, t.operatorKeyword], color: "var(--kw)" },
   { tag: [t.string, t.special(t.string), t.regexp, t.docString], color: "var(--str)" },
   { tag: [t.number, t.bool, t.null], color: "var(--num)" },
@@ -183,7 +183,7 @@ const trailingSpace = ViewPlugin.fromClass(
 );
 
 /**
- * A read-only viewer: Loom's colours, line numbers and syntax highlighting,
+ * A read-only viewer: Perihelion's colours, line numbers and syntax highlighting,
  * none of the editing machinery. Used by the diff view.
  */
 export function viewerExtensions(s: Settings): Extension[] {
@@ -192,7 +192,7 @@ export function viewerExtensions(s: Settings): Extension[] {
     EditorState.tabSize.of(s.tabSize),
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
-    syntaxHighlighting(loomHighlight),
+    syntaxHighlighting(perihelionHighlight),
     highlightSpecialChars(),
     drawSelection(),
     editorTheme,
@@ -260,7 +260,7 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
-    syntaxHighlighting(loomHighlight),
+    syntaxHighlighting(perihelionHighlight),
     bracketMatching(),
     closeBrackets(),
     // Sources go through a router so a name isn't listed twice (completion.ts).

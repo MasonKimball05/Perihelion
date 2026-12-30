@@ -51,7 +51,7 @@ const safeDecode = (s: string) => {
 /**
  * Where a link in `docPath` goes. Web and mail links open in the system
  * browser or mail app, "#heading" scrolls the preview, and a relative path
- * opens that file in Loom ("/x" counts from the workspace root, as on GitHub).
+ * opens that file in Perihelion ("/x" counts from the workspace root, as on GitHub).
  * Anything else (javascript:, file:, data:, //host) is null and does nothing.
  */
 export function resolveLink(href: string, docPath: string, root: string | null): LinkTarget | null {

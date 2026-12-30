@@ -1,18 +1,18 @@
 //! The Preview: a browser for your local dev server, docked next to the editor.
 //!
-//! The previewed page is *not* loaded into Loom's own webview (an iframe of a
-//! cross-origin page can't be inspected) and not given Loom's commands. It
+//! The previewed page is *not* loaded into Perihelion's own webview (an iframe of a
+//! cross-origin page can't be inspected) and not given Perihelion's commands. It
 //! gets its own child webview inside the window, and:
 //!
 //! - it only ever loads local URLs (`allowed_url`): localhost, 127.0.0.1,
 //!   [::1], *.localhost, *.test. Anything else is cancelled, and a link to it
-//!   opens in your browser instead. Loom's own UI origin is refused too.
+//!   opens in your browser instead. Perihelion's own UI origin is refused too.
 //! - Tauri treats it as a *remote* origin, so no app command and no plugin
 //!   command reaches Rust unless a capability lists it for that origin.
 //!   `capabilities/preview.json` lists exactly one: `preview|event`, below,
 //!   which just forwards a small JSON message to the window that owns the
 //!   preview. The page can't read files, run git or open terminals.
-//! - Loom talks to the page with `eval` of fixed functions from
+//! - Perihelion talks to the page with `eval` of fixed functions from
 //!   `preview_inspector.js` (picker on/off, swap a stylesheet). Arguments are
 //!   JSON-encoded, never spliced in as code.
 //!
@@ -47,9 +47,9 @@ pub fn allowed_url(url: &Url) -> bool {
     }
 }
 
-/// `allowed_url`, minus Loom's own UI. In `tauri dev` the UI is served from
+/// `allowed_url`, minus Perihelion's own UI. In `tauri dev` the UI is served from
 /// http://localhost:1430, and Tauri trusts every page on that origin as
-/// Loom itself: previewing it would hand the page all of Loom's commands.
+/// Perihelion itself: previewing it would hand the page all of Perihelion's commands.
 fn allowed_for<R: Runtime>(app: &tauri::AppHandle<R>, url: &Url) -> bool {
     let own = app.config().build.dev_url.as_ref().is_some_and(|d| d.origin() == url.origin());
     allowed_url(url) && !own
@@ -68,7 +68,7 @@ fn label_for(window: &str) -> String {
     format!("preview-{window}")
 }
 
-/// Pushes a message to the Loom page in `window`. The payload's `kind` says
+/// Pushes a message to the Perihelion page in `window`. The payload's `kind` says
 /// what it is; `trusted` is true only for messages Rust itself generated.
 fn emit<R: Runtime>(app: &tauri::AppHandle<R>, window: &str, kind: &str, data: Value, trusted: bool) {
     let _ = app.emit_to(window, EVENT, serde_json::json!({ "kind": kind, "data": data, "trusted": trusted }));
@@ -76,7 +76,7 @@ fn emit<R: Runtime>(app: &tauri::AppHandle<R>, window: &str, kind: &str, data: V
 
 /// The one command the previewed page may call (see capabilities/preview.json).
 /// It forwards the inspector's message (a picked element, a console line…)
-/// to the Loom page that owns this preview; Loom treats it as untrusted data.
+/// to the Perihelion page that owns this preview; Perihelion treats it as untrusted data.
 #[tauri::command]
 fn event<R: Runtime>(webview: Webview<R>, kind: String, data: Value) -> Result<(), String> {
     // Only preview webviews have this capability, but check anyway.
@@ -125,7 +125,7 @@ pub async fn preview_open<R: Runtime>(caller: Webview<R>, url: String, x: f64, y
             }
             ok
         })
-        // target=_blank and window.open(): never a new Loom window. Local
+        // target=_blank and window.open(): never a new Perihelion window. Local
         // ones open in the preview; anything else is offered to your browser.
         .on_new_window(move |u, _| {
             emit(&popup_app, &popup_owner, "popup", Value::String(u.to_string()), true);
@@ -145,7 +145,7 @@ pub async fn preview_open<R: Runtime>(caller: Webview<R>, url: String, x: f64, y
 }
 
 /// Moves / resizes the preview, or hides it (an overlay like the palette is
-/// open, or the pane is closed). Hiding hands keyboard focus back to Loom.
+/// open, or the pane is closed). Hiding hands keyboard focus back to Perihelion.
 #[tauri::command]
 pub fn preview_bounds<R: Runtime>(caller: Webview<R>, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Result<(), String> {
     let Some(wv) = find(&caller) else { return Ok(()) };
@@ -169,8 +169,8 @@ pub fn preview_control<R: Runtime>(caller: Webview<R>, action: String) -> Result
         "reload" => wv.reload().map_err(|e| e.to_string()),
         "back" => wv.eval("history.back()").map_err(|e| e.to_string()),
         "forward" => wv.eval("history.forward()").map_err(|e| e.to_string()),
-        "picker-on" => wv.eval("window.__loomPreview && window.__loomPreview.picker(true)").map_err(|e| e.to_string()),
-        "picker-off" => wv.eval("window.__loomPreview && window.__loomPreview.picker(false)").map_err(|e| e.to_string()),
+        "picker-on" => wv.eval("window.__perihelionPreview && window.__perihelionPreview.picker(true)").map_err(|e| e.to_string()),
+        "picker-off" => wv.eval("window.__perihelionPreview && window.__perihelionPreview.picker(false)").map_err(|e| e.to_string()),
         "devtools" => {
             wv.open_devtools();
             Ok(())
@@ -191,7 +191,7 @@ pub fn preview_control<R: Runtime>(caller: Webview<R>, action: String) -> Result
 pub fn preview_css<R: Runtime>(caller: Webview<R>, file: String) -> Result<(), String> {
     let Some(wv) = find(&caller) else { return Ok(()) };
     let arg = serde_json::to_string(&file).map_err(|e| e.to_string())?;
-    wv.eval(format!("window.__loomPreview && window.__loomPreview.swapCss({arg})")).map_err(|e| e.to_string())
+    wv.eval(format!("window.__perihelionPreview && window.__perihelionPreview.swapCss({arg})")).map_err(|e| e.to_string())
 }
 
 /// Is the server answering? Returns the HTTP status (any status counts as

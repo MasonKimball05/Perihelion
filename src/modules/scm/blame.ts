@@ -108,7 +108,7 @@ export function blameAtCursor(view: EditorView): { data: BlameData; commit: Blam
 
 // ---------------- the switches ----------------
 
-const KEY = "loom.blameGutter";
+const KEY = "perihelion.blameGutter";
 let gutterOn = (() => {
   try {
     return localStorage.getItem(KEY) === "1";

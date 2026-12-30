@@ -1,9 +1,15 @@
-# Loom
+# Perihelion
 
 A small IDE you can read end to end and change however you like. Tauri
 (Rust) for the OS work, React + CodeMirror 6 for the UI, real language
 servers for code intelligence. Repo Radar's dashboard and KrakenLite's commit
 graph are built in as the **Repos** module.
+
+A perihelion is the point in an orbit closest to the sun. The app goes with
+[Eclipse](https://github.com/MasonKimball05/Eclipse), a web browser, and
+[Umbra](https://github.com/MasonKimball05/umbra), a terminal. It was called Loom
+until January 2027: the first start copies `~/.loom` to `~/.perihelion`, and
+`loom://` links and a project's `.loom` folder still work.
 
 What works today, by area. Every action is also in the command palette (⌘⇧P),
 and every shortcut can be changed in Settings (⌘,).
@@ -23,7 +29,7 @@ and every shortcut can be changed in Settings (⌘,).
   goes away), ⌘S, save on focus loss (opt-in), trailing whitespace trimmed
   on save
 - **Snippets**: type a prefix and pick it from completion; Tab moves through
-  the fields. Your own in `~/.loom/snippets/<language>.json` (⌘⇧P →
+  the fields. Your own in `~/.perihelion/snippets/<language>.json` (⌘⇧P →
   "Configure Your Snippets…"), in VS Code's format, and snippet packs from
   Open VSX (⌘⇧X → Snippets, e.g. Python Snippets 3). ⌘⇧P → "Insert
   Snippet…" lists them all
@@ -38,13 +44,13 @@ and every shortcut can be changed in Settings (⌘,).
   inside of stays at the top as you scroll (click it to go there), and faint
   lines show the nesting. Both go by indentation, so they work in any language
 - **File watching**: the explorer, git colours and ⌘P follow changes made
-  outside Loom (another editor, `git checkout`, a formatter). An open file
+  outside Perihelion (another editor, `git checkout`, a formatter). An open file
   that changed on disk reloads in place (cursor and scroll kept); if you have
   unsaved edits, a bar asks "Reload (discard my edits)" or "Keep mine". A file
   deleted on disk keeps its tab, struck through
 - **Session restore** per folder: tabs and groups, the active tab, each
   file's cursor and scroll position, sidebar and panel layout, and terminals
-  (fresh shells in the folders they were in). Saved in `~/.loom/sessions/`
+  (fresh shells in the folders they were in). Saved in `~/.perihelion/sessions/`
 - ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files,
   every match on a line, in only the files you choose (the … button: `*.ts, src/ui`)
 - **Replace in files** (the arrow beside the search box, or Edit → Replace in
@@ -54,7 +60,7 @@ and every shortcut can be changed in Settings (⌘,).
   function you're in; click a part to go to what's beside it
 - Closing a window or quitting with unsaved files asks: Save All, Don't Save or
   Cancel
-- **Unsaved edits survive a crash**: a copy goes to `~/.loom/unsaved/` about a
+- **Unsaved edits survive a crash**: a copy goes to `~/.perihelion/unsaved/` about a
   second after you type, and comes back as unsaved edits when the folder opens
   again. If the file changed on disk meanwhile, the same bar asks which to keep
 - Files in UTF-16 or Windows-1252 (Latin-1) open and are saved the way they
@@ -108,7 +114,7 @@ and every shortcut can be changed in Settings (⌘,).
   file's problems
 - Pyright is bundled; more come from ⌘⇧X → Languages (basedpyright, Ruff,
   rust-analyzer, YAML, Svelte, Tailwind from Open VSX; clangd, gopls,
-  TypeScript from your Mac). Several servers can serve one language, and Loom
+  TypeScript from your Mac). Several servers can serve one language, and Perihelion
   suggests one the first time you open a file that has none
 - **Claude** (⌘Esc): Claude Code in a sidebar panel, for the open folder.
   Right-click in the editor for "Ask Claude About This", "Explain This",
@@ -150,7 +156,7 @@ and every shortcut can be changed in Settings (⌘,).
 
 ### Running and debugging
 
-- **Run configurations** (⌘R): `.loom/run.json` per project, or detected
+- **Run configurations** (⌘R): `.perihelion/run.json` per project, or detected
   (Django, npm/pnpm/yarn scripts, Cargo, Go, make). Each runs in its own
   terminal tab; ⌘R again restarts it, ⇧⌘. stops it, ⌥⌘R picks another.
   `file.py:12` and Python traceback lines in the terminal are clickable
@@ -175,11 +181,11 @@ and every shortcut can be changed in Settings (⌘,).
   any Go program (pick it from a list of your processes). Stopping detaches
   and leaves the program running
 - **Preview** (⌥⌘P): a browser for your local dev server, docked right of the
-  editor. Loom spots the address your run configuration prints ("Starting
+  editor. Perihelion spots the address your run configuration prints ("Starting
   development server at http://127.0.0.1:8000/") and offers to open it. Back,
   forward, reload, desktop / tablet / phone widths, the page's console and
   failed requests, and the real WebKit Web Inspector. **Select element** (⌘⇧C)
-  then click something on the page: Loom opens the template line that made it
+  then click something on the page: Perihelion opens the template line that made it
   (Django templates, JSX/TSX, HTML, Svelte, Vue), with the other candidates
   listed. Saving reloads the page (after Django's runserver restarts on a .py
   save); a saved .css file swaps in without a reload
@@ -191,16 +197,16 @@ and every shortcut can be changed in Settings (⌘,).
 - **Settings screen** (⌘,): themes with previews, fonts, editor, terminal,
   git and Claude options, keyboard shortcuts (click to record, with clash
   warnings), language servers and modules, all searchable. It edits
-  `~/.loom/settings.json` one key at a time and keeps your comments;
+  `~/.perihelion/settings.json` one key at a time and keeps your comments;
   ⌘⇧P → "Open Settings (JSON)" opens the file itself
-- 20 colour themes (Loom's own, VS Code's built-ins, One Dark, Dracula, Nord,
+- 20 colour themes (Perihelion's own, VS Code's built-ins, One Dark, Dracula, Nord,
   Tokyo Night, Catppuccin, GitHub…) with live preview: ⌘K ⌘T.
   `"autoTheme": true` follows macOS light/dark mode
 - **Extensions** (⌘⇧X): language servers (Languages tab) and VS Code colour
-  themes (Themes tab) from [Open VSX](https://open-vsx.org). Loom copies out
+  themes (Themes tab) from [Open VSX](https://open-vsx.org). Perihelion copies out
   only what it needs; extension code is never run (see below)
-- `~/.loom/style.css`: restyle any part of the UI, applied on save
-- **Your own modules** in `~/.loom/modules/*.js`: commands, sidebar views,
+- `~/.perihelion/style.css`: restyle any part of the UI, applied on save
+- **Your own modules** in `~/.perihelion/modules/*.js`: commands, sidebar views,
   panels, editor menu items, written in plain JavaScript and loaded at
   startup, no rebuild. ⌘⇧P → "New Module…" starts one from a working
   example; saving it reloads. docs/MODULES.md has the details
@@ -234,17 +240,17 @@ npm run app -- -- -- ~/projects/GitHub/Parliament
 ```
 
 `--command=<id>` runs any command at startup, e.g. `--command=repos.dashboard`.
-`loom app.py:12` (or `app.py:12:5`) opens a file at that line and column, so
+`perihelion app.py:12` (or `app.py:12:5`) opens a file at that line and column, so
 `--command=editor.peekDefinition` and friends act on the right spot.
 
-On the Mac, other apps can open things in the Loom that's already running with a
-link: `loom://open?path=/full/path&line=12&col=5` (percent-encoded; `line` and
+On the Mac, other apps can open things in the Perihelion that's already running with a
+link: `perihelion://open?path=/full/path&line=12&col=5` (percent-encoded; `line` and
 `col` are optional). A file goes to the window whose folder holds it, else to a
 new one. A link can only open files and folders, never run a command. Any
-website can send one, so Loom asks before opening a folder you haven't opened
+website can send one, so Perihelion asks before opening a folder you haven't opened
 before. The code is in `src-tauri/src/links.rs` and `src/links.ts`.
 
-`loom://errors?list=…` lists places at the top of the Problems panel, for a terminal
+`perihelion://errors?list=…` lists places at the top of the Problems panel, for a terminal
 to send what a failed command complained about. **F4 / ⇧F4** step through them,
 across files. `list` is percent-encoded JSON: `{"folder": "/full/path", "title":
 "npm test", "items": [{"path": "src/a.ts", "line": 12, "col": 5, "message": "…",
@@ -257,9 +263,9 @@ terminal. It shows when an Umbra that takes `umbra:` links is installed.
 
 ## Updates and releases
 
-An installed release looks for a new version on GitHub a few times a day (**Loom →
+An installed release looks for a new version on GitHub a few times a day (**Perihelion →
 Check for Updates…** looks now), shows what's in it, and restarts into it or puts it
-in when you quit. Nothing goes in unless macOS says it's signed by Loom's maker,
+in when you quit. Nothing goes in unless macOS says it's signed by Perihelion's maker,
 notarized by Apple, and newer. **Help → Release Notes** has every version's notes,
 from [RELEASE_NOTES.md](RELEASE_NOTES.md). Settings → Updates turns the checks off.
 [docs/RELEASES.md](docs/RELEASES.md) says how a release is made.
@@ -272,17 +278,17 @@ npm run tauri build -- --bundles app
 ```
 
 ```bash
-cp -R src-tauri/target/release/bundle/macos/Loom.app /Applications/
+cp -R src-tauri/target/release/bundle/macos/Perihelion.app /Applications/
 ```
 
 ## Preview
 
 `src/modules/preview/` (UI and logic) and `src-tauri/src/preview.rs` (the
 webview). The page is a separate native webview inside the window, not an
-iframe and not Loom's own page, and it only loads local URLs: localhost,
+iframe and not Perihelion's own page, and it only loads local URLs: localhost,
 127.0.0.1, `[::1]`, `*.localhost`, `*.test`. Other links open in your browser.
-Tauri treats it as a remote origin, so it can't call Loom's commands; its one
-allowed call, `preview|event`, forwards the inspector's messages to Loom
+Tauri treats it as a remote origin, so it can't call Perihelion's commands; its one
+allowed call, `preview|event`, forwards the inspector's messages to Perihelion
 (`capabilities/preview.json`). docs/WALKTHROUGH.md §8 has the details.
 
 Locating an element: the injected inspector (`preview_inspector.js`) sends
@@ -296,35 +302,35 @@ scored by which terms it and its neighbours contain, rare terms counting more
 `id="post-42"` also matches `id="post-{{ post.pk }}"`. The best line opens;
 the rest are under **Matches** in the pane (or ⌘⇧P → "Show Source Matches").
 
-Live reload follows saves made in Loom (toggle: the ⚡ button). Templates
+Live reload follows saves made in Perihelion (toggle: the ⚡ button). Templates
 reload once the server answers; `.py` saves first wait for runserver to go
 down and come back; `.css` saves swap the matching `<link>` in place. Pages
 with their own hot reload (Vite, Next) are left alone for JS/CSS saves.
 
 The Web Inspector button needs tauri's `devtools` feature in release builds
 (set in Cargo.toml). It uses a private macOS API: fine for a personal app,
-not allowed on the App Store. It also makes Loom's own UI inspectable.
+not allowed on the App Store. It also makes Perihelion's own UI inspectable.
 
 ## Debugging
 
 `src-tauri/src/dap.rs` starts a debug adapter and moves framed messages (the
 same `Content-Length` framing as LSP, so it reuses `FrameParser`). debugpy's
 adapter talks over stdin/stdout; Delve's `dlv dap` only listens on TCP, so
-Loom starts it on a free port, reads the "listening at" line, and connects
+Perihelion starts it on a free port, reads the "listening at" line, and connects
 (to this machine only). js-debug (Node) is a TCP server too, and it debugs
 each program in a "child session": it sends a `startDebugging` request, and
-Loom opens a second connection to the same server and drives that one
+Perihelion opens a second connection to the same server and drives that one
 (`startChild` in `session.ts`). It's downloaded on first use from its
 GitHub release, pinned to one version and checked against the release's
-SHA-256 (`install_js_debug` in `dap.rs`), into `~/.loom/debug-adapters/`.
+SHA-256 (`install_js_debug` in `dap.rs`), into `~/.perihelion/debug-adapters/`.
 Rust and C use `xcrun lldb-dap` over stdin/stdout; for `"cargo": true`
-configurations Loom runs `cargo build` first (`dap_cargo_build`) and debugs
+configurations Perihelion runs `cargo build` first (`dap_cargo_build`) and debugs
 the binary it reports. Everything else is TypeScript in `src/debug/`:
 `client.ts` (DAP requests, responses, events and reverse requests),
 `session.ts` (the handshake and the paused state), `breakpoints.ts` and
 `editorBreakpoints.ts` (the gutter), and `src/modules/debug/` (the UI).
 
-A debug entry in `.loom/run.json` is one with a `"type"`:
+A debug entry in `.perihelion/run.json` is one with a `"type"`:
 
 ```jsonc
 { "name": "Debug server", "type": "python", "program": "manage.py",
@@ -339,24 +345,24 @@ To debug something that's already running, use `"request": "attach"`:
 ```
 
 A Python program started with `python -m debugpy --listen 5678 …` runs its
-own debug adapter, so Loom connects straight to that port (this machine
+own debug adapter, so Perihelion connects straight to that port (this machine
 only: `dap_connect` refuses other hosts) instead of starting one. A Go attach
 runs Delve in `local` mode against the process id. Either way, Stop
 disconnects without ending the program.
 
-Without one, Loom offers "Debug current file", "Debug Django runserver"
+Without one, Perihelion offers "Debug current file", "Debug Django runserver"
 (with `--noreload`, so the code you're debugging is the code that runs),
 "Debug Django tests", "Debug go run .", "Attach to Python (debugpy on port
 5678)" and "Attach to a Go process…". Your own run configurations show up
 too, as "Debug: <name>", when their command runs one Python script or
 module or `go run <package>` (`debugFromRun` in `src/debug/config.ts`;
 `FOO=1` prefixes become env, Django's runserver gets `--noreload`). Python uses the project's `.venv`
-python; if debugpy isn't installed there, Loom offers
+python; if debugpy isn't installed there, Perihelion offers
 `<python> -m pip install debugpy` in a terminal. Go needs `dlv`
 (`go install github.com/go-delve/delve/cmd/dlv@latest`), and on macOS the
 debugger needs Developer Tools access to control the program: without it
 macOS asks for your password on each launch (`sudo DevToolsSecurity -enable`
-turns that off; Loom tells you, it never changes the setting).
+turns that off; Perihelion tells you, it never changes the setting).
 
 ## Source control
 
@@ -377,7 +383,7 @@ branch, ref and stash name is validated first (`git check-ref-format`).
 Network operations never wait on a password prompt (SSH runs in batch mode),
 and continuing a rebase never opens an editor. While a merge or rebase is
 paused, git leaves markers in `.git` (`MERGE_HEAD`, `rebase-merge/`), which
-Loom reads to show the banner. Conflicts are parsed from the
+Perihelion reads to show the banner. Conflicts are parsed from the
 `<<<<<<< ======= >>>>>>>` markers (`conflicts.ts`, diff3 style included),
 but the editor hides those lines and labels each half in plain words
 instead, because git's "ours/theirs" swap meaning in a rebase:
@@ -391,7 +397,7 @@ instead, because git's "ours/theirs" swap meaning in a rebase:
 Each label also shows the last commit on that side that touched the file
 (subject, author, when). "Show raw markers" switches back to git's view.
 
-Pull requests go through the GitHub CLI (`src-tauri/src/gh.rs`): Loom never
+Pull requests go through the GitHub CLI (`src-tauri/src/gh.rs`): Perihelion never
 sees a GitHub token; `gh auth login` keeps it in the keychain.
 
 A staged diff compares the last commit with the staged copy; a working-tree
@@ -481,7 +487,7 @@ itself; the webview only supplies the prompt and the model name. The answer
 is rendered as Markdown with DOM nodes, never `innerHTML`.
 
 When Claude goes quiet after working, when you leave its view and when it
-exits, Loom re-reads the explorer and git status (so Source Control lists
+exits, Perihelion re-reads the explorer and git status (so Source Control lists
 what it changed) and reloads open tabs that changed on disk and have no
 unsaved edits.
 
@@ -493,13 +499,13 @@ Settings:
 
 If `claude` isn't found or isn't logged in (`claude auth status`), the view
 says so and offers to open a terminal running `claude` so you can sign in
-there. Loom never sees or stores credentials.
+there. Perihelion never sees or stores credentials.
 
 ## Local AI
 
 The Local AI view (the chip in the activity bar) chats with a model served by
 **Ollama**, so nothing leaves your machines. `src-tauri/src/ollama.rs` does
-the HTTP (the page itself may only talk to Loom, per its security policy):
+the HTTP (the page itself may only talk to Perihelion, per its security policy):
 `ollama_models` lists what's pulled, and `ollama_chat` streams one
 `/api/chat` request, each line of Ollama's answer becoming an `ollama-line`
 event. Everything else is TypeScript in `src/modules/local-ai/`.
@@ -524,7 +530,7 @@ editor is never overwritten, including edits made while a change waits for
 your approval. Nothing under `.git` can be written (hooks there run on your
 next commit). "Apply all in this chat" stops asking for the rest of that
 conversation; `"autoApproveEdits": true` stops asking at all, except for
-files that make tools run commands (`.loom/`, `.vscode/`, `.github/`,
+files that make tools run commands (`.perihelion/`, `.vscode/`, `.github/`,
 `.idea/`), which are always shown first. Edits keep a file's CRLF
 line endings. There is no "run a command" tool yet: the model tells you
 what to run.
@@ -549,7 +555,7 @@ Settings:
 - **Through homebase** (simplest if the desktop runs it): homebase passes
   Ollama's chat and model-list endpoints on under `/ollama/`, behind its
   Tailscale-only firewall rule, while Ollama itself stays on 127.0.0.1. Set
-  `"host": "http://my-pc:8090/ollama"`. Loom sends the `X-Homebase`
+  `"host": "http://my-pc:8090/ollama"`. Perihelion sends the `X-Homebase`
   header homebase asks for. homebase also has its own chat page for the
   browser or phone (`/chat.html`).
 - **Straight to Ollama**: on the desktop, make Ollama listen on the network
@@ -559,21 +565,21 @@ Settings:
   its own, so never leave it reachable on a public network.
 
 Either way the model runs on the desktop's GPU; reading and editing files
-happens on the machine Loom runs on.
+happens on the machine Perihelion runs on.
 
 ## Extensions
 
 ### Languages
 
 A VS Code language extension is a small JavaScript client that starts a real
-language server; the command lives in that JavaScript, so Loom can't learn it
+language server; the command lives in that JavaScript, so Perihelion can't learn it
 without running extension code. Instead `src-tauri/src/language_servers.rs`
 keeps a reviewed **catalog**: for each supported extension, which files to
 extract and how to launch the server. Install downloads the right `.vsix`
 (the `darwin-arm64` build for ones that ship binaries, like rust-analyzer and
-Ruff), extracts only those files into `~/.loom/extensions/`, and the server
+Ruff), extracts only those files into `~/.perihelion/extensions/`, and the server
 starts for open files immediately. Entries marked "on this Mac" (clangd from
-Xcode, gopls, typescript-language-server) aren't downloaded; Loom finds them
+Xcode, gopls, typescript-language-server) aren't downloaded; Perihelion finds them
 on PATH and offers the install command in a terminal if they're missing.
 
 `src/lsp/servers.ts` merges the catalog with `"languageServers"` in
@@ -588,12 +594,12 @@ The Extensions view (the four-squares icon, or ⌘⇧X) searches Open VSX's
 Themes category. **Install** downloads the extension's `.vsix` in Rust
 (`src-tauri/src/extensions.rs`), reads `extension/package.json`, and copies
 out only the files listed under `contributes.themes` (plus any base theme
-they `include`) into `~/.loom/extensions/<publisher>.<name>/`. Nothing else is
+they `include`) into `~/.perihelion/extensions/<publisher>.<name>/`. Nothing else is
 unpacked, so an extension's JavaScript never touches the disk, let alone runs.
 Paths that would escape the archive are rejected, and downloads are capped
 at 50 MB (4 MB per theme file).
 
-`src/modules/extensions/convert.ts` maps the VS Code theme onto Loom's
+`src/modules/extensions/convert.ts` maps the VS Code theme onto Perihelion's
 colours (`editor.background` → `bg`, `sideBar.background` → `chrome`, the
 TextMate `keyword` / `string` / `entity.name.function`… rules → syntax), and
 `theme()` in `src/themes.ts` derives anything a theme leaves out. Installed
@@ -621,7 +627,7 @@ installs a pack without the UI.
 
 | Dracula Theme Official | Night Owl |
 |---|---|
-| ![Loom with Dracula](docs/screenshots/extensions-dracula.png) | ![Loom with Night Owl](docs/screenshots/extensions-night-owl.png) |
+| ![Perihelion with Dracula](docs/screenshots/extensions-dracula.png) | ![Perihelion with Night Owl](docs/screenshots/extensions-night-owl.png) |
 
 ## Split editors, file watching and sessions
 
@@ -641,7 +647,7 @@ crate (FSEvents), skips `node_modules`, `target`, `__pycache__`, `.venv` and
 everything in `.git` except `HEAD` and `index`, waits until changes have been
 quiet for 150 ms, and sends the window one `fs-changed` event with every path.
 Like terminals, a watcher belongs to its window. `src/editor/diskSync.ts`
-remembers what Loom last read or wrote for each open file, so its own saves
+remembers what Perihelion last read or wrote for each open file, so its own saves
 (write, then rename) don't count as outside changes.
 
 **Sessions.** `src/sessionData.ts` turns the store into JSON and back (tabs by
@@ -713,7 +719,7 @@ MIT License, © Material Extensions.
 
 `src-tauri/src/repos/{scan,git,ci,history}.rs` are copied from repo-radar
 (only their `use` paths changed). `src/graph/app.js` and `app.css` are
-KrakenLite's UI. Loom's copy of `app.js` has one addition: when it runs inside
+KrakenLite's UI. Perihelion's copy of `app.js` has one addition: when it runs inside
 an iframe it borrows the parent window's Tauri bridge, hides the "← Repo Radar"
-button, and forwards ⌘-shortcuts to Loom. That change is safe to copy back to
+button, and forwards ⌘-shortcuts to Perihelion. That change is safe to copy back to
 krakenlite and repo-radar, which keeps all three identical.

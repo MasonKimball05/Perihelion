@@ -1,4 +1,4 @@
-// Runs the local model on a task with Loom's own agent loop (agent.ts:
+// Runs the local model on a task with Perihelion's own agent loop (agent.ts:
 // the same tools, rules, loop guards and check after changes as the Local AI
 // panel), outside the app, to see how it works and where it goes wrong.
 // homebase's Away queue runs this too.
@@ -46,7 +46,7 @@ describe.skipIf(!task || !dir)("the local model on a task", () => {
       }
     })();
     // messages and tools: exactly what Ollama was sent (the system prompt, the
-    // nudges Loom added, tool results as the model saw them), for training
+    // nudges Perihelion added, tool results as the model saw them), for training
     // (homebase -export-training); items are what the panel shows.
     const c = r.conversation;
     fs.writeFileSync(out, JSON.stringify({ task, model, ms: r.ms, usage: r.usage, items: r.items, messages: c.messages, tools: c.toolsOff ? [] : c.offeredTools(), diff }, null, 1));

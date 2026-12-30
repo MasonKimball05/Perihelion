@@ -1,4 +1,4 @@
-// The Settings module: a graphical editor for ~/.loom/settings.json, opened
+// The Settings module: a graphical editor for ~/.perihelion/settings.json, opened
 // as an editor tab with ⌘, (like VS Code's Settings UI). settings.json stays
 // the source of truth: each control rewrites only its own key and keeps your
 // comments. "Open Settings (JSON)" still opens the file itself.
@@ -7,7 +7,7 @@
 // replaces it, so switching this module off brings the plain file back on ⌘,.
 
 import { registerCommand } from "../../commands";
-import { registerTabView, type LoomModule } from "../../moduleApi";
+import { registerTabView, type PerihelionModule } from "../../moduleApi";
 import { getState } from "../../store";
 import { openView } from "../../workspace";
 import { onRecordKey, rememberStartupModules, revealSection, SettingsView } from "./SettingsView";
@@ -20,7 +20,7 @@ function openSettings(section?: SectionId, search?: string) {
   if (section) revealSection(section, search);
 }
 
-export const settingsUiModule: LoomModule = {
+export const settingsUiModule: PerihelionModule = {
   id: "settings-ui",
   name: "Settings",
   description: `The Settings screen (${displayBinding("Mod-,")}): themes, fonts, editor options, shortcuts, language servers and modules.`,

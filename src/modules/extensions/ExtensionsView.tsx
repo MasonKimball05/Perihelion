@@ -32,7 +32,7 @@ export function shortCount(n: number): string {
 export function ExtensionsView() {
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      const saved = localStorage.getItem("loom.extTab");
+      const saved = localStorage.getItem("perihelion.extTab");
       return TABS.some((t) => t.id === saved) ? (saved as Tab) : "languages";
     } catch {
       return "languages";
@@ -41,7 +41,7 @@ export function ExtensionsView() {
   const pick = (t: Tab) => {
     setTab(t);
     try {
-      localStorage.setItem("loom.extTab", t);
+      localStorage.setItem("perihelion.extTab", t);
     } catch {
       /* not critical */
     }
@@ -125,7 +125,7 @@ function CatalogView({ kind }: { kind: "themes" | "snippets" }) {
     try {
       const ext = await install(r);
       if (kind === "snippets") {
-        if (!ext?.snippets?.length) return toast(`${r.displayName} installed, but it has no snippets Loom can read.`, "error");
+        if (!ext?.snippets?.length) return toast(`${r.displayName} installed, but it has no snippets Perihelion can read.`, "error");
         return toast(`Installed ${ext.displayName}: snippets for ${snippetLanguages(ext)}. Type a prefix in the editor, or ${keyText("palette.commands")} → Insert Snippet.`);
       }
       if (!ext?.themeNames.length) return toast(`${r.displayName} installed, but none of its themes could be read.`, "error");
@@ -143,7 +143,7 @@ function CatalogView({ kind }: { kind: "themes" | "snippets" }) {
     try {
       const inUse = ext.themeNames.includes(activeTheme(getState().settings).name);
       await uninstall(ext.id);
-      toast(inUse ? `Removed ${ext.displayName}. Its theme was in use, so Loom fell back to the default.` : `Removed ${ext.displayName}`);
+      toast(inUse ? `Removed ${ext.displayName}. Its theme was in use, so Perihelion fell back to the default.` : `Removed ${ext.displayName}`);
     } catch (e) {
       toast(`Couldn't remove ${ext.displayName}: ${e}`, "error");
     } finally {
