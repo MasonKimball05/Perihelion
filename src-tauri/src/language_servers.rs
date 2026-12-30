@@ -591,7 +591,7 @@ mod tests {
         if yaml.available {
             // Node.js is on this machine: `node <server> --stdio`.
             assert_eq!(Path::new(yaml.command.as_deref().unwrap()).file_stem().unwrap(), "node"); // (node.exe on Windows)
-            assert_eq!(yaml.args, vec![format!("{}/dist/languageserver.js", dir.display()), "--stdio".to_string()]);
+            assert_eq!(yaml.args, vec![dir.join("dist/languageserver.js").to_string_lossy().into_owned(), "--stdio".to_string()]);
         }
         let ra = all.iter().find(|s| s.id == "rust-analyzer").unwrap();
         assert!(ra.installed_version.is_none() && !ra.available && ra.command.is_none());
