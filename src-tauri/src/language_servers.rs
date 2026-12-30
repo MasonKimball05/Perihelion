@@ -590,7 +590,7 @@ mod tests {
         assert_eq!(yaml.initialization_options["l10nPath"], format!("{}/dist/l10n", dir.display()));
         if yaml.available {
             // Node.js is on this machine: `node <server> --stdio`.
-            assert!(yaml.command.as_deref().unwrap().ends_with("node"));
+            assert_eq!(Path::new(yaml.command.as_deref().unwrap()).file_stem().unwrap(), "node"); // (node.exe on Windows)
             assert_eq!(yaml.args, vec![format!("{}/dist/languageserver.js", dir.display()), "--stdio".to_string()]);
         }
         let ra = all.iter().find(|s| s.id == "rust-analyzer").unwrap();

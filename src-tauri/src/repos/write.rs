@@ -818,6 +818,8 @@ mod tests {
             r.git(&["config", "user.name", "t"]);
             r.git(&["config", "user.email", "t@t"]);
             r.git(&["config", "commit.gpgsign", "false"]);
+            // Git for Windows turns on autocrlf by default; the tests compare exact bytes.
+            r.git(&["config", "core.autocrlf", "false"]);
             r
         }
         fn git(&self, args: &[&str]) -> String {
@@ -1351,27 +1353,29 @@ mod tests {
 
     #[test]
     fn ignores_files_extensions_and_folders_and_undoes_it() {
+        // Windows has no * in file names.
+        let odd = if cfg!(windows) { "notes #1 [draft].md" } else { "notes #1 [draft]*.md" };
         let r = TempRepo::new();
         r.write("keep.txt", "k\n");
         stage(&r.0, &paths(&["keep.txt"])).unwrap();
         commit(&r.0, "base", false).unwrap();
         fs::create_dir_all(r.0.join("logs")).unwrap();
         r.write("logs/run.log", "x\n");
-        r.write("notes #1 [draft]*.md", "y\n");
+        r.write(odd, "y\n");
         r.write("debug.tmp", "z\n");
         let untracked = |r: &TempRepo| history::status(&r.0).unwrap().unstaged.into_iter().map(|f| f.path).collect::<Vec<_>>();
         // A file whose name has wildcard characters matches only itself.
-        let p = ignore(&r.0, "notes #1 [draft]*.md", "file").unwrap();
-        assert!(!untracked(&r).contains(&"notes #1 [draft]*.md".to_string()));
+        let p = ignore(&r.0, odd, "file").unwrap();
+        assert!(!untracked(&r).contains(&odd.to_string()));
         assert_eq!(ignore(&r.0, "debug.tmp", "ext").unwrap(), "*.tmp");
         assert_eq!(ignore(&r.0, "logs/run.log", "dir").unwrap(), "/logs/");
         assert_eq!(untracked(&r), vec![".gitignore".to_string()]);
         // Undo the first one: the file shows up again, the others stay ignored.
         unignore(&r.0, &p).unwrap();
-        assert!(untracked(&r).contains(&"notes #1 [draft]*.md".to_string()));
+        assert!(untracked(&r).contains(&odd.to_string()));
         assert_eq!(fs::read_to_string(r.0.join(".gitignore")).unwrap(), "*.tmp\n/logs/\n");
         assert!(ignore(&r.0, "keep.txt", "file").is_err());  // tracked
-        assert!(ignore(&r.0, "notes #1 [draft]*.md", "dir").is_err());  // not in a folder
+        assert!(ignore(&r.0, odd, "dir").is_err());  // not in a folder
     }
 
     #[test]

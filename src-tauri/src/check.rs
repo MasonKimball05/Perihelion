@@ -120,12 +120,11 @@ pub async fn run_check(root: String, command: String, timeout_secs: Option<u64>)
     tauri::async_runtime::spawn_blocking(move || run(Path::new(&root), &command, timeout)).await.map_err(|e| e.to_string())?
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
     #[test]
-    #[cfg(unix)]
     fn runs_in_the_folder_and_reports_the_exit() {
         let t = tempfile::tempdir().unwrap();
         std::fs::write(t.path().join("a.txt"), "x").unwrap();
@@ -138,7 +137,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn stops_at_the_time_limit() {
         let t = tempfile::tempdir().unwrap();
         let r = run(t.path(), "sleep 30", Duration::from_millis(300)).unwrap();
