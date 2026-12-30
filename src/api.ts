@@ -60,6 +60,7 @@ export const sessionReset = () => invoke<void>("session_reset");
 export const workspaceGit = (root: string) =>
   isRemote(root) ? Promise.resolve<WorkspaceGit>({ top: null, branch: null, changes: {} }) : invoke<WorkspaceGit>("workspace_git", { root });
 /** Watches the workspace for this window (replacing its previous folder); changes arrive as `fs-changed`. */
+export const watchStop = () => invoke<void>("watch_stop");
 export const watchStart = (root: string) =>
   // Nothing to watch here for a remote folder (stop the previous folder's watcher).
   isRemote(root) ? invoke<void>("watch_stop") : invoke<void>("watch_start", { root });

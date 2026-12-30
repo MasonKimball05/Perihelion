@@ -1,0 +1,29 @@
+
+running 4 tests
+test tests::later ... ignored, slow
+test tests::good ... ok
+test tests::panics - should panic ... ok
+test tests::bad ... FAILED
+
+failures:
+
+---- tests::bad stdout ----
+hi
+
+thread 'tests::bad' (34581658) panicked at src/lib.rs:6:32:
+assertion `left == right` failed: sum
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bad
+
+test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

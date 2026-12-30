@@ -15,6 +15,7 @@ import { openView } from "../../workspace";
 import { basename } from "../../api";
 import { chunkSelection, fingerprint } from "./hunks";
 import { applyLines, getScm, onScmChange, refreshScm, versions } from "./state";
+import { displayBinding } from "../../keys";
 
 interface Changes {
   top: string;
@@ -158,7 +159,7 @@ class Peek extends WidgetType {
     };
     const close = () => view.dispatch({ effects: setPeek.of(null) });
     const stage = btn("Stage", "Stage just this change", () => stageChunk(view, this.path, ch, chunk), "primary");
-    const revert = btn("Revert", "Put the staged version of these lines back in the editor (⌘Z undoes it)", () => revertChunk(view, ch, chunk));
+    const revert = btn("Revert", `Put the staged version of these lines back in the editor (${displayBinding("Mod-z")} undoes it)`, () => revertChunk(view, ch, chunk));
     const diff = btn("Open diff", "Open this file's diff", () => {
       close();
       const s = getScm();

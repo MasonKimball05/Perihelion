@@ -231,6 +231,11 @@ pub fn js_debug_server() -> Option<String> {
     p.is_file().then(|| p.to_string_lossy().into_owned())
 }
 
+/// The checksum in what `shasum` or `certutil` printed: the only word that's 64 hex digits.
+fn sha256_in(out: &str) -> String {
+    out.split_whitespace().find(|w| w.len() == 64 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or_default().to_ascii_lowercase()
+}
+
 /// Downloads, verifies and unpacks js-debug into ~/.loom/debug-adapters.
 pub fn install_js_debug() -> Result<String, String> {
     let url = format!("https://github.com/microsoft/vscode-js-debug/releases/download/v{JS_DEBUG_VERSION}/js-debug-dap-v{JS_DEBUG_VERSION}.tar.gz");
@@ -241,9 +246,14 @@ pub fn install_js_debug() -> Result<String, String> {
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let archive = parent.join(format!(".js-debug-{JS_DEBUG_VERSION}.tar.gz"));
     std::fs::write(&archive, &bytes).map_err(|e| e.to_string())?;
-    // macOS's own shasum and tar: no new dependencies for a one-off install.
-    let sum = Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(&archive).output().map_err(|e| e.to_string())?;
-    let got = String::from_utf8_lossy(&sum.stdout).split_whitespace().next().unwrap_or_default().to_string();
+    // The system's own tools (Windows has both too): no new dependencies for a one-off install.
+    let mut sum = if cfg!(windows) { Command::new("certutil") } else { Command::new("/usr/bin/shasum") };
+    if cfg!(windows) {
+        sum.arg("-hashfile").arg(&archive).arg("SHA256");
+    } else {
+        sum.args(["-a", "256"]).arg(&archive);
+    }
+    let got = sha256_in(&String::from_utf8_lossy(&sum.output().map_err(|e| e.to_string())?.stdout));
     if got != JS_DEBUG_SHA256 {
         let _ = std::fs::remove_file(&archive);
         return Err(format!("the download didn't match the expected checksum (got {got}); not installing it"));
@@ -251,7 +261,7 @@ pub fn install_js_debug() -> Result<String, String> {
     let tmp = parent.join(format!(".installing-js-debug-{JS_DEBUG_VERSION}"));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let out = Command::new("/usr/bin/tar").arg("-xzf").arg(&archive).arg("-C").arg(&tmp).output().map_err(|e| e.to_string())?;
+    let out = Command::new(if cfg!(windows) { "tar" } else { "/usr/bin/tar" }).arg("-xzf").arg(&archive).arg("-C").arg(&tmp).output().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&archive);
     if !out.status.success() {
         return Err(format!("couldn't unpack js-debug: {}", String::from_utf8_lossy(&out.stderr).trim()));
@@ -310,6 +320,50 @@ pub fn cargo_build(cwd: &str, bin: Option<&str>) -> Result<Vec<CargoBinary>, Str
     Ok(cargo_binaries(&String::from_utf8_lossy(&out.stdout)))
 }
 
+/// A program holding tests, for debugging one of them.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct CargoTests {
+    pub path: String,
+    /// Its package's folder, where cargo runs it.
+    pub cwd: String,
+    /// The tests in it whose name contains the one asked for.
+    pub tests: Vec<String>,
+}
+
+/// The test programs in cargo's `--message-format=json` output, with their packages' folders.
+fn cargo_test_programs(stdout: &str) -> Vec<(String, String)> {
+    let json = stdout.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+    json.filter(|v| v.pointer("/profile/test").and_then(|t| t.as_bool()) == Some(true))
+        .filter_map(|v| {
+            let program = v.get("executable")?.as_str()?.to_string();
+            let folder = std::path::Path::new(v.get("manifest_path")?.as_str()?).parent()?.to_path_buf();
+            Some((crate::platform::normalize(&program), crate::platform::web_path(folder)))
+        })
+        .collect()
+}
+
+/// Builds the tests in `cwd` and finds those called `name`.
+pub fn cargo_tests(cwd: &str, name: &str) -> Result<Vec<CargoTests>, String> {
+    let out = Command::new("cargo")
+        .args(["test", "--no-run", "--message-format=json-render-diagnostics"])
+        .current_dir(cwd)
+        .output()
+        .map_err(|e| format!("couldn't run cargo: {e}. Is Rust installed?"))?;
+    if !out.status.success() {
+        return Err(format!("the tests don't build:\n{}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let mut found = Vec::new();
+    for (path, cwd) in cargo_test_programs(&String::from_utf8_lossy(&out.stdout)) {
+        // The test program lists its own tests: "tests::adds: test".
+        let Ok(list) = Command::new(&path).args(["--list", "--format", "terse"]).current_dir(&cwd).output() else { continue };
+        let tests: Vec<String> = String::from_utf8_lossy(&list.stdout).lines().filter_map(|l| l.strip_suffix(": test")).filter(|t| t.contains(name)).map(String::from).collect();
+        if !tests.is_empty() {
+            found.push(CargoTests { path, cwd, tests });
+        }
+    }
+    Ok(found)
+}
+
 /// One of the user's own running programs, for "Attach to a process…".
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct Process {
@@ -366,6 +420,21 @@ mod tests {
         assert_eq!(parse_ps_line("17 zsh -zsh").map(|p| (p.pid, p.name)), Some((17, "zsh".into())));
         assert_eq!(parse_ps_line("not a pid"), None);
         assert!(!processes().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reads_a_checksum_from_either_system() {
+        let sum = "27dab92937ec1ab35821ae955aac867544fe06a1b6307229049f2d789af10968";
+        assert_eq!(sha256_in(&format!("{sum}  /Users/me/a.tar.gz\n")), sum);
+        assert_eq!(sha256_in(&format!("SHA256 hash of C:\\a.tar.gz:\r\n{}\r\nCertUtil: -hashfile command completed successfully.\r\n", sum.to_uppercase())), sum);
+        assert_eq!(sha256_in("nothing"), "");
+    }
+
+    #[test]
+    fn finds_cargo_test_programs() {
+        let line = |test: bool, exe: &str| format!(r#"{{"reason":"compiler-artifact","manifest_path":"/w/c/Cargo.toml","profile":{{"test":{test}}},"executable":{exe}}}"#);
+        let out = [line(false, "null"), line(true, r#""/t/c-01""#), line(false, r#""/t/bin""#), r#"{"reason":"build-finished"}"#.into()].join("\n");
+        assert_eq!(cargo_test_programs(&out), vec![("/t/c-01".to_string(), "/w/c".to_string())]);
     }
 
     #[test]

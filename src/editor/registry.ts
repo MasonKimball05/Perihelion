@@ -44,6 +44,16 @@ export function docChanged(path: string) {
   for (const f of docListeners) f(path);
 }
 
+/** Told a tab's id when the cursor moves in its editor, or the editor has just opened. */
+const cursorListeners = new Set<(tabId: string) => void>();
+export function onCursorMoved(f: (tabId: string) => void) {
+  cursorListeners.add(f);
+  return () => void cursorListeners.delete(f);
+}
+export function cursorMoved(tabId: string) {
+  for (const f of cursorListeners) f(tabId);
+}
+
 export function activeEditor(): EditorView | undefined {
   const id = getState().active;
   return id ? editors.get(id) : undefined;

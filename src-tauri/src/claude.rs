@@ -150,6 +150,8 @@ impl Runs {
         let mut child = Command::new(crate::platform::program(command))
             .args(quick_args(model))
             .current_dir(cwd)
+            // Set when Loom was started from a Claude Code session; this run isn't part of it.
+            .env_remove("CLAUDE_CODE_ENTRYPOINT")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

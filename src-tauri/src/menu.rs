@@ -27,6 +27,8 @@ pub struct TopMenu {
 }
 
 const PREFIX: &str = "cmd:";
+#[cfg(not(target_os = "macos"))]
+const QUIT: &str = "quit";
 
 fn role<R: Runtime>(app: &AppHandle<R>, role: &str, label: Option<&str>) -> tauri::Result<Option<PredefinedMenuItem<R>>> {
     Ok(Some(match role {
@@ -35,6 +37,8 @@ fn role<R: Runtime>(app: &AppHandle<R>, role: &str, label: Option<&str>) -> taur
         "hide" => PredefinedMenuItem::hide(app, label)?,
         "hideOthers" => PredefinedMenuItem::hide_others(app, label)?,
         "showAll" => PredefinedMenuItem::show_all(app, label)?,
+        // On macOS the system asks the app first (unsaved.rs). Elsewhere it would just end.
+        #[cfg(target_os = "macos")]
         "quit" => PredefinedMenuItem::quit(app, label)?,
         "undo" => PredefinedMenuItem::undo(app, label)?,
         "redo" => PredefinedMenuItem::redo(app, label)?,
@@ -54,6 +58,10 @@ fn fill<R: Runtime>(app: &AppHandle<R>, menu: &Submenu<R>, items: &[Item]) -> ta
     for item in items {
         match item {
             Item::Separator => menu.append(&PredefinedMenuItem::separator(app)?)?,
+            #[cfg(not(target_os = "macos"))]
+            Item::Role { role: r, label } if r == "quit" => {
+                menu.append(&MenuItem::with_id(app, QUIT, label.as_deref().unwrap_or("Exit"), true, None::<&str>)?)?;
+            }
             Item::Role { role: r, label } => {
                 if let Some(it) = role(app, r, label.as_deref())? {
                     menu.append(&it)?;
@@ -112,7 +120,14 @@ pub fn window_toggle_fullscreen(window: tauri::WebviewWindow) -> Result<(), Stri
 }
 
 /// A menu click: tell the focused window (or the first one) which command to run.
-pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+pub fn on_event(app: &AppHandle, event: MenuEvent) {
+    #[cfg(not(target_os = "macos"))]
+    if event.id().0 == QUIT {
+        if crate::unsaved::may_quit(app) {
+            app.exit(0);
+        }
+        return;
+    }
     let Some(id) = event.id().0.strip_prefix(PREFIX) else { return };
     let windows = app.webview_windows();
     let target = windows.values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| windows.values().next());

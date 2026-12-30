@@ -10,6 +10,7 @@ import type { CiRun, CiState, Repo, ScanResult } from "./types";
 import { openFolder, openFolderInNewWindow } from "../../workspace";
 import { openHistory } from "./index";
 import "./repos.css";
+import { isWindows } from "../../platform";
 
 type Filter = "all" | "attention" | FlagId;
 
@@ -245,7 +246,7 @@ function RepoRow({ row, ci, onHistory }: { row: Row; ci?: CiState; onHistory: ()
         <button className="icon" title="History: commit graph and diffs" onClick={onHistory}>
           ⎇
         </button>
-        <button className="icon" title="Show in Finder" onClick={() => revealItemInDir(repo.path)}>
+        <button className="icon" title={isWindows ? "Show in File Explorer" : "Show in Finder"} onClick={() => revealItemInDir(repo.path)}>
           ⌕
         </button>
         {repo.github && (

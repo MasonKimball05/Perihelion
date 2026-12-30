@@ -77,6 +77,39 @@ fn options(id: &str) -> (Value, Value) {
             json!({ "l10nPath": "${ext}/dist/l10n" }),
             json!({ "yaml": { "validate": true, "hover": true, "completion": true, "format": { "enable": true }, "schemaStore": { "enable": true } } }),
         ),
+        // Off unless asked for: what each name is, for richer colors.
+        // Inline hints too (Loom's own setting decides which are shown).
+        "gopls" => {
+            let hints = json!({ "assignVariableTypes": true, "compositeLiteralFields": true, "parameterNames": true, "rangeVariableTypes": true });
+            let settings = json!({ "semanticTokens": true, "hints": hints });
+            (settings.clone(), json!({ "gopls": settings }))
+        }
+        "typescript" => (
+            json!({ "preferences": {
+                "includeInlayParameterNameHints": "literals",
+                "includeInlayVariableTypeHints": true,
+                "includeInlayVariableTypeHintsWhenTypeMatchesName": false,
+                "includeInlayFunctionParameterTypeHints": true,
+                "includeInlayFunctionLikeReturnTypeHints": true,
+                "includeInlayPropertyDeclarationTypeHints": true,
+            } }),
+            Value::Null,
+        ),
+        // It does nothing until it's told all of these. "probe" leaves out files the
+        // project's ESLint can't read, such as TypeScript without a parser for it.
+        "eslint" => (
+            Value::Null,
+            json!({
+                "validate": "probe",
+                "run": "onType",
+                "problems": {},
+                "rulesCustomizations": [],
+                "codeAction": { "disableRuleComment": { "enable": true, "location": "separateLine" }, "showDocumentation": { "enable": true } },
+                "codeActionOnSave": { "mode": "all" },
+                "options": {},
+                "workingDirectory": { "mode": "location" },
+            }),
+        ),
         "basedpyright" => (
             Value::Null,
             // Its default ("recommended") flags every unknown type; "standard" matches pyright.
@@ -236,13 +269,30 @@ pub fn catalog() -> Vec<Recipe> {
             experimental: false,
             root_markers: &[],
         },
+        // After TypeScript: that's the one to suggest first for these languages.
+        Recipe {
+            id: "eslint",
+            label: "ESLint",
+            description: "The project's own ESLint rules for JavaScript and TypeScript, with its fixes. Uses the ESLint installed in the project.",
+            languages: &["javascript", "javascriptreact", "typescript", "typescriptreact"],
+            source: OpenVsx { publisher: "dbaeumer", name: "vscode-eslint", per_platform: false, extract: &["server/out/"] },
+            launch: Node("server/out/eslintServer.js"),
+            args: &["--stdio"],
+            replaces: &[],
+            experimental: false,
+            root_markers: &[
+                "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts",
+                ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yaml", ".eslintrc.yml", ".eslintrc",
+            ],
+        },
     ]
 }
 
 /// A program on PATH, like `which`. Loom adopts the login shell's PATH at
 /// startup (shell_env.rs), so Homebrew and ~/go/bin are included.
 pub fn which(program: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH")?.to_str()?.split(':').map(|d| Path::new(d).join(program)).find(|p| is_executable(p))
+    let names = if cfg!(windows) { vec![format!("{program}.exe"), format!("{program}.cmd")] } else { vec![program.to_string()] };
+    std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|d| names.iter().map(move |n| d.join(n)).collect::<Vec<_>>()).find(|p| is_executable(p))
 }
 
 fn is_executable(p: &Path) -> bool {

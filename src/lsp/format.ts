@@ -19,6 +19,7 @@ import { lspManager } from "./manager";
 import { toLsp } from "./positions";
 import { applyEditsToView } from "./apply";
 import type { TextEdit } from "./edits";
+import { keyText } from "../commands";
 
 /** FormattingOptions from settings, honouring "[python]": { "tabSize": … } blocks. */
 function options(languageId: string) {
@@ -69,7 +70,7 @@ export async function formatDocument(view: EditorView, path: string, o: FormatOp
   const [server] = await lspManager.handles(path, capability);
   if (!server) {
     if (o.range) return formatDocument(view, path, { quiet: o.quiet }); // no range formatter: do the whole file
-    if (!o.quiet) toast(`No language server formats ${lang.name} here${lang.id === "python" ? " (install Ruff from ⌘⇧X → Languages)" : ""}.`);
+    if (!o.quiet) toast(`No language server formats ${lang.name} here${lang.id === "python" ? ` (install Ruff from ${keyText("view.extensions")} → Languages)` : ""}.`);
     return false;
   }
   const before = view.state.doc;

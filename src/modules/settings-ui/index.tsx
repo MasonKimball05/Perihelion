@@ -13,6 +13,7 @@ import { openView } from "../../workspace";
 import { onRecordKey, rememberStartupModules, revealSection, SettingsView } from "./SettingsView";
 import type { SectionId } from "./schema";
 import "./settings-ui.css";
+import { displayBinding } from "../../keys";
 
 function openSettings(section?: SectionId, search?: string) {
   openView("settings", "Settings");
@@ -22,7 +23,7 @@ function openSettings(section?: SectionId, search?: string) {
 export const settingsUiModule: LoomModule = {
   id: "settings-ui",
   name: "Settings",
-  description: "The Settings screen (⌘,): themes, fonts, editor options, shortcuts, language servers and modules.",
+  description: `The Settings screen (${displayBinding("Mod-,")}): themes, fonts, editor options, shortcuts, language servers and modules.`,
   activate() {
     rememberStartupModules(getState().settings.disabledModules);
     registerTabView({ id: "settings", component: ({ active }) => <SettingsView active={active} /> });

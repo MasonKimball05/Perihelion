@@ -37,6 +37,16 @@ export interface Settings {
   indentGuides: boolean;
   /** Keep the lines you're inside of (class, function, if…) at the top while scrolling. */
   stickyScroll: boolean;
+  /** What the first window shows: the folder you had open last, or the home screen. */
+  startup: "lastFolder" | "home";
+  /** The path to the file, and to the code the cursor is in, above the editor. */
+  breadcrumbs: boolean;
+  /** Light up the other uses of the symbol under the cursor. */
+  symbolHighlight: boolean;
+  /** Color names by what the language server says they are (semantic tokens). */
+  semanticColors: boolean;
+  /** Small text the language server adds between the code: parameter names, or types too. */
+  inlayHints: "off" | "names" | "all";
   /** One click in the explorer or search shows a file in a tab the next one reuses. */
   previewTabs: boolean;
   /** Colour (), [] and {} by how deeply they're nested (rainbow brackets). */
@@ -66,8 +76,8 @@ export interface Settings {
    */
   languageServers: Record<string, LanguageServer | null>;
   terminal: { fontSize: number; shell: string };
-  /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers. */
-  claude: { command: string; quickModel: string };
+  /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers; `reviewModel` reviews your changes. */
+  claude: { command: string; quickModel: string; reviewModel: string };
   /**
    * The Local AI module: a model run by Ollama. `host` is where Ollama listens
    * (another machine works too, e.g. over Tailscale); `contextLength` is
@@ -104,6 +114,11 @@ export const DEFAULT_SETTINGS: Settings = {
   rulers: [],
   indentGuides: true,
   stickyScroll: true,
+  startup: "lastFolder",
+  breadcrumbs: true,
+  symbolHighlight: true,
+  semanticColors: true,
+  inlayHints: "all",
   previewTabs: true,
   bracketColors: true,
   fileIcons: true,
@@ -119,7 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
     python: { command: "pyright-langserver", args: ["--stdio"] },
   },
   terminal: { fontSize: 13, shell: "" },
-  claude: { command: "claude", quickModel: "haiku" },
+  claude: { command: "claude", quickModel: "haiku", reviewModel: "sonnet" },
   localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" },
   repos: { root: "" },
   updates: { check: true, installOnQuit: false },

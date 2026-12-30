@@ -8,6 +8,7 @@ import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./styles.css";
+import { Boundary } from "./ui/Boundary";
 import { isWindows } from "./platform";
 
 // Windows has a native title bar (no traffic lights to leave room for): see styles.css.
@@ -15,7 +16,11 @@ if (isWindows) document.documentElement.dataset.os = "windows";
 
 // No <React.StrictMode>: in development it mounts components twice, which
 // would start two shells per terminal and two language servers.
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<App />);
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <Boundary name="Loom">
+    <App />
+  </Boundary>,
+);
 
 // Loom keeps its state in plain modules (store.ts, the module registry), which
 // React Fast Refresh can't hot-swap safely. So in development a code change

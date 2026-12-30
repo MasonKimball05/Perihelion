@@ -14,6 +14,7 @@ import { openFile, openFolder, openFolderInNewWindow, openView } from "../../wor
 import { ICONS } from "../../ui/Icon";
 import { ReposDashboard } from "./ReposDashboard";
 import { reposRootFrom } from "./root";
+import { pressable } from "../../ui/pressable";
 
 const currentReposRoot = async () => reposRootFrom(getState().settings.repos.root, await api.paths());
 
@@ -79,7 +80,7 @@ function ReposSidebar() {
       <div className="tree">
         {repos.map((r) => (
           <div key={r} className="tree-row repo-row" title={`${root}/${r}`}>
-            <span className="tree-name" onClick={() => openFolder(`${root}/${r}`)}>
+            <span className="tree-name" {...pressable(() => openFolder(`${root}/${r}`))}>
               {r}
             </span>
             <button className="icon-btn small" title="Open in new window" onClick={() => openFolderInNewWindow(`${root}/${r}`)}>

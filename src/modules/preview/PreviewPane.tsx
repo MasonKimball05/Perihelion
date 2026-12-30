@@ -13,6 +13,8 @@ import { DEVICE_WIDTH, type Device } from "./url";
 import { closePreview, navigate, openCandidate, reload, setPicking, viewport } from "./controller";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import "./preview.css";
+import { keyText, withKey } from "../../commands";
+import { pressable } from "../../ui/pressable";
 
 const PATHS = {
   back: "M15 18l-6-6 6-6",
@@ -199,7 +201,7 @@ function Toolbar({ s }: { s: PreviewState }) {
         />
         {s.waiting && <span className="preview-pill">waiting for server…</span>}
       </form>
-      <button className={`icon-btn ${s.picking ? "on accent" : ""}`} title="Select an element to locate in code (⌘⇧C)" disabled={!ready} onClick={() => setPicking(!s.picking)}>
+      <button className={`icon-btn ${s.picking ? "on accent" : ""}`} title={withKey("Select an element to locate in code", "preview.pick")} disabled={!ready} onClick={() => setPicking(!s.picking)}>
         <PreviewIcon name="pick" />
       </button>
       <span className="preview-group">
@@ -228,7 +230,7 @@ function Toolbar({ s }: { s: PreviewState }) {
       <button className="icon-btn" title="Open in your browser" disabled={!s.url} onClick={() => openUrl(s.url)}>
         <PreviewIcon name="external" size={14} />
       </button>
-      <button className="icon-btn" title="Close the preview (⌥⌘P)" onClick={closePreview}>
+      <button className="icon-btn" title={withKey("Close the preview", "preview.toggle")} onClick={closePreview}>
         <PreviewIcon name="close" size={14} />
       </button>
     </div>
@@ -244,7 +246,7 @@ function Placeholder({ s }: { s: PreviewState }) {
         <div>
           Waiting for <code>{s.waiting}</code>
         </div>
-        <div className="muted">Start your dev server (⌘R runs the selected run configuration). The page opens as soon as it answers.</div>
+        <div className="muted">Start your dev server ({keyText("run.run")} runs the selected run configuration). The page opens as soon as it answers.</div>
       </div>
     );
   }
@@ -316,7 +318,7 @@ function ConsoleList({ entries }: { entries: ConsoleEntry[] }) {
 function MatchList({ s }: { s: PreviewState }) {
   const root = useStore((x) => x.root);
   const m = s.matches;
-  if (!m) return <div className="muted preview-drawer-empty">Click the crosshair (⌘⇧C), then an element on the page: Loom opens the template that produced it and lists other candidates here.</div>;
+  if (!m) return <div className="muted preview-drawer-empty">Click the crosshair ({keyText("preview.pick")}), then an element on the page: Loom opens the template that produced it and lists other candidates here.</div>;
   return (
     <>
       <div className="preview-picked" title={m.element.startTag}>
@@ -325,7 +327,7 @@ function MatchList({ s }: { s: PreviewState }) {
       </div>
       {!m.candidates.length && <div className="muted preview-drawer-empty">No template or component in {root ? basename(root) : "the workspace"} matches this element.</div>}
       {m.candidates.map((c, i) => (
-        <div key={`${c.path}:${c.line}`} className={`preview-match ${i === m.current ? "current" : ""}`} onClick={() => openCandidate(i)}>
+        <div key={`${c.path}:${c.line}`} className={`preview-match ${i === m.current ? "current" : ""}`} {...pressable(() => openCandidate(i), { selected: i === m.current })}>
           <div className="preview-match-head">
             <span className="preview-match-path">
               {c.path}:{c.line}

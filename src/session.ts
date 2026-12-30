@@ -11,6 +11,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as api from "./api";
+import { restoreBackups } from "./backup";
 import { getState, subscribe, update, type State } from "./store";
 import { editors } from "./editor/registry";
 import { newGroupId, seenGroupId } from "./editor/groups";
@@ -18,6 +19,7 @@ import { watchWorkspace } from "./editor/diskSync";
 import { parseSession, serializeSession, sessionToState, type Position } from "./sessionData";
 import { restoreTerminals, terminalControl } from "./modules/terminal/TerminalPanel";
 import { newTabId } from "./workspace";
+import { installUnsaved, mayLeave } from "./unsaved";
 import { onSessionPartChange, restoreParts, snapshotParts } from "./sessionParts";
 
 /** Where restored editors should put their cursor and scroll once they mount. */
@@ -85,6 +87,7 @@ export async function afterFolderOpen(root: string) {
     if (data.panelVisible && data.terminals.length) restoreTerminals(data.terminals, data.activeTerminal);
     lastWritten.set(root, JSON.stringify(data));
   }
+  await restoreBackups(root);
   restoreParts(data?.parts, root);
   suspended = false;
 }
@@ -135,11 +138,13 @@ export function installSessionSaving() {
   onSessionPartChange(scheduleSessionSave);
   setInterval(() => void saveSession(), 15_000);
   getCurrentWindow()
-    .onCloseRequested(async () => {
+    .onCloseRequested(async (event) => {
+      if (!(await mayLeave("Close this window?"))) return event.preventDefault();
       clearTimeout(timer);
       await saveSession();
     })
     .catch(() => {});
+  installUnsaved(saveSession);
   // Reload Window: no time to wait, but the request usually gets out.
   window.addEventListener("beforeunload", () => void saveSession());
 }

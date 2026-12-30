@@ -24,7 +24,9 @@ import { EditorGroups } from "./EditorGroups";
 import { Palette } from "./Palette";
 import { DialogHost } from "./Dialog";
 import { Welcome } from "./Welcome";
+import { Boundary } from "./Boundary";
 import { Icon, ICONS } from "./Icon";
+import { keyText, withKey } from "../commands";
 
 export function Shell() {
   const root = useStore((s) => s.root);
@@ -73,7 +75,9 @@ export function Shell() {
           )}
         </section>
         {registry.sidePanes.map((p) => (
-          <p.component key={p.id} />
+          <Boundary key={p.id} name="This side view">
+            <p.component />
+          </Boundary>
         ))}
       </div>
       <StatusBar />
@@ -105,19 +109,19 @@ function TitleBar() {
       <button className="command-pill" onClick={() => update({ palette: { mode: "files" } })} title="Go to a file, or type > for commands">
         <Icon d={ICONS.search} size={14} />
         <span>{root ? `Search ${basename(root)}` : "Search"}</span>
-        <kbd>⌘P</kbd>
+        <kbd>{keyText("palette.files")}</kbd>
       </button>
       <div className="title-actions" data-tauri-drag-region>
         <button
           className={`icon-btn ${sidebarVisible ? "on" : ""}`}
-          title="Toggle sidebar (⌘B)"
+          title={withKey("Toggle sidebar", "view.toggleSidebar")}
           onClick={() => update((s) => ({ sidebarVisible: !s.sidebarVisible }))}
         >
           <Icon d={ICONS.sidebar} size={16} />
         </button>
         <button
           className={`icon-btn ${panelVisible ? "on" : ""}`}
-          title="Toggle terminal (⌃`)"
+          title={withKey("Toggle terminal", "terminal.toggle")}
           onClick={() => update((s) => ({ panelVisible: !s.panelVisible }))}
         >
           <Icon d={ICONS.panel} size={16} />
@@ -178,7 +182,9 @@ function SidebarContent() {
       {registry.sidebar.map((v) => (
         <div key={v.id} className="sidebar-view" style={{ display: v.id === id ? "flex" : "none" }}>
           <div className="sidebar-title">{v.title}</div>
-          <v.component />
+          <Boundary name={v.title}>
+            <v.component />
+          </Boundary>
         </div>
       ))}
     </>
@@ -204,7 +210,9 @@ function PanelContent() {
       </div>
       {registry.panels.map((p) => (
         <div key={p.id} className="panel-view" style={{ display: p.id === id ? "flex" : "none" }}>
-          <p.component />
+          <Boundary name={p.title}>
+            <p.component />
+          </Boundary>
         </div>
       ))}
     </>
@@ -219,7 +227,9 @@ function StatusBar() {
           {registry.status
             .filter((s) => s.align === side)
             .map((s) => (
-              <s.component key={s.id} />
+              <Boundary key={s.id} name="Part of this bar" small>
+                <s.component />
+              </Boundary>
             ))}
         </div>
       ))}

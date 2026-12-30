@@ -4,7 +4,7 @@
 
 import { EDIT_COMMANDS } from "./editCommands";
 import { useSyncExternalStore } from "react";
-import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord } from "../../commands";
+import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord, withKey } from "../../commands";
 import { displayBinding, normalize } from "../../keys";
 import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
 import { activeTab, getState, toast, update, useStore } from "../../store";
@@ -22,6 +22,7 @@ import {
   cycleTab,
   keepTab,
   openFile,
+  closeFolder,
   openFolder,
   saveAll,
   saveFocused,
@@ -36,9 +37,11 @@ import { pick } from "../../ui/Palette";
 import { remotePath, remoteProjects, remoteSettings } from "../../remote";
 import { ICONS } from "../../ui/Icon";
 import { Explorer } from "../explorer/Explorer";
-import { SearchView, focusSearch } from "../search/SearchView";
+import { SearchView, focusReplace, focusSearch } from "../search/SearchView";
 import { TerminalPanel, terminalControl } from "../terminal/TerminalPanel";
 import { stepError } from "../../links";
+import { reloadWindow } from "../../reload";
+import { mayLeave } from "../../unsaved";
 import { ProblemsPanel } from "./ProblemsPanel";
 
 function showPanel(id: string) {
@@ -68,6 +71,7 @@ export const coreModule: LoomModule = {
       // File
       { id: "workspace.openFolder", category: "File", title: "Open Folder…", key: "Mod-o", run: () => openFolder() },
       { id: "window.new", category: "File", title: "New Window", key: "Mod-Shift-n", run: () => api.openWindow() },
+      { id: "workspace.closeFolder", category: "File", title: "Close Folder", run: () => closeFolder() },
       { id: "window.openFolder", category: "File", title: "Open Folder in New Window…", run: () => openFolderInNewWindow() },
       { id: "workspace.openRemoteFolder", category: "File", title: "Open Folder on Another Machine…", run: () => void openRemoteFolder() },
       { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveFocused() },
@@ -99,6 +103,15 @@ export const coreModule: LoomModule = {
           setTimeout(() => focusSearch.current(), 0);
         },
       },
+      {
+        id: "search.replace",
+        category: "Edit",
+        title: "Replace in Files",
+        run: () => {
+          update({ sidebar: "search", sidebarVisible: true });
+          setTimeout(() => focusReplace.current(), 0);
+        },
+      },
       { id: "view.toggleSidebar", category: "View", title: "Toggle Sidebar", key: "Mod-b", run: () => update((s) => ({ sidebarVisible: !s.sidebarVisible })) },
       { id: "view.zen", category: "View", title: "Toggle Sidebar and Panel (Focus on the Editor)", key: "Mod-k z", run: toggleZen },
       {
@@ -119,6 +132,27 @@ export const coreModule: LoomModule = {
           setTimeout(() => terminalControl.newTerminal(), 0);
         },
       },
+      {
+        id: "terminal.split",
+        category: "Terminal",
+        title: "Split Terminal",
+        key: "Ctrl-Shift-5",
+        run: () => {
+          showPanel("terminal");
+          setTimeout(() => void terminalControl.split(), 0);
+        },
+      },
+      {
+        id: "terminal.find",
+        category: "Terminal",
+        title: "Find in Terminal",
+        hint: "Mod-f",
+        run: () => {
+          showPanel("terminal");
+          setTimeout(() => terminalControl.find(), 0);
+        },
+      },
+      { id: "terminal.focusNext", category: "Terminal", title: "Focus Next Side-by-Side Terminal", run: () => terminalControl.focusNext() },
       { id: "view.problems", category: "View", title: "Show Problems", key: "Mod-Shift-m", run: () => showPanel("problems") },
       { id: "view.nextListedError", category: "Go", title: "Go to Next Error in List", key: "F4", run: () => stepError(1) },
       { id: "view.previousListedError", category: "Go", title: "Go to Previous Error in List", key: "Shift-F4", run: () => stepError(-1) },
@@ -175,7 +209,7 @@ export const coreModule: LoomModule = {
           toast(on ? `Following macOS: ${s.lightTheme} by day, ${s.darkTheme} by night` : `Using ${s.theme} all the time`);
         },
       },
-      { id: "app.reload", category: "Developer", title: "Reload Window", run: () => location.reload() },
+      { id: "app.reload", category: "Developer", title: "Reload Window", run: async () => void ((await mayLeave("Reload this window?")) && reloadWindow()) },
     ];
     for (const c of cmds) registerCommand(c);
     // Find, Toggle Comment, Move Line…: for the menu bar and the palette.
@@ -298,7 +332,7 @@ function ProblemsStatus() {
   });
   const [e, w] = counts.split("/");
   return (
-    <button className="status-item" onClick={() => showPanel("problems")} title="Problems (⌘⇧M)">
+    <button className="status-item" onClick={() => showPanel("problems")} title={withKey("Problems", "view.problems")}>
       ✕ {e} &nbsp;! {w}
     </button>
   );

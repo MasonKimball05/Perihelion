@@ -19,6 +19,7 @@ import { bracketedPaste, launchCommand } from "./prompts";
 import { ensureIdeServer } from "./ide";
 import { isWindows } from "../../platform";
 import { refreshAfterClaude } from "./refresh";
+import { useLoomKeys } from "../terminal/terminalKeys";
 
 export type Phase = "idle" | "starting" | "running" | "exited";
 
@@ -82,7 +83,7 @@ function ensureTerminal(): Terminal {
   });
   term.onResize(({ cols, rows }) => ptyId !== null && api.pty.resize(ptyId, cols, rows));
   // ⌘-shortcuts go to Loom (palette, ⌘L...), everything else to Claude.
-  term.attachCustomKeyEventHandler((e) => !(e.metaKey && e.type === "keydown"));
+  useLoomKeys(term);
   // Leaving the Claude view is a good moment to pick up files it changed.
   term.textarea?.addEventListener("blur", () => refreshAfterClaude());
   subscribeStore(() => {

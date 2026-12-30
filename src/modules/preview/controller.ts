@@ -10,6 +10,7 @@ import { pick } from "../../ui/Palette";
 import { bridge, log, preview, setPreview, type Rect } from "./state";
 import { buildTerms, rank, resolveSourceFile, searchPattern, type Candidate, type PickedElement } from "./locate";
 import { findServerUrls, isPreviewable, normalizeInput, sameOrigin } from "./url";
+import { withKey } from "../../commands";
 
 // ---------------- opening and navigating ----------------
 
@@ -300,7 +301,7 @@ export async function openCandidate(i: number) {
 /** The alternatives for the last picked element, in the palette. */
 export function showMatches() {
   const m = preview().matches;
-  if (!m?.candidates.length) return toast("Pick an element in the preview first (⌘⇧C).");
+  if (!m?.candidates.length) return toast(`${withKey("Pick an element in the preview first", "preview.pick")}.`);
   pick(
     `Source for ${m.element.selector || m.element.tag}`,
     m.candidates.map((c, i) => ({ label: `${c.path}:${c.line}`, detail: c.reasons.join(" · ") || c.text.trim(), run: () => void openCandidate(i) })),

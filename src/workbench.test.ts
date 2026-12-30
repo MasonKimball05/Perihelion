@@ -218,13 +218,13 @@ describe("session serialisation", () => {
       groups: [{ tabs: [{ kind: "file", path: "relative.py" }, { kind: "file", path: "/ws/ok.py", anchor: -3, top: "x" }, 42], active: 9, size: "big" }, { tabs: [] }],
       activeGroup: 7,
       layout: { sidebarWidth: 99999 },
-      terminals: [{ cwd: "/ws" }, { cwd: 5 }],
+      terminals: [{ cwd: "/ws" }, { cwd: 5 }, { cwd: "/ws/a", beside: true }, { cwd: "/ws/b", beside: "x" }],
     };
     const p = parseSession(JSON.stringify(messy), "/ws")!;
     expect(p.groups).toEqual([{ tabs: [{ kind: "file", path: "/ws/ok.py" }], active: 0, size: 1 }]);
     expect(p.activeGroup).toBe(0);
     expect(p.layout).toEqual({ sidebarWidth: 700, panelHeight: 260 });
-    expect(p.terminals).toEqual([{ cwd: "/ws", title: "ws" }]);
+    expect(p.terminals).toEqual([{ cwd: "/ws", title: "ws" }, { cwd: "/ws/a", title: "a", beside: true }, { cwd: "/ws/b", title: "b" }]);
     expect(p).toMatchObject({ sidebar: "explorer", sidebarVisible: true, panelVisible: false });
   });
 });

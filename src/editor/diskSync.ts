@@ -12,6 +12,7 @@
 // `diskText` is what Loom last read from or wrote to each path, and a change
 // event whose content matches it is not news.
 
+import { editorText } from "../backupText";
 import { recordVersions } from "../history";
 import { listen } from "@tauri-apps/api/event";
 import { Transaction } from "@codemirror/state";
@@ -85,7 +86,7 @@ export async function checkFile(path: string) {
   try {
     file = await api.readFile(path);
   } catch (e) {
-    if (/no such file|not found/i.test(String(e))) {
+    if (/no such file|not found|cannot find the (file|path)/i.test(String(e))) {
       setPathTabs(path, { deleted: true });
       void recordVersions([{ path, source: "outside" }]); // the deletion, so the last version can be brought back
     }
@@ -101,7 +102,7 @@ export async function checkFile(path: string) {
   void recordVersions([{ path, text: file.text, ...(before !== undefined ? { before } : {}), source: "outside" }]);
   diskText.set(path, file.text);
   const tabs = getState().tabs.filter((t) => t.kind === "file" && t.path === path);
-  if (file.text === view.state.doc.toString()) return setPathTabs(path, { dirty: false, changedOnDisk: false });
+  if (editorText(file.text) === view.state.doc.toString()) return setPathTabs(path, { dirty: false, changedOnDisk: false });
   if (tabs.some((t) => t.kind === "file" && t.dirty)) setPathTabs(path, { changedOnDisk: true });
   else replaceWithDisk(view, path, file.text);
 }
@@ -112,7 +113,7 @@ export async function checkFile(path: string) {
  * It's an ordinary undoable step: ⌘Z brings your version back.
  */
 function replaceWithDisk(view: EditorView, path: string, text: string) {
-  const change = minimalChange(view.state.doc.toString(), text);
+  const change = minimalChange(view.state.doc.toString(), editorText(text));
   if (change) view.dispatch({ changes: change, annotations: [fromDisk.of(true), Transaction.userEvent.of("reload")] });
   setPathTabs(path, { dirty: false, changedOnDisk: false });
 }

@@ -19,6 +19,7 @@ import { undoTurn } from "./undoTurn";
 import { UsageLine } from "./usage";
 import { showHistory } from "./history";
 import { checkServer, conversation, currentEditorContext, newConversation, onDraft, setModel, takeDraft, useConversation, useModel, useServer } from "./state";
+import { pressable } from "../../ui/pressable";
 
 /** A chip, for the activity bar. */
 /** A clock: earlier conversations. */
@@ -480,7 +481,7 @@ function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const c = item.change;
   return (
     <div className={`lai-tool ${item.status}`} data-lai-item={item.id}>
-      <div className="lai-tool-head" onClick={() => (c || item.name === "run_tests") && setOpen(!open)}>
+      <div className="lai-tool-head" {...(c || item.name === "run_tests" ? pressable(() => setOpen(!open), { expanded: open }) : {})}>
         <span className="lai-tool-dot" />
         <span className="lai-tool-label">{item.label}</span>
         <span className="lai-tool-status">{item.result && item.status !== "error" ? item.result : STATUS[item.status]}</span>

@@ -15,6 +15,9 @@ import { renderMarkdown } from "./markdown";
 import { lightbulb } from "./lightbulb";
 import { peekExtension } from "./peek";
 import { workspaceUndo } from "./apply";
+import { occurrences } from "./occurrences";
+import { inlayHints } from "./inlayHints";
+import { semanticTokens } from "./semanticTokens";
 import { tagSource } from "../editor/completion";
 
 interface CompletionItem {
@@ -194,6 +197,9 @@ export function lspExtension(path: string, languageId: string): Extension {
     lightbulb(path),
     peekExtension(),
     workspaceUndo(path),
+    occurrences(path),
+    semanticTokens(path),
+    inlayHints(path),
     ViewPlugin.define((view) => {
       lspManager.open(path, languageId, () => view.state.doc.toString());
       return {

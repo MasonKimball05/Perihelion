@@ -71,6 +71,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "-",
     "workspace.openFolder",
     "window.openFolder",
+    "workspace.closeFolder",
     "workspace.openRemoteFolder",
     "-",
     "file.save",
@@ -106,6 +107,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     { command: "edit.replace", label: "Replace" },
     "-",
     { command: "view.search", label: "Find in Files" },
+    { command: "search.replace", label: "Replace in Files" },
     "-",
     { command: "edit.toggleComment", label: "Toggle Line Comment" },
     { command: "edit.toggleBlockComment", label: "Toggle Block Comment" },
@@ -146,6 +148,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     { command: "localAi.focus", label: "Local AI" },
     "-",
     { command: "view.problems", label: "Problems" },
+    { command: "tests.show", label: "Tests" },
     { command: "debug.console", label: "Debug Console" },
     { command: "terminal.toggle", label: "Terminal" },
     "-",
@@ -279,7 +282,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     ] },
   ];
 
-  const terminal: Entry[] = ["terminal.new", "terminal.toggle", "terminal.openInUmbra", "-", "run.run", "run.stop"];
+  const terminal: Entry[] = ["terminal.new", "terminal.split", "terminal.toggle", "terminal.find", "terminal.openInUmbra", "-", "run.run", "run.stop"];
 
   const window: Entry[] = [
     { role: "minimize" },

@@ -1,0 +1,17 @@
+/* Replace across files: the second box, and old → new in the results. */
+.search-row { display: flex; align-items: flex-start; margin: 0 10px 0 4px; }
+.search-row > .icon-btn { flex: none; width: 20px; min-width: 20px; height: 28px; }
+.search-row > .icon-btn svg { transition: transform 0.12s; }
+.search-row > .icon-btn.open svg { transform: rotate(90deg); }
+.search-row > .boxes { flex: 1; min-width: 0; }
+.search-row .search-box { margin: 0 0 8px; }
+.replace-summary .primary { width: 100%; margin: 0 0 4px; }
+.replace-file { content-visibility: auto; contain-intrinsic-size: auto 80px; }
+.replace-file input[type="checkbox"] { flex: none; margin: 0 4px 0 0; accent-color: var(--accent); }
+.replace-file label.search-file-name { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.replace-file .search-hit { align-items: center; }
+.replace-file .search-hit.skipped .hit-text { opacity: 0.5; }
+.replace-file .search-hit.skipped ins { display: none; }
+.replace-file .search-hit.skipped del { background: none; text-decoration: none; }
+.hit-text del { background: color-mix(in srgb, var(--error) 22%, transparent); border-radius: 3px; padding: 0 1px; }
+.hit-text ins { background: color-mix(in srgb, var(--added) 26%, transparent); border-radius: 3px; padding: 0 1px; text-decoration: none; white-space: pre; }

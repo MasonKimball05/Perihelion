@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../../api";
-import { registerCommand } from "../../commands";
+import { registerCommand, withKey } from "../../commands";
 import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
 import { getState, subscribe, toast, update, useStore } from "../../store";
 import { activeEditorReady } from "../../editor/registry";
@@ -19,6 +19,7 @@ import { toggleAtCursor } from "../../debug/editorBreakpoints";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import * as dbg from "../../debug/session";
 import "./debug.css";
+import { pressable } from "../../ui/pressable";
 
 // ---------------- configurations ----------------
 
@@ -120,7 +121,7 @@ function VariableNode({ v, depth }: { v: dbg.Variable; depth: number }) {
   };
   return (
     <>
-      <div className="dbg-var" style={{ paddingLeft: 10 + depth * 12 }} onClick={toggle} title={v.type ? `${v.name}: ${v.type}` : v.name}>
+      <div className="dbg-var" style={{ paddingLeft: 10 + depth * 12 }} {...pressable(toggle, expandable ? { expanded: open } : {})} title={v.type ? `${v.name}: ${v.type}` : v.name}>
         <span className={`twisty ${expandable ? "" : "hidden"} ${open ? "open" : ""}`}>
           <Icon d={ICONS.chevron} size={11} />
         </span>
@@ -141,7 +142,7 @@ function Scope({ scope }: { scope: dbg.Scope }) {
   }, [scope.variablesReference, open]);
   return (
     <>
-      <div className="dbg-scope" onClick={() => setOpen(!open)}>
+      <div className="dbg-scope" {...pressable(() => setOpen(!open), { expanded: open })}>
         <span className={`twisty ${open ? "open" : ""}`}>
           <Icon d={ICONS.chevron} size={11} />
         </span>
@@ -192,7 +193,7 @@ function Section({ title, children, open: initial = true }: { title: string; chi
   const [open, setOpen] = useState(initial);
   return (
     <section className="dbg-section">
-      <div className="scm-group-head" onClick={() => setOpen(!open)}>
+      <div className="scm-group-head" {...pressable(() => setOpen(!open), { expanded: open })}>
         <span className={`twisty ${open ? "open" : ""}`}>
           <Icon d={ICONS.chevron} size={12} />
         </span>
@@ -261,7 +262,7 @@ function DebugView() {
         {d.frames.length > 0 && (
           <Section title="Call stack">
             {d.frames.map((f) => (
-              <div key={f.id} className={`dbg-frame ${f.id === d.frameId ? "selected" : ""} ${f.path ? "" : "nosource"}`} onClick={() => dbg.selectFrame(f.id)} title={f.path ?? "No source"}>
+              <div key={f.id} className={`dbg-frame ${f.id === d.frameId ? "selected" : ""} ${f.path ? "" : "nosource"}`} {...pressable(() => dbg.selectFrame(f.id), { selected: f.id === d.frameId })} title={f.path ?? "No source"}>
                 <span className="dbg-frame-name">{f.name}</span>
                 <span className="dbg-frame-where">{f.path ? `${api.basename(f.path)}:${f.line}` : ""}</span>
               </div>
@@ -276,7 +277,7 @@ function DebugView() {
           ))}
           {bps.flatMap(([path, list]) =>
             list.map((b) => (
-              <div key={`${path}:${b.line}`} className={`dbg-bp ${b.verified === false ? "unverified" : ""}`} onClick={() => openFile(path, { line: b.line })}>
+              <div key={`${path}:${b.line}`} className={`dbg-bp ${b.verified === false ? "unverified" : ""}`} {...pressable(() => openFile(path, { line: b.line }))}>
                 <input
                   type="checkbox"
                   checked={b.enabled}
@@ -367,12 +368,12 @@ function Toolbar() {
   );
   return createPortal(
     <div className="dbg-toolbar" role="toolbar" aria-label="Debug">
-      {paused ? b("Continue (F5)", ICONS.play, dbg.cont, true, "go") : b("Pause (F6)", ICONS.pause, dbg.pause, d.status === "running")}
-      {b("Step over (F10)", ICONS.stepOver, dbg.stepOver, paused)}
-      {b("Step into (F11)", ICONS.stepIn, dbg.stepIn, paused)}
-      {b("Step out (⇧F11)", ICONS.stepOut, dbg.stepOut, paused)}
-      {b("Restart (⇧⌘F5)", ICONS.refresh, dbg.restart)}
-      {b("Stop (⇧F5)", ICONS.stop, dbg.stop, true, "stop")}
+      {paused ? b(withKey("Continue", "debug.start"), ICONS.play, dbg.cont, true, "go") : b(withKey("Pause", "debug.pause"), ICONS.pause, dbg.pause, d.status === "running")}
+      {b(withKey("Step over", "debug.stepOver"), ICONS.stepOver, dbg.stepOver, paused)}
+      {b(withKey("Step into", "debug.stepIn"), ICONS.stepIn, dbg.stepIn, paused)}
+      {b(withKey("Step out", "debug.stepOut"), ICONS.stepOut, dbg.stepOut, paused)}
+      {b(withKey("Restart", "debug.restart"), ICONS.refresh, dbg.restart)}
+      {b(withKey("Stop", "debug.stop"), ICONS.stop, dbg.stop, true, "stop")}
     </div>,
     document.body,
   );

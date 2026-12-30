@@ -20,10 +20,10 @@ JavaScript. Each tier reuses the same download-and-extract path in
   Settings page listing where each snippet comes from.
 - **Tier 3: language servers. Done.** A reviewed catalog in
   `src-tauri/src/language_servers.rs` (basedpyright, Ruff, rust-analyzer,
-  YAML, Svelte, Tailwind from Open VSX; clangd, gopls, TypeScript from the
+  YAML, Svelte, Tailwind, ESLint from Open VSX; clangd, gopls, TypeScript from the
   system), several servers per language, recommendations on first open.
-  Next: ESLint (it only offers pull diagnostics, `textDocument/diagnostic`,
-  which Loom doesn't request yet), Vue 3 (needs the tsserver plugin) and
+  Servers that only answer when asked for problems (`textDocument/diagnostic`,
+  as ESLint does) work too: `src/lsp/pulled.ts`. Next: Vue 3 (needs the tsserver plugin) and
   TOML (custom transport); update notifications by comparing versions.
 - **Tier 4: TextMate grammars** (`contributes.grammars`), for syntax
   highlighting of languages CodeMirror lacks. Needs `vscode-textmate` plus
@@ -46,10 +46,16 @@ JavaScript. Each tier reuses the same download-and-extract path in
   `src/keys.ts` is the (pure, tested) state machine, `commands.ts` keeps the
   pending keys and the 1.5 s timeout. A chord that goes nowhere says
   "(⌘K, X) is not a command" in the status bar for 3 s.
-- **File icons: done.** `src/ui/FileIcon.tsx` (glyphs) + `src/ui/fileKinds.ts`
-  (name, then extension). Next: icons for more languages (C/C++, Java, Ruby,
-  Swift), per-folder glyphs (`src/`, `tests/`, `.github/`), and VS Code
-  file-icon themes (`contributes.iconThemes`) as an extension tier.
+- **File icons: done.** Material Icon Theme's pictures, bundled at build time
+  (`tools/icons/plugin.ts`, `src/ui/fileIconFor.ts`). Next: VS Code file-icon
+  themes (`contributes.iconThemes`) as an extension tier.
+- **Tests panel: done** (`src/modules/tests/`): Vitest, Jest, Cargo, Go,
+  pytest, unittest and Django, and debugging one test (`debugTest.ts`). Next:
+  other runners by name instead of just their output, and a pytest project
+  recognized from `import pytest` alone (today it takes a config file or a
+  dependency).
+- **Terminal: find and side by side, done** (`src/modules/terminal/`). Next:
+  dragging the line between two, and finding by regular expression.
 - **Format on save. Done** (`src/lsp/format.ts`): ⇧⌥F, Format Selection,
   `"formatOnSave"` globally or per `"[language]"`. Possible polish: a
   `"formatter"` setting to choose when two servers both format a language

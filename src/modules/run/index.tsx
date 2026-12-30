@@ -4,7 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import * as api from "../../api";
-import { registerCommand } from "../../commands";
+import { registerCommand, keyText, withKey } from "../../commands";
 import { registerStatusItem, type LoomModule } from "../../moduleApi";
 import { getState, runInTerminal, subscribe, toast } from "../../store";
 import { openFile } from "../../workspace";
@@ -13,6 +13,7 @@ import { Icon, ICONS } from "../../ui/Icon";
 import { findPython } from "../../lsp/manager";
 import { terminalControl } from "../terminal/TerminalPanel";
 import { currentFileConfig, detect, expand, parseRunFile, runFileTemplate, type RunConfig } from "./config";
+import { displayBinding } from "../../keys";
 
 interface Loaded {
   root: string | null;
@@ -129,7 +130,7 @@ async function choose() {
   const all = available(l);
   const sel = selected(l);
   pick(
-    l.hasFile ? "Run configuration (from .loom/run.json)" : "Run configuration (detected; ⌘⇧P → Edit Run Configurations to customise)",
+    l.hasFile ? "Run configuration (from .loom/run.json)" : `Run configuration (detected; ${keyText("palette.commands")} → Edit Run Configurations to customise)`,
     [
       ...all.map((c) => ({
         label: c.name,
@@ -177,10 +178,10 @@ function RunStatus() {
   const c = selected(l);
   return (
     <span className="run-status">
-      <button className="status-item run-play" title={c ? `Run ${c.name} (⌘R)` : "Run (⌘R)"} onClick={run}>
+      <button className="status-item run-play" title={withKey(c ? `Run ${c.name}` : "Run", "run.run")} onClick={run}>
         <Icon d={ICONS.play} size={11} />
       </button>
-      <button className="status-item" title="Choose a run configuration (⌥⌘R)" onClick={choose}>
+      <button className="status-item" title={withKey("Choose a run configuration", "run.choose")} onClick={choose}>
         {c ? c.name : "No run configuration"}
       </button>
     </span>
@@ -190,7 +191,7 @@ function RunStatus() {
 export const runModule: LoomModule = {
   id: "run",
   name: "Run",
-  description: "Run configurations: ⌘R runs your project's commands in a terminal tab.",
+  description: `Run configurations: ${displayBinding("Mod-r")} runs your project's commands in a terminal tab.`,
   activate() {
     registerCommand({ id: "run.run", category: "Run", title: "Run (or Restart)", key: "Mod-r", run });
     registerCommand({ id: "run.choose", category: "Run", title: "Choose Run Configuration…", key: "Mod-Alt-r", run: choose });

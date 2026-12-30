@@ -7,6 +7,7 @@ import { Icon, ICONS } from "../../ui/Icon";
 import { timeAgo } from "../repos/flags";
 import type { ScmStatus } from "./state";
 import { openRebaseEditor } from "./RebaseEditor";
+import { pressable } from "../../ui/pressable";
 import {
   abortOp,
   applyStash,
@@ -144,7 +145,7 @@ function Section({ title, count, children, defaultOpen = true, action }: { title
   const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="scm-group">
-      <div className="scm-group-head" onClick={() => setOpen(!open)}>
+      <div className="scm-group-head" {...pressable(() => setOpen(!open), { expanded: open })}>
         <span className={`twisty ${open ? "open" : ""}`}>
           <Icon d={ICONS.chevron} size={12} />
         </span>

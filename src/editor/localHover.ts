@@ -212,6 +212,24 @@ export function localSymbolAt(state: EditorState, pos: number): LocalSymbol | nu
   return { name, from: word.from, to: word.to, declaration, uses };
 }
 
+/** Every place in the file with the same name as the one at `pos`, outside strings and comments. */
+export function sameName(state: EditorState, pos: number, most = 500): { from: number; to: number }[] {
+  const word = state.wordAt(pos);
+  if (!word) return [];
+  const name = state.sliceDoc(word.from, word.to);
+  if (!IDENT.test(name) || !isName(state, word.from, word.to)) return [];
+  const re = new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`, "g");
+  const out: { from: number; to: number }[] = [];
+  for (let i = 1; i <= state.doc.lines && out.length < most; i++) {
+    const line = state.doc.line(i);
+    for (const m of line.text.matchAll(re)) {
+      const from = line.from + m.index;
+      if (isName(state, from, from + name.length)) out.push({ from, to: from + name.length });
+    }
+  }
+  return out;
+}
+
 /** Whether a card is worth showing: a declaration somewhere, or a name this file uses more than once. */
 export function worthShowing(s: LocalSymbol): boolean {
   return !!s.declaration || s.uses > 1;

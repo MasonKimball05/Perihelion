@@ -19,21 +19,54 @@ now, or what no longer goes wrong. Tests check the format.
 + **Sticky scroll:** the class and function you're inside stay at the top as you scroll. Click one to go to its start.
 + **Parameter hints** show what a function takes as you type a call. ⇧⌘Space brings them back.
 + **Indent guides,** with the block you're in marked.
++ **The path above the editor:** the file's folders, then the class and function you're in. Click a part to go to what's
+  beside it.
++ **The symbol under the cursor** lights up everywhere it's used in the file.
++ **Richer colors:** names are colored by what they are, when the language server says.
++ **Inline hints:** the names of the parameters you're passing and the types you didn't write, in small text between the
+  code. *Settings → Inline hints* shows names only, or none.
++ **Images** open in a tab, with zoom.
++ **Unsaved edits survive a crash.** Loom keeps a copy as you type and puts them back when the folder opens again. If the
+  file changed in the meantime, it asks which to keep.
+! Quitting, closing a window or reloading it with unsaved files asks first.
+! A file with Windows line endings keeps them when you save.
 
 ## Files & Search
++ **Replace in Files:** see every change first, untick the ones you don't want, and undo them all at once.
++ **Home screen:** *File → Close Folder* shows your recent folders with their branch, changes and last commit. *Settings →
+  At startup* makes Loom start there.
 + **Go to Symbol:** ⇧⌘O for this file and ⌘T for the whole project, or type `@` or `#` in Go to File. Moving through this
   file's list shows each one before you pick it.
 + An **outline** of the file you're in, under the explorer.
 + **Links that open Loom:** `loom://open?path=…` opens a file or folder in the Loom that's already running, at a line if
   you give one. Loom asks before opening a folder you haven't opened before.
 
+## Code Intelligence
++ **ESLint:** the project's own rules, marked as you type, with its fixes. Install it from *Extensions → Languages*; it uses
+  the ESLint in your project.
+
+## Git
++ **Review changes:** Claude reads what you're about to commit and lists the problems it finds. Click one to go to it.
+
 ## Terminal
++ **Find in the terminal** with ⌘F: every match is marked, starting from the newest.
++ **Terminals side by side:** ⌃⇧5, or the split button beside the list, opens another in the same folder.
 + **Open in Umbra** opens a folder in the Umbra terminal: from the Terminal menu, a folder's menu in the explorer, or
   beside the terminal tabs. It shows when Umbra is installed.
 
 ## Run & Debug
++ **Tests:** run them all or just one, and see what passed and failed in a panel and beside each test. For Vitest, Cargo,
+  Go, pytest, unittest, Django and Jest.
++ **Debug one test:** the bug button beside it in the Tests panel, or ⌘; D with the cursor in it.
 + A terminal can send Loom the errors from a command that failed. They're at the top of the Problems panel, and F4 and ⇧F4
   step through them.
+
+## Appearance
++ **Real file icons:** each language, tool and folder has its own, from Material Icon Theme.
+
++ **Lists work from the keyboard:** Tab to one, then the arrow keys and Return.
++ If one part of Loom stops working, it says so there and the rest carries on.
+! On Windows, menus, tooltips and shortcuts show Windows keys, and Ctrl keys in a terminal go to the shell.
 
 ## Updates
 + **Loom updates itself.** It looks for a new version a few times a day, and *Loom → Check for Updates…* looks now. Restart

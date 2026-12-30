@@ -4,6 +4,7 @@
 // this file is pure so the search and "modified" logic can be unit-tested.
 
 import { DEFAULT_SETTINGS, type Settings } from "../../settings";
+import { displayBinding } from "../../keys";
 
 export type SectionId = "appearance" | "editor" | "terminal" | "tools" | "languages" | "keyboard" | "updates" | "modules";
 
@@ -67,6 +68,19 @@ export const SETTINGS: SettingDef[] = [
     description: "Used while macOS is in dark mode.",
     control: { kind: "theme", dark: true },
     when: (s) => s.autoTheme,
+  },
+  {
+    path: ["startup"],
+    section: "appearance",
+    label: "At startup",
+    description: "Open the folder you had open last, or the home screen with your recent folders.",
+    control: {
+      kind: "select",
+      options: [
+        ["lastFolder", "Open the last folder"],
+        ["home", "Show the home screen"],
+      ],
+    },
   },
   {
     path: ["uiFontSize"],
@@ -145,6 +159,41 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "bool" },
   },
   {
+    path: ["breadcrumbs"],
+    section: "editor",
+    label: "Path above the editor",
+    description: "Shows where the file is and which class or function the cursor is in. Click any part to jump to what's beside it.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["symbolHighlight"],
+    section: "editor",
+    label: "Highlight the symbol under the cursor",
+    description: "Lights up the other places the file uses it.",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["semanticColors"],
+    section: "editor",
+    label: "Richer colors",
+    description: "Colors types, parameters and constants by what the language server says they are. Needs a server that knows (TypeScript, Go, Rust, C++, Swift and basedpyright do).",
+    control: { kind: "bool" },
+  },
+  {
+    path: ["inlayHints"],
+    section: "editor",
+    label: "Inline hints",
+    description: "Small text between the code with what the language server knows: the names of the parameters you're passing, and types you didn't write. It isn't part of the file.",
+    control: {
+      kind: "select",
+      options: [
+        ["all", "Names and types"],
+        ["names", "Parameter names only"],
+        ["off", "Off"],
+      ],
+    },
+  },
+  {
     path: ["indentGuides"],
     section: "editor",
     label: "Indent guides",
@@ -210,7 +259,7 @@ export const SETTINGS: SettingDef[] = [
     path: ["gitLineBlame"],
     section: "tools",
     label: "Current line blame",
-    description: "Show who last changed the cursor's line, and when, at the end of the line. The full blame gutter is ⌘⇧P → Git: Toggle Blame.",
+    description: `Show who last changed the cursor's line, and when, at the end of the line. The full blame gutter is ${displayBinding("Mod-Shift-p")} → Git: Toggle Blame.`,
     control: { kind: "bool" },
   },
   {
@@ -231,7 +280,21 @@ export const SETTINGS: SettingDef[] = [
     path: ["claude", "quickModel"],
     section: "tools",
     label: "Quick explain model",
-    description: "The model for Quick Explain popovers (⌥⌘E). A small model keeps them fast and light on your usage.",
+    description: `The model for Quick Explain popovers (${displayBinding("Mod-Alt-e")}). A small model keeps them fast and light on your usage.`,
+    control: {
+      kind: "select",
+      options: [
+        ["haiku", "Haiku (fastest)"],
+        ["sonnet", "Sonnet"],
+        ["opus", "Opus (most capable)"],
+      ],
+    },
+  },
+  {
+    path: ["claude", "reviewModel"],
+    section: "tools",
+    label: "Review model",
+    description: "The model for Review Changes in Source Control. A larger one finds more and uses more of your subscription.",
     control: {
       kind: "select",
       options: [

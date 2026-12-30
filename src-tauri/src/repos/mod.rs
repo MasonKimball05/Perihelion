@@ -25,6 +25,11 @@ pub async fn scan_repos(root: String) -> Result<scan::ScanResult, String> {
 }
 
 #[tauri::command]
+pub async fn repos_glance(folders: Vec<PathBuf>) -> Result<Vec<scan::Repo>, String> {
+    blocking(move || Ok(scan::glance(&folders))).await
+}
+
+#[tauri::command]
 pub async fn ci_status(slug: String) -> Result<Option<ci::CiRun>, String> {
     blocking(move || ci::latest_run(&slug)).await
 }

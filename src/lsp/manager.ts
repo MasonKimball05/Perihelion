@@ -18,11 +18,14 @@ import { setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lin
 import * as api from "../api";
 import { isRemote } from "../remote";
 import { basename, on } from "../api";
-import { getState, update, type Diagnostic } from "../store";
+import { getState, toast, update, type Diagnostic } from "../store";
 import { deepMerge } from "../settings";
 import { viewsForPath } from "../editor/registry";
-import { LspClient } from "./client";
-import { fromLsp, pathToUri, uriToPath, type LspPosition } from "./positions";
+import { onFsChange } from "../editor/diskSync";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { LspClient, RpcError } from "./client";
+import { fromLsp, pathToUri, uriToPath } from "./positions";
+import { mergeDiagnostics, pulledKey, type DiagnosticProvider, type DiagnosticReport, type LspDiagnostic } from "./pulled";
 import { hasRootMarker, section, serversFor, swiftPackageOwns, type ServerConfig } from "./servers";
 import { currentServers } from "./catalog";
 
@@ -57,12 +60,8 @@ interface Doc {
   servers: Set<string>;
 }
 
-interface LspDiagnostic {
-  range: { start: LspPosition; end: LspPosition };
-  severity?: 1 | 2 | 3 | 4;
-  message: string;
-  source?: string;
-}
+/** What a server can ask to be asked about again. */
+export type Refresh = "semanticTokens" | "inlayHint";
 
 const SEVERITY = { 1: "error", 2: "warning", 3: "info", 4: "hint" } as const;
 const signature = (c: ServerConfig) => JSON.stringify([c.command, c.args, c.languages, c.initializationOptions, c.settings]);
@@ -74,10 +73,19 @@ class LspManager {
   /** path → server name → that server's latest diagnostics. */
   private diags = new Map<string, Map<string, LspDiagnostic[]>>();
   private listening = false;
+  private toldNoEslint = new Set<string>();
+
+  /** Told when a server knows better what names are (it finished reading the project). */
+  private refreshListeners = { semanticTokens: new Set<() => void>(), inlayHint: new Set<() => void>() };
+  onRefresh(kind: Refresh, f: () => void): () => void {
+    this.refreshListeners[kind].add(f);
+    return () => void this.refreshListeners[kind].delete(f);
+  }
 
   private listen() {
     if (this.listening) return;
     this.listening = true;
+    onFsChange((paths) => this.filesChanged(paths));
     on.lspMessage(({ id, message }) => this.byProcess.get(id)?.client.handle(message));
     on.lspLog(({ message }) => console.debug("[lsp]", message));
     on.lspExit((id) => {
@@ -186,26 +194,80 @@ class LspManager {
     client.onRequest("client/unregisterCapability", () => null);
     client.onRequest("window/workDoneProgress/create", () => null);
     client.onRequest("window/showMessageRequest", () => null);
-    client.onRequest("workspace/diagnostic/refresh", () => null);
+    client.onRequest("workspace/diagnostic/refresh", () => (this.pullAll(config.name), null));
+    client.onRequest("workspace/semanticTokens/refresh", () => (this.refreshListeners.semanticTokens.forEach((f) => f()), null));
+    client.onRequest("workspace/inlayHint/refresh", () => (this.refreshListeners.inlayHint.forEach((f) => f()), null));
+    // ESLint's own: the project has a configuration for it, but not ESLint itself.
+    client.onRequest("eslint/noLibrary", () => {
+      if (!this.toldNoEslint.has(root)) toast("ESLint can't check this project: it isn't installed here. Run npm install, then reopen the file.");
+      this.toldNoEslint.add(root);
+      return {};
+    });
+    client.onRequest("eslint/noConfig", () => ({}));
+    client.onRequest("eslint/probeFailed", () => ({}));
+    client.onRequest("eslint/openDoc", (p) => (void openUrl((p as { url: string }).url).catch(console.error), {}));
     // A server running a command (a code action's "fix all", say) asks the
     // editor to make the edit; the code-actions module supplies the applier.
     client.onRequest("workspace/applyEdit", async (p) => (applyEditHandler ? applyEditHandler(p as { edit: unknown; label?: string }) : { applied: false, failureReason: "Loom can't apply edits yet" }));
   }
 
   private publishDiagnostics(config: ServerConfig, p: { uri: string; diagnostics: LspDiagnostic[] }) {
-    const path = uriToPath(p.uri);
+    this.keep(uriToPath(p.uri), config, config.name, p.diagnostics);
+  }
+
+  private keep(path: string, config: ServerConfig, key: string, list: LspDiagnostic[]) {
     if (!this.diags.has(path)) this.diags.set(path, new Map());
     // Label each one with its server unless the server already did.
     this.diags.get(path)!.set(
-      config.name,
-      p.diagnostics.map((d) => ({ ...d, source: d.source ?? config.label })),
+      key,
+      list.map((d) => ({ ...d, source: d.source ?? config.label })),
     );
     this.render(path);
   }
 
+  /** The newest question per server and file: an answer to an older one is about older text. */
+  private pulls = new Map<string, number>();
+
+  /** Asks a server that doesn't send problems by itself for a file's. */
+  private async pull(path: string, s: Server, tries = 3): Promise<void> {
+    const provider = s.capabilities.diagnosticProvider as DiagnosticProvider | undefined;
+    if (!provider) return;
+    const key = `${s.config.name}\n${path}`;
+    const id = (this.pulls.get(key) ?? 0) + 1;
+    this.pulls.set(key, id);
+    let report: DiagnosticReport | null;
+    try {
+      report = await s.client.request("textDocument/diagnostic", { textDocument: { uri: pathToUri(path) }, ...(provider.identifier ? { identifier: provider.identifier } : {}) }, 60_000);
+    } catch (e) {
+      // -32802: busy with something newer, ask again. Anything else is the server's to log.
+      if (e instanceof RpcError && e.code === -32802 && tries > 1) setTimeout(() => this.pulls.get(key) === id && void this.pull(path, s, tries - 1), 500);
+      return;
+    }
+    const d = this.docs.get(path);
+    if (this.pulls.get(key) !== id || !d?.servers.has(s.config.name) || this.servers.get(s.config.name) !== s) return;
+    // Typed since: the next question is about to be asked.
+    if (d.timer !== undefined || report?.kind !== "full") return;
+    this.keep(path, s.config, pulledKey(s.config.name), report.items);
+  }
+
+  /** Asks again about every open file: one server, or all that need asking. */
+  private pullAll(only?: string, except?: string) {
+    for (const [path, d] of this.docs)
+      for (const s of this.openIn(d)) if (path !== except && (!only || s.config.name === only)) void this.pull(path, s);
+  }
+
+  /** Files changed on disk: a server whose configuration is among them (.eslintrc.json) reads it again. */
+  private filesChanged(paths: string[]) {
+    for (const s of this.servers.values()) {
+      const mine = paths.filter((p) => s.config.rootMarkers?.includes(basename(p)));
+      if (s.id === null || !mine.length || !s.capabilities.diagnosticProvider) continue;
+      void s.client.notify("workspace/didChangeWatchedFiles", { changes: mine.map((p) => ({ uri: pathToUri(p), type: 2 })) }).then(() => this.pullAll(s.config.name));
+    }
+  }
+
   /** Pushes the merged diagnostics for a file into the store and its editor. */
   private render(path: string) {
-    const all = [...(this.diags.get(path)?.values() ?? [])].flat();
+    const all = mergeDiagnostics(this.diags.get(path)?.values() ?? []);
     const list: Diagnostic[] = all.map((d) => ({
       path,
       line: d.range.start.line + 1,
@@ -264,6 +326,7 @@ class LspManager {
       await s.client.notify("textDocument/didOpen", {
         textDocument: { uri: pathToUri(path), languageId: d.languageId, version: d.version, text: d.text() },
       });
+      void this.pull(path, s);
     }
   }
 
@@ -305,6 +368,10 @@ class LspManager {
     // Sending the whole text (no `range`) is the simplest valid change event.
     const change = { textDocument: { uri: pathToUri(path), version: d.version }, contentChanges: [{ text: d.text() }] };
     await Promise.all(this.openIn(d).map((s) => s.client.notify("textDocument/didChange", change)));
+    for (const s of this.openIn(d)) {
+      void this.pull(path, s);
+      if ((s.capabilities.diagnosticProvider as DiagnosticProvider | undefined)?.interFileDependencies) this.pullAll(s.config.name, path);
+    }
   }
 
   /** Sends every pending edit (before a request whose answer spans files, like rename). */
@@ -397,7 +464,8 @@ class LspManager {
    * `data`): code-action requests must send these back for quick fixes.
    */
   diagnosticsFor(path: string, server: string, fromLine: number, toLine: number): unknown[] {
-    const list = this.diags.get(path)?.get(server) ?? [];
+    const all = this.diags.get(path);
+    const list = mergeDiagnostics([all?.get(server) ?? [], all?.get(pulledKey(server)) ?? []]);
     return list.filter((d) => d.range.start.line <= toLine && d.range.end.line >= fromLine);
   }
 
@@ -449,7 +517,7 @@ class LspManager {
   private forget(name: string) {
     this.servers.delete(name);
     for (const d of this.docs.values()) d.servers.delete(name);
-    for (const [path, byServer] of this.diags) if (byServer.delete(name)) this.render(path);
+    for (const [path, byServer] of this.diags) if ([name, pulledKey(name)].filter((k) => byServer.delete(k)).length) this.render(path);
   }
 
   /** Restarts every server, keeping the open documents. */
@@ -508,6 +576,8 @@ const CLIENT_CAPABILITIES = {
     applyEdit: true,
     executeCommand: {},
     symbol: {},
+    semanticTokens: { refreshSupport: true },
+    inlayHint: { refreshSupport: true },
   },
   textDocument: {
     synchronization: { didSave: true, dynamicRegistration: false },
@@ -525,6 +595,21 @@ const CLIENT_CAPABILITIES = {
     typeDefinition: { linkSupport: true },
     implementation: { linkSupport: true },
     references: {},
+    documentHighlight: {},
+    inlayHint: { dynamicRegistration: false },
+    semanticTokens: {
+      requests: { full: true },
+      formats: ["relative"],
+      tokenTypes: [
+        "namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember",
+        "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator",
+      ],
+      tokenModifiers: ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
+      // They go on top of the syntax's colors, and leave strings and keywords to it.
+      augmentsSyntaxTokens: true,
+      overlappingTokenSupport: false,
+      multilineTokenSupport: false,
+    },
     // prepareSupportDefaultBehavior 1: a server may answer prepareRename with
     // { defaultBehavior: true }, meaning "rename the word at the cursor".
     rename: { prepareSupport: true, prepareSupportDefaultBehavior: 1 },

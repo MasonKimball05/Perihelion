@@ -4,7 +4,7 @@
 //! lib.rs run it on a worker thread so a slow disk never freezes the window.
 
 use ignore::WalkBuilder;
-use regex::RegexBuilder;
+use regex::{Regex, RegexBuilder};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -193,46 +193,57 @@ pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn
     if query.is_empty() {
         return Ok(SearchResult { hits: vec![], truncated: false });
     }
-    let pattern = if opts.regex { query.to_string() } else { regex::escape(query) };
-    let re = RegexBuilder::new(&pattern)
-        .case_insensitive(!opts.case_sensitive)
-        .size_limit(1 << 20)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let re = pattern(query, &opts)?;
     let mut hits = Vec::new();
-    for entry in walker(root).flatten() {
-        if !entry.file_type().is_some_and(|t| t.is_file()) {
-            continue;
-        }
-        let path = entry.path();
-        if !keep(path) {
-            continue;
-        }
-        if fs::metadata(path).map(|m| m.len() > MAX_OPEN_BYTES).unwrap_or(true) {
-            continue;
-        }
-        // Not UTF-8 means binary (images, .pyc, sqlite): skip it.
-        let Ok(text) = fs::read_to_string(path) else { continue };
-        let rel: PathBuf = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+    let mut truncated = false;
+    text_files(root, keep, &mut |path, text| {
         for (i, line) in text.lines().enumerate() {
             if let Some(m) = re.find(line) {
                 // Long minified lines get clipped so the results list stays readable.
                 let clip = line.len().min(400);
                 let clip = (0..=clip).rev().find(|&c| line.is_char_boundary(c)).unwrap_or(0);
                 hits.push(Hit {
-                    path: crate::platform::web_path(&rel),
+                    path: path.clone(),
                     line: i + 1,
                     start: m.start().min(clip),
                     end: m.end().min(clip),
                     text: line[..clip].to_string(),
                 });
                 if hits.len() >= MAX_SEARCH_HITS {
-                    return Ok(SearchResult { hits, truncated: true });
+                    truncated = true;
+                    return false;
                 }
             }
         }
+        true
+    });
+    Ok(SearchResult { hits, truncated })
+}
+
+/// The regex for a search (or a replace, replace.rs): plain text is escaped into one.
+pub fn pattern(query: &str, opts: &SearchOpts) -> Result<Regex, String> {
+    let pattern = if opts.regex { query.to_string() } else { regex::escape(query) };
+    RegexBuilder::new(&pattern).case_insensitive(!opts.case_sensitive).size_limit(1 << 20).build().map_err(|e| e.to_string())
+}
+
+/// Calls `each` with every text file a search reads (its path in the project
+/// and its text) until it says to stop.
+pub fn text_files(root: &Path, keep: &dyn Fn(&Path) -> bool, each: &mut dyn FnMut(String, String) -> bool) {
+    for entry in walker(root).flatten() {
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !keep(path) || fs::metadata(path).map(|m| m.len() > MAX_OPEN_BYTES).unwrap_or(true) {
+            continue;
+        }
+        // Not UTF-8 means binary (images, .pyc, sqlite): skip it.
+        let Ok(text) = fs::read_to_string(path) else { continue };
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        if !each(crate::platform::web_path(rel), text) {
+            return;
+        }
     }
-    Ok(SearchResult { hits, truncated: false })
 }
 
 #[cfg(test)]

@@ -18,6 +18,7 @@ import { onFsChange } from "../../editor/diskSync";
 import { Icon, ICONS } from "../../ui/Icon";
 import { FileIcon } from "../../ui/FileIcon";
 import { Outline } from "../symbols/Outline";
+import { pressable } from "../../ui/pressable";
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
@@ -208,7 +209,7 @@ export function Explorer() {
                 className={`tree-row ${active === e.path ? "selected" : ""} ${code ? `git-${code}` : ""} ${dirtyDirs.has(e.path) ? "git-dir" : ""}`}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 title={e.path}
-                onClick={() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true }))}
+                {...pressable(() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true })), { expanded: e.isDir ? open : undefined, selected: active === e.path })}
                 onDoubleClick={() => !e.isDir && openFile(e.path)}
                 onContextMenu={(ev) => {
                   ev.preventDefault();

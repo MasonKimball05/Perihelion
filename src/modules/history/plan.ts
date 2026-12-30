@@ -74,6 +74,7 @@ export function groupRecent(entries: HistoryEntry[]): Group[] {
 
 export const SOURCE_LABEL: Record<string, string> = {
   save: "Saved",
+  replace: "Replace in Files",
   "local-ai": "Local AI",
   outside: "Changed outside Loom",
   restore: "Restored",

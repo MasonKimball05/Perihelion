@@ -8,6 +8,7 @@ import { chooseTheme } from "../core";
 import { install, search, uninstall, useInstalled, type InstalledExtension, type SearchResult } from "./installed";
 import { LanguagesView } from "./LanguagesView";
 import "./extensions.css";
+import { keyText } from "../../commands";
 
 export const focusExtensions = { current: () => {} };
 /** Switches the sidebar's tab from outside (e.g. "Find Snippet Extensions…"). */
@@ -125,7 +126,7 @@ function CatalogView({ kind }: { kind: "themes" | "snippets" }) {
       const ext = await install(r);
       if (kind === "snippets") {
         if (!ext?.snippets?.length) return toast(`${r.displayName} installed, but it has no snippets Loom can read.`, "error");
-        return toast(`Installed ${ext.displayName}: snippets for ${snippetLanguages(ext)}. Type a prefix in the editor, or ⌘⇧P → Insert Snippet.`);
+        return toast(`Installed ${ext.displayName}: snippets for ${snippetLanguages(ext)}. Type a prefix in the editor, or ${keyText("palette.commands")} → Insert Snippet.`);
       }
       if (!ext?.themeNames.length) return toast(`${r.displayName} installed, but none of its themes could be read.`, "error");
       toast(`Installed ${ext.displayName}: ${ext.themeNames.length} theme${ext.themeNames.length === 1 ? "" : "s"}`);

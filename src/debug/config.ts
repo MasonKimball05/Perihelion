@@ -47,6 +47,12 @@ export interface DebugConfig {
    * `true`, or the binary to pick when there are several (`"cargo": "server"`).
    */
   cargo?: boolean | string;
+  /** lldb: build the project's tests and debug this one (the Tests panel sets it). */
+  cargoTest?: { name: string; exact: boolean; file?: string };
+  /** Go: `program` is a package whose tests to debug. */
+  goTest?: boolean;
+  /** Python: use this one instead of the project's. */
+  python?: string;
   /** Node: run through a package manager instead of `node <program>` (`"npm"` + `["run", "dev"]`). */
   runtimeExecutable?: string;
   runtimeArgs?: string[];
@@ -106,6 +112,8 @@ export const NODE_ADAPTER: AdapterSpec = {
     env: c.env ?? {},
     console: "integratedTerminal",
     skipFiles: ["<node_internals>/**"],
+    // Packages rarely ship their source maps; looking for them fills the console with complaints.
+    resolveSourceMapLocations: ["**", "!**/node_modules/**"],
     // Child processes and workers get their own sessions (startDebugging).
     autoAttachChildProcesses: true,
   }),
@@ -158,8 +166,10 @@ export const ADAPTERS: Record<DebugType, AdapterSpec> = {
       type: "go",
       request: "launch",
       name: c.name,
-      mode: "debug",
+      mode: c.goTest ? "test" : "debug",
       program: resolve(c.program ?? ".", root, file),
+      // Build where the package is, which may be another module than the project's.
+      ...(c.goTest ? { dlvCwd: resolve(c.cwd, root, file) ?? root } : {}),
       args: c.args ?? [],
       cwd: resolve(c.cwd, root, file) ?? root,
       env: c.env ?? {},

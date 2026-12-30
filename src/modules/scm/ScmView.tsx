@@ -11,9 +11,16 @@ import { basename } from "../../api";
 import { toast, useStore } from "../../store";
 import { openFile, openView } from "../../workspace";
 import { Icon, ICONS } from "../../ui/Icon";
+import { dismissReview, reviewChanges, useReview } from "./review";
+import { ReviewBox } from "./ReviewBox";
 import { writeCommitMessage } from "./commitMessage";
 import type { QuickRun } from "../claude/cli";
 import { changeCount, commit, discard, initRepo, lastMessage, refreshScm, stage, unstage, useScm, useScmError, type Change, type ScmStatus } from "./state";
+import { displayBinding, isMac, isSubmitKey } from "../../keys";
+import { pressable } from "../../ui/pressable";
+
+/** A magnifying glass with a check in it. */
+const REVIEW = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8.3 11.2l2 2 3.5-4";
 
 const STATUS_WORD: Record<string, string> = {
   M: "Modified", A: "Added", D: "Deleted", R: "Renamed", C: "Copied", T: "Type changed", U: "Untracked",
@@ -36,6 +43,7 @@ export function ScmView() {
   const [amend, setAmend] = useState(false);
   const [busy, setBusy] = useState(false);
   const [writing, setWriting] = useState<QuickRun | null>(null);
+  const reviewing = useReview()?.running ?? false;
   const box = useRef<HTMLTextAreaElement>(null);
 
   // Branches and stashes follow every status refresh; pull requests (a
@@ -104,6 +112,7 @@ export function ScmView() {
       const c = await commit(message, amend);
       setMessage("");
       setAmend(false);
+      dismissReview();
       toast(`${amend ? "Amended" : "Committed"} ${c.sha}: ${c.summary}`);
     });
   }
@@ -175,11 +184,11 @@ export function ScmView() {
           ref={box}
           value={message}
           rows={Math.min(8, Math.max(2, message.split("\n").length))}
-          placeholder={writing ? "Claude is reading the changes…" : `Message (⌘↩ to commit on ${where})`}
+          placeholder={writing ? "Claude is reading the changes…" : `Message (${displayBinding(isMac ? "Mod-↩" : "Mod-Enter")} to commit on ${where})`}
           spellCheck
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && e.metaKey) {
+            if (isSubmitKey(e)) {
               e.preventDefault();
               onCommit();
             }
@@ -197,6 +206,14 @@ export function ScmView() {
           >
             <Icon d={writing ? ICONS.stop : ICONS.sparkle} size={14} />
           </button>
+          <button
+            className={`icon-btn${reviewing ? " active" : ""}`}
+            title={reviewing ? "Stop the review" : `Have Claude review the ${s.staged.length ? "staged changes" : "changes"} (your subscription, the review model)`}
+            disabled={busy || (!count && !reviewing)}
+            onClick={() => (reviewing ? dismissReview() : void reviewChanges(s.top, s.staged.length > 0))}
+          >
+            <Icon d={reviewing ? ICONS.stop : REVIEW} size={14} />
+          </button>
           {!s.initial && (
             <label className="scm-amend" title="Replace the last commit instead of adding a new one">
               <input type="checkbox" checked={amend} onChange={(e) => toggleAmend(e.target.checked)} /> Amend
@@ -204,6 +221,8 @@ export function ScmView() {
           )}
         </div>
       </div>
+
+      <ReviewBox top={s.top} />
 
       <div className="scm-lists">
         {count === 0 && (
@@ -283,7 +302,7 @@ function Group({ title, items, action, children }: { title: string; items: Chang
   const [open, setOpen] = useState(true);
   return (
     <section className="scm-group">
-      <div className="scm-group-head" onClick={() => setOpen(!open)}>
+      <div className="scm-group-head" {...pressable(() => setOpen(!open), { expanded: open })}>
         <span className={`twisty ${open ? "open" : ""}`}>
           <Icon d={ICONS.chevron} size={12} />
         </span>
@@ -303,7 +322,7 @@ function Row({ c, tone, onOpen, children }: { c: Change; tone?: string; onOpen: 
   const slash = c.path.lastIndexOf("/");
   const dir = slash > 0 ? c.path.slice(0, slash) : "";
   return (
-    <div className={`scm-row git-${tone === "conflict" ? "conflict" : c.status}`} onClick={onOpen} title={`${STATUS_WORD[c.status] ?? c.status}: ${c.path}${c.origPath ? ` (from ${c.origPath})` : ""}`}>
+    <div className={`scm-row git-${tone === "conflict" ? "conflict" : c.status}`} {...pressable(onOpen)} title={`${STATUS_WORD[c.status] ?? c.status}: ${c.path}${c.origPath ? ` (from ${c.origPath})` : ""}`}>
       <span className="scm-name">{basename(c.path)}</span>
       <span className="scm-dir">{dir}</span>
       <span className="scm-actions" onClick={(e) => e.stopPropagation()}>

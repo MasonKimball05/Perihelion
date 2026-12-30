@@ -13,7 +13,7 @@
 //   this file        registers the pane, commands and status item
 
 import { listen } from "@tauri-apps/api/event";
-import { registerCommand } from "../../commands";
+import { registerCommand, withKey } from "../../commands";
 import { registerSidePane, registerStatusItem, type LoomModule } from "../../moduleApi";
 import { getState, subscribe, toast } from "../../store";
 import { bridge, persist, preview, setPreview, subscribePreview, usePreview } from "./state";
@@ -26,7 +26,7 @@ function PreviewStatus() {
   const open = usePreview((s) => s.open);
   const errors = usePreview((s) => s.unseenErrors);
   return (
-    <button className={`status-item preview-status ${open ? "on" : ""}`} title="Toggle Preview (⌥⌘P)" onClick={togglePreview}>
+    <button className={`status-item preview-status ${open ? "on" : ""}`} title={withKey("Toggle Preview", "preview.toggle")} onClick={togglePreview}>
       <PreviewIcon name="globe" size={12} />
       Preview
       {errors > 0 && <span className="preview-badge">{errors}</span>}

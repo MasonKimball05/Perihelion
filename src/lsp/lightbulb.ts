@@ -1,4 +1,4 @@
-// The lightbulb: when the cursor's line has a problem, a quiet "Quick fix ⌘."
+// The lightbulb: when the cursor's line has a problem, a quiet `Quick fix ${keyText("editor.quickFix")}`
 // appears at its end; clicking it (or ⌘.) lists the fixes. It only reads
 // diagnostics Loom already has, so it costs nothing until it's clicked.
 
@@ -6,6 +6,7 @@ import { StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { getState, subscribe } from "../store";
 import { quickFix } from "./codeActions";
+import { keyText } from "../commands";
 
 const refresh = StateEffect.define<null>();
 
@@ -19,7 +20,7 @@ class Bulb extends WidgetType {
   toDOM(view: EditorView) {
     const b = document.createElement("button");
     b.className = "cm-lightbulb";
-    b.textContent = "Quick fix ⌘.";
+    b.textContent = `Quick fix ${keyText("editor.quickFix")}`;
     b.title = "Show fixes for the problem on this line";
     b.onmousedown = (e) => e.preventDefault();
     b.onclick = () => quickFix(view, this.path);

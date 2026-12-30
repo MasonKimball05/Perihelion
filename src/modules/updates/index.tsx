@@ -15,7 +15,8 @@ import { registerCommand } from "../../commands";
 import { registerStatusItem, registerTabView, type LoomModule } from "../../moduleApi";
 import { saveSession } from "../../session";
 import { getState, toast } from "../../store";
-import { openView, saveAll } from "../../workspace";
+import { saveEverything, unsaved } from "../../unsaved";
+import { openView } from "../../workspace";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { act, brief, getUpdates, setUpdates, useUpdates, type Info, type Status } from "./state";
 import { UpdateTab } from "./UpdateTab";
@@ -38,18 +39,14 @@ function UpdateStatus() {
   );
 }
 
-const unsaved = () => getState().tabs.flatMap((t) => (t.kind === "file" && t.dirty ? [t.title] : []));
-
 /** Loom is about to restart: save this window's work, or call it off. */
 async function readyToClose(): Promise<boolean> {
-  const names = [...new Set(unsaved())];
+  const names = unsaved();
   if (names.length) {
     const what = names.length === 1 ? `${names[0]} has` : `${names.length} files have`;
     const save = await ask(`${what} unsaved changes. Save and restart into the new version?`, { title: "Restart Loom", kind: "warning", okLabel: "Save and restart", cancelLabel: "Not now" });
     if (!save) return false;
-    await saveAll();
-    // One that couldn't be saved says so itself; Loom stays open.
-    if (unsaved().length) return false;
+    if (!(await saveEverything())) return false;
   }
   await saveSession();
   return true;

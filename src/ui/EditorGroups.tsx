@@ -13,16 +13,17 @@ import { registry } from "../moduleApi";
 import { toast, update, useStore, type Tab } from "../store";
 import type { EditorGroup } from "../editor/groups";
 import { resizePair } from "../editor/groups";
+import { ImageView } from "../editor/ImageView";
+import { isImage } from "../editor/imageFiles";
 import { FileEditor } from "../editor/FileEditor";
 import { moveTabTo, moveTabToNewGroup } from "../editor/groupActions";
 import { closeTab, keepTab } from "../workspace";
+import { Boundary } from "./Boundary";
 import { Icon } from "./Icon";
 import { FileIcon } from "./FileIcon";
+import { Breadcrumbs } from "./Breadcrumbs";
 import "./editorGroups.css";
-import { allCommands, keyFor, runCommand } from "../commands";
-import { displayBinding } from "../keys";
-
-const key = (id: string) => displayBinding(keyFor(id));
+import { allCommands, keyText, runCommand, withKey } from "../commands";
 
 export function EditorGroups() {
   const groups = useStore((s) => s.groups);
@@ -44,6 +45,8 @@ export function EditorGroups() {
 function GroupView({ group, focused, multi }: { group: EditorGroup; focused: boolean; multi: boolean }) {
   const all = useStore((s) => s.tabs);
   const tabs = group.tabs.map((id) => all.find((t) => t.id === id)).filter((t): t is Tab => !!t);
+  const breadcrumbs = useStore((s) => s.settings.breadcrumbs);
+  const front = tabs.find((t) => t.id === group.active);
   return (
     <div
       className={`editor-group ${focused ? "focused" : ""} ${multi ? "multi" : ""}`}
@@ -53,8 +56,17 @@ function GroupView({ group, focused, multi }: { group: EditorGroup; focused: boo
       onPointerDownCapture={() => !focused && update({ activeGroup: group.id })}
     >
       <TabBar group={group} tabs={tabs} />
+      {breadcrumbs && front?.kind === "file" && (
+        <Boundary key={front.id} name="The path" small>
+          <Breadcrumbs tab={front} />
+        </Boundary>
+      )}
       <div className="editor-area" data-drop-area={group.id}>
-        {tabs.length ? tabs.map((t) => <TabBody key={t.id} tab={t} active={t.id === group.active} focused={focused} />) : <EmptyEditor />}
+        {tabs.length ? tabs.map((t) => (
+          <Boundary key={t.id} name={t.title} hidden={t.id !== group.active}>
+            <TabBody tab={t} active={t.id === group.active} focused={focused} />
+          </Boundary>
+        )) : <EmptyEditor />}
       </div>
     </div>
   );
@@ -107,7 +119,7 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
             <span className="tab-title">{t.title}</span>
             <button
               className={`tab-close ${t.kind === "file" && t.dirty ? "dirty" : ""}`}
-              title="Close (⌘W)"
+              title={withKey("Close", "tab.close")}
               onMouseDown={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => closeTab(t.id)}
@@ -132,12 +144,11 @@ function EditorActions({ tab }: { tab: Tab | undefined }) {
     <div className="editor-actions">
       {actions.map((a) => {
         const title = allCommands().find((c) => c.id === a.command)?.title ?? a.command;
-        const k = key(a.command);
         return (
           <button
             key={a.id}
             className="icon-btn"
-            title={k ? `${title} (${k})` : title}
+            title={withKey(title, a.command)}
             onClick={() => runCommand(a.command).catch((e) => toast(String(e), "error"))}
           >
             <Icon d={a.icon} size={16} />
@@ -299,6 +310,7 @@ function GroupSplitter({ left, row }: { left: number; row: React.RefObject<HTMLD
 }
 
 function TabBody({ tab, active, focused }: { tab: Tab; active: boolean; focused: boolean }) {
+  if (tab.kind === "file" && isImage(tab.path)) return <ImageView path={tab.path} active={active} />;
   if (tab.kind === "file") return <FileEditor tab={tab} active={active} focused={focused} />;
   const view = registry.tabViews.get(tab.view);
   if (!view) return active ? <div className="empty-editor">No module provides "{tab.view}".</div> : null;
@@ -317,10 +329,10 @@ export function EmptyEditor() {
     <div className="empty-editor">
       <div className="hints">
         {/* The real bindings (yours if you changed them), in this OS's notation: ⌘P on a Mac, Ctrl+P on Windows. */}
-        <div><kbd>{key("palette.files")}</kbd> Go to file</div>
-        <div><kbd>{key("palette.commands")}</kbd> All commands</div>
-        <div><kbd>{key("view.search")}</kbd> Search in files</div>
-        <div><kbd>{key("terminal.toggle")}</kbd> Terminal</div>
+        <div><kbd>{keyText("palette.files")}</kbd> Go to file</div>
+        <div><kbd>{keyText("palette.commands")}</kbd> All commands</div>
+        <div><kbd>{keyText("view.search")}</kbd> Search in files</div>
+        <div><kbd>{keyText("terminal.toggle")}</kbd> Terminal</div>
       </div>
     </div>
   );

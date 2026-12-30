@@ -6,12 +6,15 @@
 //! function the frontend calls with `invoke("name", { args })`; long-running
 //! things (terminal output, language-server messages) come back as events.
 
+mod backups;
 mod check;
 mod claude;
 mod claude_ide;
 mod semantic;
 mod remote;
+mod replace;
 mod history;
+mod images;
 mod links;
 mod menu;
 mod ollama;
@@ -32,7 +35,9 @@ mod hunks;
 mod rebase;
 mod gh;
 mod shell_env;
+mod test_run;
 mod umbra;
+mod unsaved;
 mod updates;
 mod watcher;
 mod workspace;
@@ -248,6 +253,7 @@ fn session_reset(
     servers: State<lsp::Servers>,
     watchers: State<watcher::Watchers>,
     runs: State<claude::Runs>,
+    tests: State<test_run::TestRuns>,
     chats: State<ollama::Chats>,
     adapters: State<dap::Adapters>,
 ) {
@@ -255,6 +261,7 @@ fn session_reset(
     servers.stop_owned_by(window.label());
     watchers.stop(window.label());
     runs.cancel_owned_by(window.label());
+    tests.cancel_owned_by(Some(window.label()));
     chats.cancel_owned_by(window.label());
     adapters.stop_owned_by(window.label());
 }
@@ -316,6 +323,11 @@ async fn dap_cargo_build(cwd: String, bin: Option<String>) -> Result<Vec<dap::Ca
 }
 
 #[tauri::command]
+async fn dap_cargo_tests(cwd: String, name: String) -> Result<Vec<dap::CargoTests>, String> {
+    tauri::async_runtime::spawn_blocking(move || dap::cargo_tests(&cwd, &name)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn dap_stop(adapters: State<dap::Adapters>, id: u32) {
     adapters.stop(id)
 }
@@ -360,7 +372,14 @@ pub fn run() {
     // Homebrew, node and every language server. Borrow the login shell's.
     shell_env::adopt_login_path();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOS ended a window's page (it ran out of memory, say): load it again
+    // instead of leaving the window blank. Unsaved edits come back (backups.rs).
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        let _ = webview.reload();
+    });
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(preview::plugin())
@@ -369,13 +388,18 @@ pub fn run() {
         .manage(lsp::Servers::default())
         .manage(watcher::Watchers::default())
         .manage(claude::Runs::default())
+        .manage(test_run::TestRuns::default())
         .manage(ollama::Chats::default())
         .manage(dap::Adapters::default())
         .manage(claude_ide::IdeServers::default())
         .manage(links::Links::default())
         .manage(updates::Updates::default())
+        .manage(unsaved::Unsaved::default())
+        .manage(backups::Backups::default())
         .setup(|app| {
             updates::installed(app.handle());
+            #[cfg(target_os = "macos")]
+            unsaved::install(app.handle());
             Ok(())
         })
         .on_menu_event(|app, event| menu::on_event(app, event))
@@ -383,12 +407,14 @@ pub fn run() {
             list_dir,
             real_path,
             read_file,
+            images::read_image,
             write_file,
             create_path,
             rename_path,
             trash_path,
             list_files,
             search,
+            replace::replace_preview,
             paths,
             pty_open,
             pty_write,
@@ -410,12 +436,18 @@ pub fn run() {
             user_modules::user_modules,
             user_modules::user_modules_dir,
             dap_cargo_build,
+            dap_cargo_tests,
             open_window,
             links::links_take,
             links::links_folder,
             links::links_new_window,
             umbra::umbra_installed,
             umbra::umbra_open,
+            backups::backup_save,
+            backups::backup_drop,
+            backups::backup_list,
+            unsaved::unsaved_files,
+            unsaved::unsaved_saved,
             updates::update_check,
             updates::update_start,
             updates::update_cancel,
@@ -433,6 +465,7 @@ pub fn run() {
             preview::preview_search,
             repos::workspace_git,
             repos::scan_repos,
+            repos::repos_glance,
             repos::ci_status,
             repos::kl_repos,
             repos::kl_repo,
@@ -530,6 +563,8 @@ pub fn run() {
             sessions::pty_cwd,
             claude::claude_status,
             claude::claude_ask,
+            test_run::tests_start,
+            test_run::tests_stop,
             claude::claude_cancel,
             claude_ide::claude_ide_start,
             remote::remote_call,
@@ -561,11 +596,14 @@ pub fn run() {
                 app.state::<lsp::Servers>().stop_owned_by(&label);
                 app.state::<watcher::Watchers>().stop(&label);
                 app.state::<claude::Runs>().cancel_owned_by(&label);
+                app.state::<test_run::TestRuns>().cancel_owned_by(Some(&label));
                 app.state::<ollama::Chats>().cancel_owned_by(&label);
                 app.state::<dap::Adapters>().stop_owned_by(&label);
                 app.state::<claude_ide::IdeServers>().stop(&label);
                 app.state::<links::Links>().forget(&label);
                 updates::closed(app, &label);
+                unsaved::closed(app, &label);
+                backups::closed(app, &label);
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => links::opened(app, &urls),
@@ -574,6 +612,7 @@ pub fn run() {
                 app.state::<pty::Terminals>().close_all();
                 app.state::<lsp::Servers>().stop_all();
                 app.state::<claude::Runs>().cancel_all();
+                app.state::<test_run::TestRuns>().cancel_owned_by(None);
                 app.state::<ollama::Chats>().cancel_all();
                 app.state::<dap::Adapters>().stop_all();
                 app.state::<claude_ide::IdeServers>().stop_all();

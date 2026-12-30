@@ -57,7 +57,7 @@ pub fn save_to(dir: &Path, folder: &str, data: &str) -> Result<(), String> {
     save_limited(dir, folder, data, MAX_BYTES)
 }
 
-fn save_limited(dir: &Path, folder: &str, data: &str, max: usize) -> Result<(), String> {
+pub(crate) fn save_limited(dir: &Path, folder: &str, data: &str, max: usize) -> Result<(), String> {
     if data.len() > max {
         return Err("too large to save".into());
     }

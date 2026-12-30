@@ -1,0 +1,16 @@
+
+ RUN  v5.0.4 /w/v
+
+ ✓ src/a.test.ts > math > adds > things 1ms
+ × src/a.test.ts > math > breaks 3ms
+   → expected { a: 1 } to deeply equal { a: 2 }
+ ↓ src/a.test.ts > math > later
+ × src/a.test.ts > top 0ms
+   → boom
+second line
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 1 passed | 1 skipped (4)
+   Start at  09:58:24
+   Duration  98ms (transform 58%, import 16%, tests 15%, worker 11%)
+

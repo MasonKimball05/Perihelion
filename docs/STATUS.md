@@ -15,7 +15,7 @@ modified and 56 new files). Nothing is committed or pushed.
 | Settings | The Settings screen (⌘,), comment-preserving edits | `src/modules/settings-ui/`, `src/jsonc.ts` |
 | Code intelligence | Rename (F2), references (⇧F12), format document / on save | `src/lsp/rename.ts`, `apply.ts`, `edits.ts`, `format.ts`, `locations.ts`, `src/modules/refactor/` |
 | Git | Blame, hunk / line staging, change bars, interactive rebase | `src-tauri/src/blame.rs`, `hunks.rs`, `rebase.rs`; `src/modules/scm/` |
-| Polish | File icons, key chords (⌘K ⌘T…) | `src/ui/FileIcon.tsx`, `fileKinds.ts`; `src/keys.ts`, `src/commands.ts` |
+| Polish | File icons, key chords (⌘K ⌘T…) | `src/ui/FileIcon.tsx`, `fileIconFor.ts`, `tools/icons/`; `src/keys.ts`, `src/commands.ts` |
 | Claude | Claude Code in a panel, editor actions, Quick Explain | `src-tauri/src/claude.rs`; `src/modules/claude/` |
 | Preview | Localhost browser, element → source, live reload, Web Inspector | `src-tauri/src/preview.rs`, `preview_inspector.js`, `capabilities/preview.json`; `src/modules/preview/` |
 | Debugger | Python (debugpy) and Go (Delve) over DAP | `src-tauri/src/dap.rs`; `src/debug/`, `src/modules/debug/` |
@@ -84,6 +84,32 @@ others loaded.
 
 Tests: 204 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
 The installed `/Applications/Loom.app` is a release build of all of it.
+
+### Added on December 30, 2026 (the "problems and features" round)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| Unsaved edits survive a crash | Nothing to do: they come back when the folder opens | `src-tauri/src/backups.rs`; `src/backup.ts`, `backupText.ts` |
+| Error screens | A part that fails says so, with Try again and Reload | `src/ui/Boundary.tsx`, `src/reload.ts` |
+| Windows keys, tests on GitHub | docs/WINDOWS.md, "Keys" | `src/keys.ts`, `src/otherSystems.test.ts`, `.github/workflows/tests.yml` |
+| Images | Click one in the explorer | `src-tauri/src/images.rs`; `src/editor/ImageView.tsx` |
+| Lists from the keyboard | Tab, arrows, Return | `src/ui/pressable.ts` |
+| Debug one test, Jest results | ⌘; D, or the bug button in the Tests panel | `src/modules/tests/debugTest.ts`, `cargo_tests` in `dap.rs` |
+| ESLint | ⌘⇧X → Languages → ESLint | `src/lsp/pulled.ts`, `pull` in `manager.ts`, `language_servers.rs` |
+| Inline hints | Settings → Inline hints | `src/lsp/hints.ts`, `inlayHints.ts` |
+| Terminal find, side by side | ⌘F in a terminal; ⌃⇧5 | `src/modules/terminal/search.ts`, `FindBar.tsx`, `panes.ts` |
+
+Verified in the app: edits back after `kill -9` (twice in a row, with a file
+that changed, one that was deleted and one with Windows line endings), and gone
+after each way of saying no; one test paused on a breakpoint in Jest, Vitest,
+Rust, Go and pytest; ESLint's problems, fix-all and a configuration change;
+hints from TypeScript and Go; find and split in the terminal, restored on the
+next launch. Not tried: anything on Windows, rust-analyzer's hints, ESLint 9 or
+later with an `eslint.config.*` file (only ESLint 8 was), debugging one unittest
+or Django test, and the reload after macOS ends the window's web process.
+
+Seen on the way: a program that prints much faster than the terminal can draw
+(`yes`) loses some of its output, as there's no flow control in `pty.rs`.
 
 ## How it was built
 

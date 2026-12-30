@@ -5,6 +5,7 @@ import { activeEditorReady } from "../../editor/registry";
 import { quickFix } from "../../lsp/codeActions";
 import { byFile, clearErrorList, useErrorList } from "../../errorList";
 import { openError } from "../../links";
+import { pressable } from "../../ui/pressable";
 
 const ORDER = { error: 0, warning: 1, info: 2, hint: 3 };
 
@@ -38,7 +39,7 @@ function SentErrors() {
           {items.map((item) => {
             const at = n++;
             return (
-              <div key={at} className={`problem ${at === list.at ? "current" : ""}`} onClick={() => void openError(at)}>
+              <div key={at} className={`problem ${at === list.at ? "current" : ""}`} {...pressable(() => openError(at), { selected: at === list.at })}>
                 <span className={`sev ${item.kind}`}>{item.kind === "error" ? "✕" : "!"}</span>
                 <span className="msg">{item.message || `Line ${item.line}`}</span>
                 <span className="muted">
@@ -74,7 +75,7 @@ export function ProblemsPanel() {
               <div
                 key={i}
                 className="problem"
-                onClick={() => openFile(path, { line: d.line, col: d.col })}
+                {...pressable(() => openFile(path, { line: d.line, col: d.col }))}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   fixProblem(path, d.line, d.col);

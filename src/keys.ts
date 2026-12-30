@@ -68,6 +68,30 @@ export function eventToBinding(e: Pick<KeyboardEvent, "key" | "code" | "metaKey"
   return [...mods, key].join("-");
 }
 
+/**
+ * Whether a key pressed in a terminal is the shell's, even if a command has
+ * it. On a Mac Loom's keys use ⌘, which no shell does. Elsewhere both use
+ * Ctrl, so Ctrl with a letter or bracket goes to the shell, and so does
+ * copying and pasting there; Ctrl+Shift+P, Ctrl+` and the rest stay Loom's.
+ */
+export function forShell(stroke: string, mac = isMac): boolean {
+  return !mac && /^Mod-([a-z[\]\\ ]|Shift-[cv])$/.test(stroke);
+}
+
+/**
+ * What a key does inside a terminal. "page" leaves it to the webview, which
+ * is how pasting works, and ⌘C on a Mac. Ctrl+C copies only when text is
+ * selected; otherwise it interrupts, as always.
+ */
+export function terminalKey(stroke: string, hasSelection: boolean, mac = isMac): "shell" | "page" | "copy" {
+  if (mac) return stroke.startsWith("Mod-") ? "page" : "shell";
+  if (stroke === "Mod-Shift-c" || (stroke === "Mod-c" && hasSelection)) return hasSelection ? "copy" : "page";
+  return stroke === "Mod-v" || stroke === "Mod-Shift-v" ? "page" : "shell";
+}
+
+/** ⌘↩ on a Mac, Ctrl+Enter elsewhere: sends a form from a text box with several lines. */
+export const isSubmitKey = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">, mac = isMac) => e.key === "Enter" && (mac ? e.metaKey : e.ctrlKey);
+
 /** Pretty form for menus and the palette: ⌘⇧P on a Mac, Ctrl+Shift+P elsewhere. */
 export function displayBinding(binding: string, mac = isMac): string {
   if (!binding.trim()) return "";

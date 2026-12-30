@@ -8,6 +8,7 @@ import { ICONS } from "../../ui/Icon";
 import { DiffTab } from "./DiffTab";
 import { openDiff, ScmView } from "./ScmView";
 import { changeCount, getScm, refreshScm, stage, unstage, useScm } from "./state";
+import { reviewChanges } from "./review";
 import * as G from "./git";
 import { activeEditor } from "../../editor/registry";
 import { resolveAll, type Choice } from "./conflicts";
@@ -64,6 +65,17 @@ export const scmModule: LoomModule = {
     registerCommand({ id: "scm.show", category: "View", title: "Show Source Control", key: "Ctrl-Shift-g", run: show });
     registerCommand({ id: "scm.stageAll", category: "Git", title: "Stage All Changes", run: () => stage().catch((e) => toast(String(e), "error")) });
     registerCommand({ id: "scm.unstageAll", category: "Git", title: "Unstage All Changes", run: () => unstage().catch((e) => toast(String(e), "error")) });
+    registerCommand({
+      id: "scm.review",
+      category: "Git",
+      title: "Review Changes with Claude",
+      run: () => {
+        const s = getScm();
+        if (!s || !changeCount(s)) return toast("There are no changes to review.");
+        show();
+        void reviewChanges(s.top, s.staged.length > 0);
+      },
+    });
     registerCommand({ id: "scm.refresh", category: "Git", title: "Refresh Source Control", run: refreshScm });
     const fail = (e: unknown) => toast(String(e), "error");
     const cmds: [string, string, () => unknown][] = [

@@ -15,6 +15,8 @@ import { applySettingsToCss } from "./settings";
 import { editors } from "./editor/registry";
 import { reconfigureAll } from "./editor/setup";
 import { loadSettings, openFile, openFolder, recentFolders } from "./workspace";
+import { folderBeforeReload, reloadWindow } from "./reload";
+import { installBackups, restoreBackups } from "./backup";
 import { Shell } from "./ui/Shell";
 
 let started = false;
@@ -63,13 +65,21 @@ async function start() {
   listen("settings-changed", () => loadSettings());
 
   installUmbra();
+  installBackups();
   await openFirstFolder(paths);
+  if (!getState().root) await restoreBackups("");
   await installLinks();
 }
 
 /** What a new window starts with. */
 async function openFirstFolder(paths: api.Paths) {
   startupCommands = paths.commands;
+  const reopen = folderBeforeReload();
+  if (reopen) {
+    startupCommands = []; // already run
+    await openFolder(reopen).catch(() => {});
+    return;
+  }
   // A loom:// link that started Loom (src/links.ts) comes before the rest.
   if (await openStartingLinks()) return;
 
@@ -83,8 +93,9 @@ async function openFirstFolder(paths: api.Paths) {
   }
 
   // The first window: `loom <folder>` / `loom <file>` on the command line,
-  // else the last folder you had open.
-  const initial = paths.initialFolder ?? recentFolders()[0];
+  // else the last folder you had open (or the home screen: the `startup` setting).
+  const last = getState().settings.startup === "home" ? undefined : recentFolders()[0];
+  const initial = paths.initialFolder ?? last;
   if (initial) await openFolder(initial).catch(() => {});
   if (paths.initialFile) await openFile(paths.initialFile, paths.initialLine ? { line: paths.initialLine, col: paths.initialCol ?? 1 } : undefined);
 }
@@ -112,6 +123,11 @@ export function App() {
   useEffect(() => {
     if (ready) runStartupCommands();
   }, [ready]);
-  if (error) return <pre className="fatal">Loom couldn't start: {error}</pre>;
+  if (error) return (
+      <div className="fatal">
+        <pre>Loom couldn't start: {error}</pre>
+        <button onClick={() => void reloadWindow()}>Try again</button>
+      </div>
+    );
   return ready ? <Shell /> : null;
 }

@@ -22,6 +22,7 @@ import {
   type TrustStore,
 } from "./projectSettings";
 import { lspManager } from "./lsp/manager";
+import { editorText, withLineEndings } from "./backupText";
 import { diskTextOf, rememberDiskText } from "./editor/diskSync";
 import { recordVersions } from "./history";
 import { afterFolderOpen, beforeFolderChange } from "./session";
@@ -52,8 +53,11 @@ export function recentFolders(): string[] {
   }
 }
 
-function remember(folder: string) {
-  const list = [folder, ...recentFolders().filter((f) => f !== folder)].slice(0, 10);
+const remember = (folder: string) => setRecents([folder, ...recentFolders().filter((f) => f !== folder)].slice(0, 10));
+/** Takes a folder off the recent list. The folder itself isn't touched. */
+export const forgetFolder = (folder: string) => setRecents(recentFolders().filter((f) => f !== folder));
+
+function setRecents(list: string[]) {
   try {
     localStorage.setItem(RECENTS_KEY, JSON.stringify(list));
   } catch {
@@ -214,6 +218,18 @@ export async function openFolder(path?: string) {
   await afterFolderOpen(path);
 }
 
+/** Back to the home screen. The folder's tabs and layout return when you open it again. */
+export async function closeFolder() {
+  if (!getState().root) return;
+  const resume = await beforeFolderChange();
+  if (!(await closeAllTabs())) return resume();
+  await lspManager.stopAll();
+  await api.watchStop();
+  update((s) => ({ root: null, tabs: [], active: null, diagnostics: {}, lsp: {}, git: { top: null, branch: null, changes: {} }, panelVisible: false, fsVersion: s.fsVersion + 1 }));
+  document.title = "Loom";
+  await loadSettings(); // without the folder's own
+}
+
 export async function refreshGit() {
   const root = getState().root;
   if (!root) return;
@@ -339,11 +355,13 @@ export async function saveTab(id = getState().active) {
   try {
     // Remembered first: the file watcher will report this write, and that's not news.
     const before = diskTextOf(tab.path);
+    text = withLineEndings(text, before);
     rememberDiskText(tab.path, text);
     await api.writeFile(tab.path, text);
     // Local History: this version, and the one before if it's the file's first.
     void recordVersions([{ path: tab.path, text, ...(before !== undefined ? { before } : {}), source: "save" }]);
-    setPathTabs(tab.path, { dirty: false, changedOnDisk: false, deleted: false });
+    // Typed while it was being written: that's still unsaved.
+    setPathTabs(tab.path, { dirty: view.state.doc.toString() !== editorText(text), changedOnDisk: false, deleted: false });
     lspManager.didSave(tab.path, text);
     if (tab.path === settingsPath() || tab.path === projectSettingsPath()) await broadcastSettingsChanged();
     if (tab.path === userCssPath()) await loadUserCss();

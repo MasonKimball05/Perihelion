@@ -1,5 +1,6 @@
 // The integrated terminal: xterm.js draws it, Rust's pty.rs runs the shell.
-// Several terminals can be open; each is a tab inside the panel.
+// Several terminals can be open; each is a row in the list beside them, and
+// split ones share the width (panes.ts).
 
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
@@ -10,12 +11,17 @@ import { getState, subscribe, toast, update, useStore, type TerminalRun } from "
 import { openFile } from "../../workspace";
 import { isRemote } from "../../remote";
 import { openInUmbra } from "../../umbra";
+import { useLoomKeys } from "./terminalKeys";
 import { findFileLinks } from "./links";
+import { FindBar } from "./FindBar";
+import { addBeside, afterClosing, besides, groupsFrom, type Pane } from "./panes";
+import { pressable } from "../../ui/pressable";
+import { withKey } from "../../commands";
+import type { SavedTerminal } from "../../sessionData";
 import { resolveTheme } from "../../settings";
 import { Icon, ICONS } from "../../ui/Icon";
 
-interface Session {
-  key: number;
+interface Session extends Pane {
   title: string;
   cwd: string;
   /** Typed into the shell once it starts (from runInTerminal). */
@@ -61,28 +67,35 @@ export function attachPty(id: number, onData: (data: string) => void, onExit: ()
     exitHandlers.delete(id);
   };
 }
+/** What the panel can ask of each terminal on screen. */
+const views = new Map<number, { focus(): void; find(): void }>();
 /** Each session's PTY id once its shell has started. */
 const ptyOf = new Map<number, number>();
 const ctrlC = "\x03";
 
 export const terminalControl = {
   newTerminal: (_run?: TerminalRun) => {},
-  focus: () => {},
+  /** Another shell beside the current one, in the folder it's in. */
+  split: async () => {},
+  /** Opens find in the current terminal. */
+  find: () => {},
+  /** Moves to the next terminal beside this one. */
+  focusNext: () => {},
   /** Sends Ctrl-C to a run's tab; false if no such tab is open. */
   stop: (_runKey: string): boolean => false,
   /** Run keys with an open tab. */
   openRuns: (): string[] => [],
   /** Each tab's folder right now (after any `cd`), for session restore. */
-  snapshot: async (): Promise<{ list: { cwd: string; title: string }[]; current: number }> => ({ list: [], current: 0 }),
+  snapshot: async (): Promise<{ list: SavedTerminal[]; current: number }> => ({ list: [], current: 0 }),
   /** Replaces every tab with fresh shells in these folders. */
-  replaceAll: (_list: { cwd: string; title: string }[], _current: number) => {},
+  replaceAll: (_list: SavedTerminal[], _current: number) => {},
 };
 
 /** Terminals a restored session wants, waiting for the panel to mount. */
-let pendingRestore: { list: { cwd: string; title: string }[]; current: number } | null = null;
+let pendingRestore: { list: SavedTerminal[]; current: number } | null = null;
 
 /** Session restore: reopen shells in these folders (nothing is re-run). */
-export function restoreTerminals(list: { cwd: string; title: string }[], current: number) {
+export function restoreTerminals(list: SavedTerminal[], current: number) {
   if (mounted) terminalControl.replaceAll(list, current);
   else pendingRestore = { list, current };
 }
@@ -101,12 +114,27 @@ export function TerminalPanel() {
   const started = useRef(false);
   const sessionsRef = useRef<Session[]>([]);
   sessionsRef.current = sessions;
+  const currentRef = useRef<number | null>(null);
+  currentRef.current = current;
+  /** Changes the list and what's shown. The refs change at once, so two changes in a row both count. */
+  const put = (list: Session[], show: number | null) => {
+    sessionsRef.current = list;
+    currentRef.current = show;
+    setSessions(list);
+    setCurrent(show);
+  };
+  const show = (key: number) => {
+    put(sessionsRef.current, key);
+    views.get(key)?.focus(); // one that's hidden takes it once it's on screen
+  };
 
   useEffect(() => {
     terminalControl.newTerminal = (run?: TerminalRun) => {
       const cwd = run?.cwd ?? getState().root ?? home.current ?? "/";
+      const key = nextKey++;
       const s: Session = {
-        key: nextKey++,
+        key,
+        group: key,
         title: run?.title ?? (run?.command ? run.command.split(" ")[0] : api.basename(cwd) || "~"),
         cwd,
         command: run?.command,
@@ -117,14 +145,28 @@ export function TerminalPanel() {
       // server shuts down cleanly and frees its port before the new one starts.
       const old = run?.key ? sessionsRef.current.find((x) => x.runKey === run.key) : undefined;
       const start = () => {
-        setSessions((list) => [...list.filter((x) => x !== old), s]);
-        setCurrent(s.key);
+        const list = sessionsRef.current;
+        const again = old && list.find((x) => x.key === old.key);
+        put(again ? list.map((x) => (x === again ? { ...s, group: again.group } : x)) : [...list, s], s.key);
       };
       const pid = old && ptyOf.get(old.key);
       if (pid !== undefined && pid !== null) {
         api.pty.write(pid, ctrlC).catch(() => {});
         setTimeout(start, 400);
       } else start();
+    };
+    terminalControl.split = async () => {
+      const beside = sessionsRef.current.find((x) => x.key === currentRef.current);
+      if (!beside) return terminalControl.newTerminal();
+      const cwd = await folderOf(beside);
+      const key = nextKey++;
+      put(addBeside(sessionsRef.current, { key, group: key, title: api.basename(cwd) || "~", cwd }, beside.key), key);
+    };
+    terminalControl.find = () => void (currentRef.current !== null && views.get(currentRef.current)?.find());
+    terminalControl.focusNext = () => {
+      const now = sessionsRef.current.find((x) => x.key === currentRef.current);
+      const group = sessionsRef.current.filter((x) => x.group === now?.group);
+      if (now) show(group[(group.indexOf(now) + 1) % group.length].key);
     };
     terminalControl.stop = (runKey) => {
       const s = sessionsRef.current.find((x) => x.runKey === runKey);
@@ -137,21 +179,21 @@ export function TerminalPanel() {
     terminalControl.snapshot = async () => {
       // Run and debug tabs belong to their run, not the session: only shells come back.
       const shells = sessionsRef.current.filter((x) => !x.runKey);
+      const beside = besides(shells);
       const list = await Promise.all(
-        shells.map(async (x) => {
-          const pid = ptyOf.get(x.key);
-          const cwd = (pid !== undefined ? await api.pty.cwd(pid).catch(() => null) : null) ?? x.cwd;
-          return { cwd, title: api.basename(cwd) || "~" };
+        shells.map(async (x, i) => {
+          const cwd = await folderOf(x);
+          return { cwd, title: api.basename(cwd) || "~", ...(beside[i] ? { beside: true } : {}) };
         }),
       );
       return { list, current: Math.max(0, shells.findIndex((x) => x.key === currentRef.current)) };
     };
     terminalControl.replaceAll = (list, at) => {
-      const fresh: Session[] = list.map((t) => ({ key: nextKey++, title: t.title, cwd: t.cwd }));
+      const groups = groupsFrom(list, () => nextKey++);
+      const fresh: Session[] = list.map((t, i) => ({ key: nextKey++, group: groups[i], title: t.title, cwd: t.cwd }));
       if (!fresh.length) return;
       started.current = true;
-      setSessions(fresh);
-      setCurrent(fresh[Math.min(at, fresh.length - 1)].key);
+      put(fresh, fresh[Math.min(at, fresh.length - 1)].key);
     };
     mounted = true;
     return () => {
@@ -160,8 +202,6 @@ export function TerminalPanel() {
       terminalControl.snapshot = async () => ({ list: [], current: 0 });
     };
   }, []);
-  const currentRef = useRef<number | null>(null);
-  currentRef.current = current;
 
   // A command someone asked to run (runInTerminal) gets its own tab. When
   // the panel first opens, that tab replaces the usual plain terminal; both
@@ -193,31 +233,35 @@ export function TerminalPanel() {
   }, [sessions.length]);
 
   const close = (key: number) => {
-    setSessions((old) => {
-      const next = old.filter((s) => s.key !== key);
-      if (current === key) setCurrent(next[next.length - 1]?.key ?? null);
-      return next;
-    });
+    const list = sessionsRef.current;
+    if (list.some((s) => s.key === key)) put(list.filter((s) => s.key !== key), afterClosing(list, key, currentRef.current));
   };
 
   const shown = sessions.find((s) => s.key === current);
-  const openShownInUmbra = async () => {
-    if (!shown) return;
-    const id = ptyOf.get(shown.key);
-    // Where the shell is now (after any `cd`), not where it started.
-    openInUmbra((id !== undefined && (await api.pty.cwd(id).catch(() => null))) || shown.cwd);
-  };
+  const inGroup = (group: number) => sessions.filter((s) => s.group === group).length;
 
   return (
     <div className="terminals">
       <div className="terminal-stack">
-        {sessions.map((s) => (
-          <TerminalView key={s.key} session={s} visible={s.key === current} onExit={() => close(s.key)} />
+        {sessions.map((s, i) => (
+          <TerminalView
+            key={s.key}
+            session={s}
+            visible={s.group === shown?.group}
+            active={s.key === current}
+            beside={i > 0 && sessions[i - 1].group === s.group}
+            onFocus={() => currentRef.current !== s.key && put(sessionsRef.current, s.key)}
+            onExit={() => close(s.key)}
+          />
         ))}
       </div>
       <div className="terminal-list">
         {sessions.map((s) => (
-          <div key={s.key} className={`terminal-item ${s.key === current ? "active" : ""}`} onClick={() => setCurrent(s.key)}>
+          <div
+            key={s.key}
+            className={`terminal-item ${s.key === current ? "active" : ""} ${inGroup(s.group) > 1 ? "beside" : ""}`}
+            {...pressable(() => show(s.key), { selected: s.key === current })}
+          >
             <span className="terminal-title">
               {s.runKey && <Icon d={ICONS.play} size={11} />}
               {s.title}
@@ -230,14 +274,26 @@ export function TerminalPanel() {
         <button className="icon-btn new-term" title="New terminal" onClick={() => terminalControl.newTerminal()}>
           <Icon d={ICONS.plus} size={14} />
         </button>
+        <button className="icon-btn new-term" title={withKey("Split terminal", "terminal.split")} onClick={() => void terminalControl.split()}>
+          <Icon d={ICONS.split} size={14} />
+        </button>
+        <button className="icon-btn new-term" title={withKey("Find in terminal", "terminal.find")} onClick={() => terminalControl.find()}>
+          <Icon d={ICONS.search} size={14} />
+        </button>
         {umbra && shown && !isRemote(shown.cwd) && !isRemote(getState().root ?? "") && (
-          <button className="icon-btn new-term" title="Open this terminal's folder in Umbra" onClick={() => void openShownInUmbra()}>
+          <button className="icon-btn new-term" title="Open this terminal's folder in Umbra" onClick={() => void folderOf(shown).then(openInUmbra)}>
             <Icon d={ICONS.openOut} size={14} />
           </button>
         )}
       </div>
     </div>
   );
+}
+
+/** Where a terminal's shell is now (after any `cd`), or else where it started. */
+async function folderOf(s: Session): Promise<string> {
+  const id = ptyOf.get(s.key);
+  return (id !== undefined && (await api.pty.cwd(id).catch(() => null))) || s.cwd;
 }
 
 function xtermTheme() {
@@ -256,7 +312,20 @@ function xtermTheme() {
   };
 }
 
-function TerminalView({ session, visible, onExit }: { session: Session; visible: boolean; onExit: () => void }) {
+interface ViewProps {
+  session: Session;
+  visible: boolean;
+  /** The one of the visible ones that you're typing in. */
+  active: boolean;
+  /** There's another to its left. */
+  beside: boolean;
+  onFocus: () => void;
+  onExit: () => void;
+}
+
+function TerminalView({ session, visible, active, beside, onFocus, onExit }: ViewProps) {
+  const pane = useRef<HTMLDivElement>(null);
+  const [finding, setFinding] = useState<{ term: Terminal; asked: number } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -333,7 +402,9 @@ function TerminalView({ session, visible, onExit }: { session: Session; visible:
     const input = term.onData((d) => id !== null && api.pty.write(id, d));
     const resize = term.onResize(({ cols, rows }) => id !== null && api.pty.resize(id, cols, rows));
     // Let ⌘-shortcuts (palette, save...) reach Loom instead of the shell.
-    term.attachCustomKeyEventHandler((e) => !(e.metaKey && e.type === "keydown"));
+    const find = () => setFinding((f) => ({ term, asked: (f?.asked ?? 0) + 1 }));
+    useLoomKeys(term, { "Mod-f": find });
+    views.set(session.key, { focus: () => term.focus(), find });
 
     const ro = new ResizeObserver(() => {
       if (host.current?.offsetParent) fit.fit();
@@ -358,6 +429,7 @@ function TerminalView({ session, visible, onExit }: { session: Session; visible:
       resize.dispose();
       links.dispose();
       ptyOf.delete(session.key);
+      views.delete(session.key);
       if (id !== null) {
         handlers.delete(id);
         exitHandlers.delete(id);
@@ -371,12 +443,27 @@ function TerminalView({ session, visible, onExit }: { session: Session; visible:
 
   useEffect(() => {
     if (!visible) return;
-    terminalControl.focus = () => termRef.current?.focus();
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       fitRef.current?.fit();
-      termRef.current?.focus();
+      // Its find box may be what was just clicked.
+      if (active && !pane.current?.contains(document.activeElement)) termRef.current?.focus();
     });
-  }, [visible]);
+    return () => cancelAnimationFrame(frame);
+  }, [visible, active]);
 
-  return <div className="terminal-host" ref={host} style={{ display: visible ? "block" : "none" }} />;
+  return (
+    <div className={`terminal-pane ${beside ? "beside" : ""}`} ref={pane} style={visible ? undefined : { display: "none" }} onFocusCapture={onFocus}>
+      <div className="terminal-host" ref={host} />
+      {finding && (
+        <FindBar
+          term={finding.term}
+          asked={finding.asked}
+          onClose={() => {
+            setFinding(null);
+            finding.term.focus();
+          }}
+        />
+      )}
+    </div>
+  );
 }

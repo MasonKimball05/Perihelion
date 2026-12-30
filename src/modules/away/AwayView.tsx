@@ -8,6 +8,7 @@ import { openView } from "../../workspace";
 import { isRemote, parseRemote, remoteProjects, type RemoteProject } from "../../remote";
 import { act, actionsFor, addTask, ago, duration, modeNote, ROUND_LABEL, setMode, STATUS_LABEL, visibleTasks, waiting, type Action, type Mode, type Show, type Task } from "./api";
 import { refreshAway, setAway, useAway, watchAway } from "./state";
+import { isSubmitKey } from "../../keys";
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: "off", label: "Off" },
@@ -187,7 +188,7 @@ function AddTask() {
         placeholder="A task for the PC, e.g. Add a test for the vote tally when everyone abstains"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
+          if (isSubmitKey(e)) void submit();
         }}
       />
       <button type="submit" className="primary" disabled={busy || !text.trim() || !project}>

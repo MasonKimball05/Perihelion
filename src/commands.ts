@@ -6,7 +6,7 @@
 // called from anywhere.
 
 import { getState } from "./store";
-import { CHORD_TIMEOUT_MS, MODIFIER_KEYS, chordStep, chordTimeout, eventToBinding, isMac, normalize } from "./keys";
+import { CHORD_TIMEOUT_MS, MODIFIER_KEYS, chordStep, chordTimeout, displayBinding, eventToBinding, forShell, isMac, normalize } from "./keys";
 
 export interface Command {
   id: string;
@@ -54,6 +54,15 @@ export function keyFor(id: string): string {
   const user = getState().settings.keybindings;
   if (id in user) return user[id];
   return commands.get(id)?.key ?? "";
+}
+
+/** A command's key as this system writes it: ⌘P on a Mac, Ctrl+P on Windows. "" if it has none. */
+export const keyText = (id: string) => displayBinding(shownKey(id));
+
+/** A tooltip with the command's key after it: "Close (⌘W)". */
+export function withKey(title: string, id: string): string {
+  const k = keyText(id);
+  return k ? `${title} (${k})` : title;
 }
 
 function keymap(): Map<string, string> {
@@ -134,6 +143,8 @@ export function installKeyHandler() {
       if (e.isComposing || MODIFIER_KEYS.has(e.key)) return;
       const stroke = eventToBinding(e);
       lastStroke = { stroke, at: Date.now() };
+      // Where Loom's keys use Ctrl, the shell's own (Ctrl+C, Ctrl+R) come first in a terminal.
+      if (!pending && forShell(stroke) && e.target instanceof Element && e.target.closest(".xterm")) return;
       const step = chordStep(keymap(), pending, stroke);
       if (step.pending !== pending) setPending(step.pending);
       if (step.unbound) setUnbound(step.unbound);

@@ -32,6 +32,7 @@ import { lspManager } from "./manager";
 import { toLsp } from "./positions";
 import { normalizeLocations, plural, type Location, type LocationLink } from "./edits";
 import { openItem, symbolAt, toResults, type RefItem, type RefResults } from "./locations";
+import { keyText } from "../commands";
 
 interface Peek {
   id: number;
@@ -197,7 +198,7 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
   const showWhere = () => {
     if (!shownPath) return;
     const item = flat[at].item;
-    where.textContent = `${api.basename(shownPath)}:${item.line}${unsaved.has(shownPath) ? "  ●  unsaved, ⌘S saves" : ""}`;
+    where.textContent = `${api.basename(shownPath)}:${item.line}${unsaved.has(shownPath) ? "  ●  unsaved, " + keyText("file.save") + " saves" : ""}`;
     where.title = shownPath;
   };
 

@@ -34,6 +34,8 @@ body.dragging iframe { pointer-events: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 input { font: inherit; color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+/* Rows touch the edge of a scrolling list, which would cut off an outline around them. */
+[data-row]:focus-visible { outline-offset: -2px; }
 kbd {
   font-family: var(--ui-font); font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
   padding: 1px 6px; border-radius: 4px; color: var(--muted);
@@ -191,7 +193,9 @@ html[data-os="windows"] .titlebar { padding-left: 10px; }
 .panel-view { flex: 1; min-height: 0; }
 .panel-empty { padding: 14px 16px; }
 .terminals { flex: 1; display: flex; min-width: 0; }
-.terminal-stack { flex: 1; position: relative; min-width: 0; }
+.terminal-stack { flex: 1; display: flex; min-width: 0; }
+.terminal-pane { flex: 1 1 0; position: relative; min-width: 0; }
+.terminal-pane.beside { border-left: 1px solid var(--hairline); }
 .terminal-host { position: absolute; inset: 8px 4px 4px 14px; }
 .terminal-host .xterm { height: 100%; }
 .terminal-host .xterm-viewport { background: var(--panel) !important; }
@@ -199,10 +203,11 @@ html[data-os="windows"] .titlebar { padding-left: 10px; }
 .terminal-item { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 2px 0 10px; border-radius: var(--r-row); cursor: pointer; color: var(--muted); font-size: 12.5px; }
 .terminal-item:hover { background: var(--hover); color: var(--text); }
 .terminal-item.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.terminal-item.beside { box-shadow: inset 2px 0 0 var(--border); }
 .terminal-title { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-title svg { color: var(--accent); flex-shrink: 0; fill: currentColor; }
 .terminal-item .icon-btn { visibility: hidden; min-width: 22px; height: 22px; }
-.terminal-item:hover .icon-btn { visibility: visible; }
+.terminal-item:hover .icon-btn, .terminal-item:focus-within .icon-btn { visibility: visible; }
 .new-term { align-self: flex-start; margin: 2px 0 0 4px; }
 .problems { overflow: auto; padding: 4px 6px 10px; flex: 1; font-size: 12.5px; }
 .problems-file { padding: 6px 8px 3px; font-weight: 600; }
@@ -215,7 +220,7 @@ html[data-os="windows"] .titlebar { padding-left: 10px; }
 .sent-title > :first-child { flex: 1; }
 .problem-hint { display: block; color: var(--muted); font-size: 12px; }
 .problem-fix { visibility: hidden; align-self: center; border: none; padding: 1px 8px; border-radius: 4px; font: inherit; font-size: 11.5px; cursor: pointer; color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); white-space: nowrap; }
-.problem:hover .problem-fix, .problem-fix:focus-visible { visibility: visible; }
+.problem:hover .problem-fix, .problem:focus-within .problem-fix { visibility: visible; }
 .problem-fix:hover { background: var(--warning); color: var(--onAccent); }
 .sev { width: 14px; text-align: center; font-weight: 700; flex-shrink: 0; }
 .sev.error { color: var(--error); }
@@ -260,7 +265,7 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 .context-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 .repo-row .tree-name { padding-left: 8px; }
 .repo-row .icon-btn { visibility: hidden; min-width: 22px; height: 22px; }
-.repo-row:hover .icon-btn { visibility: visible; }
+.repo-row:hover .icon-btn, .repo-row:focus-within .icon-btn { visibility: visible; }
 
 /* ---------- search ---------- */
 .search-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -323,7 +328,7 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 .danger-btn { background: var(--error); color: #fff; padding: 7px 16px; border-radius: 7px; font-weight: 600; }
 
 /* ---------- welcome ---------- */
-.welcome { margin: auto; width: min(520px, 90%); padding: 48px 0; }
+.welcome { margin: auto; width: min(620px, 90%); padding: 48px 0; }
 .weave-mark { display: block; margin-bottom: 22px; }
 .weave-weft { fill: color-mix(in srgb, var(--text) 16%, transparent); }
 .weave-thread { fill: var(--accent); }
@@ -338,11 +343,16 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 .recents ul { list-style: none; padding: 0; margin: 0 -10px; }
 .recents li { display: flex; align-items: center; border-radius: var(--r-row); }
 .recents li:hover { background: var(--hover); }
-.recent-open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 6px 10px; text-align: left; }
+.recent-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; text-align: left; }
+.recent-line { display: flex; align-items: baseline; gap: 12px; width: 100%; }
+.recent-git { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .recent-window { visibility: hidden; margin-right: 4px; }
 .recents li:hover .recent-window, .recent-window:focus-visible { visibility: visible; }
 .recent-name { font-weight: 550; flex-shrink: 0; }
-.recent-path { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-path { color: var(--muted); font-size: 12px; }
+.recent-where, .recent-commit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-where { flex-shrink: 0; max-width: 50%; }
+.recent-commit { min-width: 0; }
 
 /* ---------- toast ---------- */
 .toast {

@@ -2,13 +2,14 @@
 // the cursor is in marked. Click to go there. The title folds it away.
 
 import { useEffect, useRef, useState } from "react";
-import { onDocChanged, revealPosition, viewForPath } from "../../editor/registry";
-import { flatten, symbolAt, type CodeSymbol } from "../../editor/symbols";
-import { symbolsOf } from "../../lsp/symbols";
+import { revealPosition } from "../../editor/registry";
+import { flatten, symbolAt } from "../../editor/symbols";
+import { useSymbols } from "../../lsp/useSymbols";
 import { useStore } from "../../store";
 import { Icon, ICONS } from "../../ui/Icon";
 import { KIND_LABEL, KIND_LETTER } from "./kinds";
 import "./symbols.css";
+import { pressable } from "../../ui/pressable";
 
 const KEY = "loom.outline";
 const remembered = () => {
@@ -18,37 +19,6 @@ const remembered = () => {
     return true;
   }
 };
-
-/** The active file's symbols, kept up as you type and as its server starts. */
-function useSymbols(path: string | null, on: boolean): CodeSymbol[] {
-  const lsp = useStore((s) => s.lsp);
-  const [found, setFound] = useState<{ path: string; symbols: CodeSymbol[] } | null>(null);
-  useEffect(() => {
-    if (!path || !on) return;
-    let gone = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let asked = 0;
-    const load = async (tries = 0) => {
-      const id = ++asked;
-      const symbols = viewForPath(path) ? await symbolsOf(path) : null;
-      if (gone || id !== asked) return;
-      if (symbols) setFound({ path, symbols });
-      else if (tries < 20) timer = setTimeout(() => void load(tries + 1), 100); // its editor is still opening
-    };
-    void load();
-    const stop = onDocChanged((changed) => {
-      if (changed !== path) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => void load(), 400);
-    });
-    return () => {
-      gone = true;
-      clearTimeout(timer);
-      stop();
-    };
-  }, [path, on, lsp]);
-  return found && found.path === path ? found.symbols : [];
-}
 
 export function Outline() {
   const [open, setOpen] = useState(remembered);
@@ -89,7 +59,7 @@ export function Outline() {
               className={`tree-row ${s === here ? "selected" : ""}`}
               style={{ paddingLeft: 10 + inside.length * 12 }}
               title={`${KIND_LABEL[s.kind]} ${s.name}, line ${s.line}`}
-              onClick={() => tab && revealPosition(tab, { line: s.line, col: s.col })}
+              {...pressable(() => tab && revealPosition(tab, { line: s.line, col: s.col }), { selected: s === here })}
             >
               <span className={`symbol-kind ${s.kind}`}>{KIND_LETTER[s.kind]}</span>
               <span className="tree-name">{s.name}</span>

@@ -253,8 +253,14 @@ export function flatten(symbols: CodeSymbol[], inside: string[] = []): { symbol:
   return symbols.flatMap((symbol) => [{ symbol, inside }, ...flatten(symbol.children, [...inside, symbol.name])]);
 }
 
+/** The symbols around a line, outermost first, each with the ones beside it. */
+export function trail(symbols: CodeSymbol[], line: number): { symbol: CodeSymbol; beside: CodeSymbol[] }[] {
+  const symbol = symbols.find((s) => s.from <= line && line <= s.to);
+  return symbol ? [{ symbol, beside: symbols }, ...trail(symbol.children, line)] : [];
+}
+
 /** The innermost symbol around a line. */
 export function symbolAt(symbols: CodeSymbol[], line: number): CodeSymbol | null {
-  for (const s of symbols) if (s.from <= line && line <= s.to) return symbolAt(s.children, line) ?? s;
-  return null;
+  const around = trail(symbols, line);
+  return around.length ? around[around.length - 1].symbol : null;
 }

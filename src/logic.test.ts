@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@codemirror/state";
 import { CHORD_TIMEOUT_MS, chordStep, isMac, chordTimeout, displayBinding, eventToBinding, isChordPrefix, normalize } from "./keys";
 import { installKeyHandler, onChordChange, pendingChord, registerCommand } from "./commands";
-import { fileKind } from "./ui/fileKinds";
 import { deepMerge, parseSettings, setSettingInText, stripJsonc, DEFAULT_SETTINGS, SETTINGS_TEMPLATE } from "./settings";
 import { contrast, mix, THEMES } from "./themes";
 import { fuzzyFilter, fuzzyMatch } from "./fuzzy";
@@ -156,56 +155,6 @@ describe("key handler", () => {
     expect(changes).toBe(4);
     off();
     vi.unstubAllGlobals();
-  });
-});
-
-describe("file icons", () => {
-  it("maps file names before extensions", () => {
-    expect(fileKind("/w/Dockerfile")).toBe("build");
-    expect(fileKind("/w/Makefile")).toBe("build");
-    expect(fileKind("/w/docker-compose.yml")).toBe("build");
-    expect(fileKind("/w/package-lock.json")).toBe("lock");
-    expect(fileKind("/w/Cargo.lock")).toBe("lock");
-    expect(fileKind("/w/package.json")).toBe("data");
-    expect(fileKind("/w/.env")).toBe("config");
-    expect(fileKind("/w/.env.production")).toBe("config");
-    expect(fileKind("/w/.gitignore")).toBe("config");
-    expect(fileKind("/w/.zshrc")).toBe("shell");
-    expect(fileKind("/w/README")).toBe("text");
-    expect(fileKind("/w/go.mod")).toBe("go");
-  });
-
-  it("maps extensions, case-insensitively", () => {
-    expect(fileKind("a/views.py")).toBe("python");
-    expect(fileKind("a/App.TSX")).toBe("tsx");
-    expect(fileKind("a/types.d.ts")).toBe("ts");
-    expect(fileKind("a/index.mjs")).toBe("js");
-    expect(fileKind("a/main.rs")).toBe("rust");
-    expect(fileKind("a/main.go")).toBe("go");
-    expect(fileKind("a/site.scss")).toBe("css");
-    expect(fileKind("a/conf.toml")).toBe("data");
-    expect(fileKind("a/notes.md")).toBe("text");
-    expect(fileKind("a/run.sh")).toBe("shell");
-    expect(fileKind("a/logo.svg")).toBe("image");
-    expect(fileKind("a/thing.unknown")).toBe("file");
-    expect(fileKind("a/noext")).toBe("file");
-    // C, C++, Java, Ruby and Swift (written by the local model, adjusted).
-    expect(fileKind("a/main.hpp")).toBe("cpp");
-    expect(fileKind("a/Rakefile.rake")).toBe("ruby");
-    expect(fileKind("a/main.c")).toBe("c");
-    expect(fileKind("a/main.h")).toBe("c");
-    expect(fileKind("a/main.cpp")).toBe("cpp");
-    expect(fileKind("a/main.cxx")).toBe("cpp");
-    expect(fileKind("a/main.cc")).toBe("cpp");
-    expect(fileKind("a/main.java")).toBe("java");
-    expect(fileKind("a/main.rb")).toBe("ruby");
-    expect(fileKind("a/main.swift")).toBe("swift");
-  });
-
-  it("treats HTML under a templates folder as a template", () => {
-    expect(fileKind("/w/app/templates/base.html")).toBe("template");
-    expect(fileKind("/w/site/index.html")).toBe("html");
-    expect(fileKind("/w/page.jinja2")).toBe("template");
   });
 });
 

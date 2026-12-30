@@ -75,6 +75,15 @@ pub fn scan_root(root: &Path) -> Result<ScanResult, String> {
     })
 }
 
+/// How each of these folders stands, for the home screen's recent list. One
+/// that isn't in a repo, or is gone, has no `status`.
+pub fn glance(dirs: &[PathBuf]) -> Vec<Repo> {
+    thread::scope(|s| {
+        let handles: Vec<_> = dirs.iter().map(|dir| s.spawn(|| scan_repo(dir))).collect();
+        handles.into_iter().map(|h| h.join().expect("repo scan thread panicked")).collect()
+    })
+}
+
 /// Splits `root`'s subfolders into git repos and everything else, sorted by name.
 pub fn list_children(root: &Path) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let mut repos = Vec::new();
@@ -213,6 +222,10 @@ mod tests {
         fs::write(dirty.join("new.txt"), "new").unwrap();
         make_repo(&tmp.0, "clean-copy", Some("https://github.com/Me/Clean"));
         fs::create_dir(tmp.0.join("just-a-folder")).unwrap();
+
+        let seen = glance(&[tmp.0.join("dirty"), tmp.0.join("just-a-folder"), tmp.0.join("gone")]);
+        assert!(seen[0].status.as_ref().is_some_and(|s| s.modified == 1 && s.untracked == 1) && seen[0].last_commit.is_some());
+        assert!(seen[1].status.is_none() && seen[2].status.is_none());
 
         let result = scan_root(&tmp.0).unwrap();
         let names: Vec<_> = result.repos.iter().map(|r| r.name.as_str()).collect();

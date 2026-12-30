@@ -31,6 +31,8 @@ export interface SavedGroup {
 export interface SavedTerminal {
   cwd: string;
   title: string;
+  /** Side by side with the one before it. */
+  beside?: boolean;
 }
 
 export interface SessionData {
@@ -136,7 +138,7 @@ export function parseSession(text: string, folder: string): SessionData | null {
   const terminals = (Array.isArray(raw.terminals) ? raw.terminals : [])
     .filter(isObj)
     .filter((t) => typeof t.cwd === "string" && t.cwd.startsWith("/"))
-    .map((t) => ({ cwd: t.cwd as string, title: str(t.title, basename(t.cwd as string)) }));
+    .map((t) => ({ cwd: t.cwd as string, title: str(t.title, basename(t.cwd as string)), ...(t.beside === true ? { beside: true } : {}) }));
   return {
     version: 1,
     folder,

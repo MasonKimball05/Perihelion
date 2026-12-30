@@ -16,7 +16,7 @@ export interface ClaudeStatus {
   error: string | null;
 }
 
-export const claudeSettings = () => getState().settings.claude ?? { command: "claude", quickModel: "haiku" };
+export const claudeSettings = () => getState().settings.claude ?? { command: "claude", quickModel: "haiku", reviewModel: "sonnet" };
 export const claudeCommand = () => claudeSettings().command || "claude";
 
 // The last status check, shared by the panel and the commands.
@@ -52,16 +52,18 @@ export interface QuickRun {
 }
 
 /**
- * Runs `claude -p` (read-only tools, quickModel) in the workspace and calls
- * `onLine` with each stream-json line, then `onDone` once.
+ * Runs `claude -p` (read-only tools; the quick model in the workspace, unless
+ * `opts` says otherwise) and calls `onLine` with each stream-json line, then
+ * `onDone` once.
  */
 export async function ask(
   prompt: string,
   onLine: (line: string) => void,
   onDone: (code: number | null, stderr: string) => void,
+  opts: { model?: string; cwd?: string } = {},
 ): Promise<QuickRun> {
-  const { quickModel } = claudeSettings();
-  const cwd = getState().root ?? (await invoke<{ home: string }>("paths")).home;
+  const model = opts.model ?? claudeSettings().quickModel ?? "";
+  const cwd = opts.cwd ?? getState().root ?? (await invoke<{ home: string }>("paths")).home;
   let id: number | null = null;
   // Lines can arrive before claude_ask returns the id: hold them until then.
   type Event = { id: number; line?: string; done?: { code: number | null; stderr: string } };
@@ -86,7 +88,7 @@ export async function ask(
     }),
   );
   try {
-    id = await invoke<number>("claude_ask", { command: claudeCommand(), model: quickModel ?? "", cwd, prompt });
+    id = await invoke<number>("claude_ask", { command: claudeCommand(), model, cwd, prompt });
   } catch (e) {
     cleanup();
     throw e;

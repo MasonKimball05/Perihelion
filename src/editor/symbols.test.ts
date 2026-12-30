@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { languageFor } from "./languages";
-import { flatten, fromServer, symbolAt, symbolsInText, type CodeSymbol } from "./symbols";
+import { flatten, fromServer, symbolAt, symbolsInText, trail, type CodeSymbol } from "./symbols";
 
 const read = (path: string, doc: string) => symbolsInText(EditorState.create({ doc, extensions: languageFor(path).support() }));
 /** "class Shop 1-5", indented by depth. */
@@ -60,6 +60,17 @@ export default function App() {}`;
   });
   it("finds nothing in data", () => {
     expect(read("a.json", '{"a": 1}')).toEqual([]);
+  });
+});
+
+describe("where the cursor is", () => {
+  it("lists what's around a line, with what's beside each", () => {
+    const got = read("a.ts", "class A {\n  go() {\n    x;\n  }\n  end() {}\n}\nfunction b() {}");
+    expect(trail(got, 3).map((t) => [t.symbol.name, t.beside.map((s) => s.name)])).toEqual([["A", ["A", "b"]], ["go", ["go", "end"]]]);
+    expect(trail(got, 1).map((t) => t.symbol.name)).toEqual(["A"]);
+    expect(trail(got, 99)).toEqual([]);
+    expect(symbolAt(got, 3)?.name).toBe("go");
+    expect(symbolAt(got, 99)).toBeNull();
   });
 });
 

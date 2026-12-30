@@ -6,6 +6,8 @@ import { useState } from "react";
 import { relativePath } from "../../api";
 import { useStore } from "../../store";
 import { clearResults, openItem, useReferences, type RefItem } from "../../lsp/locations";
+import { keyText } from "../../commands";
+import { pressable } from "../../ui/pressable";
 
 function Line({ item }: { item: RefItem }) {
   // Trim the indentation, keeping the highlight in the right place.
@@ -27,7 +29,7 @@ export function ReferencesPanel() {
   const r = useReferences();
   const root = useStore((s) => s.root);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  if (!r) return <div className="panel-empty muted">Put the cursor on a name and press ⇧F12 to find its references.</div>;
+  if (!r) return <div className="panel-empty muted">Put the cursor on a name and press {keyText("editor.findReferences")} to find its references.</div>;
   return (
     <div className="problems references">
       <div className="ref-title">
@@ -40,13 +42,13 @@ export function ReferencesPanel() {
         const key = `${r.at}:${path}`;
         return (
           <div key={path}>
-            <div className="problems-file ref-file" onClick={() => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}>
+            <div className="problems-file ref-file" {...pressable(() => setCollapsed((c) => ({ ...c, [key]: !c[key] })), { expanded: !collapsed[key] })}>
               <span className="ref-chevron">{collapsed[key] ? "▸" : "▾"}</span>
               {relativePath(root, path)} <span className="badge">{items.length}</span>
             </div>
             {!collapsed[key] &&
               items.map((item, i) => (
-                <div key={i} className="problem ref" onClick={() => openItem(path, item)}>
+                <div key={i} className="problem ref" {...pressable(() => openItem(path, item))}>
                   <span className="muted ref-line">{item.line}</span>
                   <Line item={item} />
                 </div>

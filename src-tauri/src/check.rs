@@ -62,7 +62,7 @@ fn read_capped(mut r: impl Read) -> Vec<u8> {
     out
 }
 
-fn stop(child: &mut std::process::Child) {
+pub fn stop(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
         // The whole process group, not just sh.

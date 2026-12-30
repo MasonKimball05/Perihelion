@@ -4,8 +4,7 @@
 import { useEffect, useRef } from "react";
 import { basename } from "../../api";
 import { getState, runInTerminal, update, useStore } from "../../store";
-import { displayBinding } from "../../keys";
-import { keyFor } from "../../commands";
+import { keyText } from "../../commands";
 import { Icon, ICONS } from "../../ui/Icon";
 import { checkClaude, claudeCommand, isReady, useClaudeStatus } from "./cli";
 import { fitScreen, focusScreen, mountScreen, start, stop, useSession } from "./session";
@@ -21,7 +20,7 @@ export function showClaude() {
   focusScreen();
 }
 
-const key = (id: string) => displayBinding(keyFor(id));
+const key = keyText;
 
 export function ClaudeView() {
   const status = useClaudeStatus();

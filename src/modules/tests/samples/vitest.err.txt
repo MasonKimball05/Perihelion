@@ -1,0 +1,50 @@
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/bad.test.ts [ src/bad.test.ts ]
+Error: Cannot find module './nothing-here' imported from /w/v/src/bad.test.ts
+ ❯ src/bad.test.ts:1:1
+      1| import "./nothing-here";
+       | ^
+      2|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/a.test.ts > math > breaks
+AssertionError: expected { a: 1 } to deeply equal { a: 2 }
+
+- Expected
++ Received
+
+  {
+-   "a": 2,
++   "a": 1,
+  }
+
+ ❯ src/a.test.ts:5:22
+      3|   it("adds > things", () => expect(1 + 1).toBe(2));
+      4|   it("breaks", () => {
+      5|     expect({ a: 1 }).toEqual({ a: 2 });
+       |                      ^
+      6|   });
+      7|   it.skip("later", () => {});
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/a.test.ts > top
+Error: boom
+second line
+ ❯ src/a.test.ts:9:25
+      7|   it.skip("later", () => {});
+      8| });
+      9| it("top", () => { throw new Error("boom\nsecond line"); });
+       |                         ^
+     10|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+

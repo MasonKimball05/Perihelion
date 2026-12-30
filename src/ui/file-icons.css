@@ -1,6 +1,4 @@
-/* File icons (FileIcon.tsx). Colours come from the theme; folders blend the
-   accent thread into the muted grey so they sit back from the files. */
-:root { --folder-icon: color-mix(in srgb, var(--accent) 45%, var(--muted)); }
+/* File icons (FileIcon.tsx), in their own colours. */
 .file-icon { display: block; flex-shrink: 0; }
 .tree-row .file-icon { margin-right: 2px; }
 .tab .file-icon { width: 14px; height: 14px; margin-right: -2px; opacity: 0.95; }

@@ -1,0 +1,12 @@
+.image-view { position: absolute; inset: 0; flex-direction: column; }
+.image-stage { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 16px; }
+/* auto margins centre it without cutting off the top left when it's bigger than the tab. */
+.image-stage img {
+  margin: auto; flex-shrink: 0;
+  /* A checkerboard shows through where the picture is transparent. */
+  background: repeating-conic-gradient(color-mix(in srgb, var(--text) 9%, var(--bg)) 0% 25%, var(--bg) 0% 50%) 0 0 / 16px 16px;
+}
+.image-stage.fit img { flex-shrink: 1; min-width: 0; max-width: 100%; max-height: 100%; object-fit: scale-down; }
+.image-bar { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 14px; flex-shrink: 0; box-shadow: inset 0 1px 0 var(--hairline); color: var(--muted); font-size: 12px; }
+.image-bar button { min-width: 28px; height: 22px; padding: 0 7px; border-radius: var(--r-row); color: var(--muted); font-size: 12px; }
+.image-bar button:hover, .image-bar button.on { background: var(--hover); color: var(--text); }

@@ -63,13 +63,26 @@ about 20 seconds. Remove `CARGO_TARGET_DIR` again with
 | Tests (`git_ops`, `scm`, `rebase`) | Test repos set `core.autocrlf=false` | Git for Windows turns autocrlf on, and the tests compare exact bytes |
 | Tests (`extensions`, `language_servers`, `dap`) | Executable-bit, `/bin/ps` and `which("sh")` tests run on Unix only; a Windows test checks `ruff.exe` | They test Unix behaviour |
 
+## Keys
+
+Tooltips, menus and messages show the keys Windows has, and
+`src/otherSystems.test.ts` fails if a Mac symbol is written into one, or if two
+commands end up on the same key there. In a terminal, Ctrl with a letter goes to
+the shell (Ctrl+C copies when text is selected, else interrupts), except Ctrl+F,
+which finds. Ctrl+Shift keys and Ctrl+` stay Loom's (`forShell` in `src/keys.ts`).
+
+`.github/workflows/tests.yml` runs both test suites on a Mac and on Windows for
+every push. **It hasn't run yet**, and none of this has been tried on a real
+Windows machine.
+
 ## Still macOS-only
 
 These parts weren't ported; they fail or do nothing on Windows.
 
-- **Debugger extras.** Installing js-debug for Node (uses `/usr/bin/shasum`
-  and `/usr/bin/tar`), attaching to a running Go process (uses `/bin/ps`),
-  and Rust/C/C++ debugging (uses Xcode's `lldb-dap`). Python debugging with
+- **Debugger extras.** Attaching to a running Go process (uses `/bin/ps`),
+  and Rust/C/C++ debugging, Rust tests included (uses Xcode's `lldb-dap`).
+  Installing js-debug for Node now uses `certutil` and Windows' own `tar`;
+  not tried there yet. Python debugging with
   debugpy should work but wasn't tested here; a project's `.venv` on Windows
   keeps Python in `.venv\Scripts\python.exe`, not `.venv/bin/python`.
 - **System language servers** found with `xcrun` (clangd from Xcode). Install
@@ -79,8 +92,6 @@ These parts weren't ported; they fail or do nothing on Windows.
 - **`npm run tauri build`** (a standalone app): not tried. `tauri.conf.json`
   has Mac-only window options (`titleBarStyle`, `trafficLightPosition`) that
   Windows ignores.
-- **Shortcut labels** in a few hard-coded strings (tooltips, toasts) still
-  say ⌘. The shortcuts themselves work: `Mod` is Ctrl on Windows.
 - **Shell syntax.** Run configurations and anything typed into a terminal
   run in PowerShell, so `FOO=1 cmd` style environment prefixes don't work
   there; use `"env"` in `.loom/run.json` instead.

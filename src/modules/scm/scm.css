@@ -26,7 +26,7 @@
 .scm-group-head:hover { background: var(--hover); }
 .scm-group-title { font-size: 12.5px; font-weight: 600; }
 .scm-group-actions { display: flex; opacity: 0; }
-.scm-group-head:hover .scm-group-actions { opacity: 1; }
+.scm-group-head:hover .scm-group-actions, .scm-group-head:focus-within .scm-group-actions { opacity: 1; }
 
 .scm-row { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 22px; border-radius: var(--r-row); cursor: pointer; white-space: nowrap; font-size: 13px; }
 .scm-row:hover { background: var(--hover); }
@@ -34,7 +34,7 @@
 .scm-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
 .scm-actions { display: none; }
 .scm-actions .icon-btn { min-width: 22px; height: 22px; }
-.scm-row:hover .scm-actions { display: flex; }
+.scm-row:hover .scm-actions, .scm-row:focus-within .scm-actions { display: flex; }
 .scm-row.git-M .scm-name, .scm-row.git-M .git-code, .scm-row.git-T .git-code { color: var(--modified); }
 .scm-row.git-A .scm-name, .scm-row.git-A .git-code, .scm-row.git-U .scm-name, .scm-row.git-U .git-code { color: var(--added); }
 .scm-row.git-D .scm-name, .scm-row.git-D .git-code { color: var(--error); }
@@ -219,3 +219,14 @@
 .rebase-foot { padding: 8px 16px; font-size: 12px; box-shadow: inset 0 1px 0 var(--hairline); }
 .rebase-head .diff-action:disabled { opacity: 0.45; cursor: default; }
 .scm-write.active { color: var(--accent); }
+
+/* ---------- Claude's review of the changes ---------- */
+.scm-review { margin: 0 10px 10px; padding: 8px 4px 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); font-size: 12.5px; line-height: 1.45; max-height: 45%; overflow: auto; flex-shrink: 0; }
+.scm-review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scm-review-row { display: block; width: 100%; padding: 5px 6px; margin-left: -6px; border-radius: 5px; text-align: left; user-select: text; overflow-wrap: anywhere; }
+button.scm-review-row:hover { background: var(--hover); }
+.scm-review-kind { font-weight: 600; color: var(--muted); }
+.scm-review-kind.bug { color: var(--error); }
+.scm-review-kind.risk { color: var(--modified); }
+.scm-review-at { display: block; color: var(--muted); font-size: 11.5px; }
+.scm-review-text { white-space: pre-wrap; user-select: text; }

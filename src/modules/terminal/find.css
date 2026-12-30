@@ -1,0 +1,8 @@
+.terminal-find { position: absolute; top: 6px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 28px); padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-row); }
+.terminal-find input { flex: 1; width: 170px; min-width: 40px; }
+.terminal-find-count { min-width: 74px; padding: 0 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.terminal-find .icon-btn { flex-shrink: 0; min-width: 24px; height: 24px; font-size: 12px; }
+.terminal-find .icon-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.terminal-find-up svg { transform: rotate(180deg); }
+/* Over the output, so it's see-through. */
+.terminal-match { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; pointer-events: none; }

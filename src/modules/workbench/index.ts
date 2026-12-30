@@ -8,6 +8,7 @@ import { focusGroup, moveActiveTab, splitEditor } from "../../editor/groupAction
 import { reloadFromDisk } from "../../editor/diskSync";
 import { installSessionSaving } from "../../session";
 import { activeFilePath } from "../../workspace";
+import { isMac } from "../../keys";
 
 export const workbenchModule: LoomModule = {
   id: "workbench",
@@ -18,8 +19,8 @@ export const workbenchModule: LoomModule = {
     for (const n of [1, 2, 3]) {
       registerCommand({ id: `view.focusGroup${n}`, category: "View", title: `Focus Editor Group ${n}`, key: `Mod-${n}`, run: () => focusGroup(n - 1) });
     }
-    registerCommand({ id: "view.moveEditorRight", category: "View", title: "Move Editor into Next Group", key: "Ctrl-Mod-ArrowRight", run: () => moveActiveTab(1) });
-    registerCommand({ id: "view.moveEditorLeft", category: "View", title: "Move Editor into Previous Group", key: "Ctrl-Mod-ArrowLeft", run: () => moveActiveTab(-1) });
+    registerCommand({ id: "view.moveEditorRight", category: "View", title: "Move Editor into Next Group", key: isMac ? "Ctrl-Mod-ArrowRight" : "Mod-Alt-ArrowRight", run: () => moveActiveTab(1) });
+    registerCommand({ id: "view.moveEditorLeft", category: "View", title: "Move Editor into Previous Group", key: isMac ? "Ctrl-Mod-ArrowLeft" : "Mod-Alt-ArrowLeft", run: () => moveActiveTab(-1) });
     registerCommand({
       id: "file.revert",
       category: "File",

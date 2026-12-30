@@ -54,7 +54,7 @@ const clipboardItems = (view: EditorView): EditorMenuItem[] => {
         navigator.clipboard
           .readText()
           .then((t) => view.dispatch(view.state.replaceSelection(t)))
-          .catch(() => toast("Use ⌘V to paste here.")),
+          .catch(() => toast(`Use ${displayBinding("Mod-v")} to paste here.`)),
     },
   ];
 };

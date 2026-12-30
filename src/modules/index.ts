@@ -7,6 +7,7 @@ import { reposModule } from "./repos";
 import { extensionsModule } from "./extensions";
 import { scmModule } from "./scm";
 import { runModule } from "./run";
+import { testsModule } from "./tests";
 import { workbenchModule } from "./workbench";
 import { settingsUiModule } from "./settings-ui";
 import { refactorModule } from "./refactor";
@@ -21,4 +22,4 @@ import { awayModule } from "./away";
 import { updatesModule } from "./updates";
 import { markdownPreviewModule } from "./markdown-preview";
 
-export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, updatesModule];
+export const MODULES: LoomModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, updatesModule];

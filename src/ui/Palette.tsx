@@ -7,7 +7,7 @@
 //   pick      a list a command supplies (e.g. "Choose Theme")
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allCommands, keyFor, runCommand } from "../commands";
+import { allCommands, keyFor, runCommand, withKey } from "../commands";
 import { displayBinding } from "../keys";
 import { fuzzyFilter } from "../fuzzy";
 import * as api from "../api";
@@ -148,7 +148,7 @@ export function Palette() {
         },
       ];
     }
-    if (!root) return [{ key: "none", label: "Open a folder first (⌘O)", run: () => runCommand("workspace.openFolder") }];
+    if (!root) return [{ key: "none", label: withKey("Open a folder first", "workspace.openFolder"), run: () => runCommand("workspace.openFolder") }];
     return fuzzyFilter(query, files, (f) => f, 100).map(({ item, match }) => ({
       key: item,
       label: item,

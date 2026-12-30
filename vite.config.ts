@@ -1,11 +1,12 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { fileIcons } from "./tools/icons/plugin.ts";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(() => ({
-  plugins: [react()],
+  plugins: [react(), fileIcons()],
   clearScreen: false,
   // Two pages: the IDE itself, and the History view (KrakenLite's UI), which the
   // IDE shows inside an editor tab.

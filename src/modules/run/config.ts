@@ -15,6 +15,7 @@
 // project (manage.py, package.json scripts, Cargo.toml, go.mod, a Makefile).
 
 import { stripJsonc } from "../../settings";
+import { displayBinding } from "../../keys";
 
 export interface RunConfig {
   name: string;
@@ -142,7 +143,7 @@ export function expand(template: string, v: RunVars, quote = true): string {
 export function runFileTemplate(detected: RunConfig[]): string {
   const configs = detected.length ? detected : [{ name: "Hello", command: "echo hello" }];
   const body = configs.map((c) => `    { "name": ${JSON.stringify(c.name)}, "command": ${JSON.stringify(c.command)} }`).join(",\n");
-  return `// Run configurations for this project. ⌘R runs the selected one in a terminal
+  return `// Run configurations for this project. ${displayBinding("Mod-r")} runs the selected one in a terminal
 // tab; ⌥⌘R picks another. Variables: \${workspaceFolder}, \${file},
 // \${fileDirname}, \${fileBasename}, and \${python} (the project's .venv python
 // if there is one). Optional per entry: "cwd" and "env": { "NAME": "value" }.

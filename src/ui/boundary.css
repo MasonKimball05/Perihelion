@@ -1,0 +1,6 @@
+.boundary { flex: 1; min-width: 0; overflow: auto; padding: 20px; background: var(--bg); color: var(--text); font-size: 13px; user-select: text; }
+.boundary h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.boundary p { margin: 0 0 12px; color: var(--muted); }
+.boundary pre { margin: 0 0 14px; padding: 8px 10px; max-width: 900px; border-radius: 6px; background: var(--panel); color: var(--error); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.boundary-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.boundary-small { border: 0; padding: 0 8px; background: none; color: var(--error); font-size: 12px; text-align: left; }

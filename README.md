@@ -10,7 +10,9 @@ and every shortcut can be changed in Settings (⌘,).
 
 ### Editing
 
-- File explorer with git colours and file icons, inline new / rename,
+- **Home screen** (File → Close Folder, a new window, or every start with
+  `"startup": "home"`): your recent folders with their branch, changes and last commit
+- File explorer with git colours and each language's own icon, inline new / rename,
   delete to Trash
 - Tabs with unsaved-change dots (undo back to the saved text and the dot
   goes away), ⌘S, save on focus loss (opt-in), trailing whitespace trimmed
@@ -39,6 +41,18 @@ and every shortcut can be changed in Settings (⌘,).
   file's cursor and scroll position, sidebar and panel layout, and terminals
   (fresh shells in the folders they were in). Saved in `~/.loom/sessions/`
 - ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files
+- **Replace in files** (the arrow beside the search box, or Edit → Replace in
+  Files): every change is shown first and you untick the ones you don't want.
+  One Undo puts them all back
+- **The path above the editor** shows the file's folders and the class and
+  function you're in; click a part to go to what's beside it
+- Closing a window or quitting with unsaved files asks: Save All, Don't Save or
+  Cancel
+- **Unsaved edits survive a crash**: a copy goes to `~/.loom/unsaved/` about a
+  second after you type, and comes back as unsaved edits when the folder opens
+  again. If the file changed on disk meanwhile, the same bar asks which to keep
+- **Images** (PNG, JPEG, GIF, WebP…) open in a tab with zoom
+- Every list works from the keyboard: Tab to it, arrows to move, Return to open
 - Syntax highlighting for ~20 languages
 - Key chords: ⌘K ⌘T colour theme, ⌘K ⌘S keyboard shortcuts, ⌘K Z hide the
   sidebar and panel (press again to bring them back). The status bar says
@@ -62,6 +76,14 @@ and every shortcut can be changed in Settings (⌘,).
   list with your place in it. Without a language server they read the file itself
 - **Parameter hints**: typing a call shows its signature with the current
   argument in bold (⇧⌘Space brings it back, Esc hides it)
+- **The symbol under the cursor** lights up everywhere it's used in the file, and
+  names are colored by what they are (parameter, property, type…) when the
+  language server says
+- **Inline hints**: parameter names and types you didn't write, in small text
+  between the code (TypeScript, Go, and any other server that sends them).
+  `"inlayHints"` is `"all"`, `"names"` or `"off"`
+- **ESLint** (Extensions → Languages): the project's own rules, as you type.
+  It runs in projects with an ESLint configuration and uses their ESLint
 - **Peek** (⌥F12 definition, ⇧⌥F12 references): the target opens inside the
   editor, under the line you're on, in a small read-only editor with the list
   of results beside it. ↑/↓ walk the list, Enter opens the location for real,
@@ -101,6 +123,10 @@ and every shortcut can be changed in Settings (⌘,).
   change)
 - **Blame** in the gutter ("Git: Toggle Blame") with a hover card per commit,
   and optionally the current line's author at its end (`"gitLineBlame": true`)
+- **Review changes** (the magnifying glass beside Commit): Claude reads the
+  staged changes, or all of them, and lists problems you can click to go to.
+  Read-only, through the `claude` CLI and your subscription; the diff is sent to
+  Claude
 - Sync / pull / push / fetch; **branches** (create, switch, rename, delete,
   merge, rebase onto; click the branch in the status bar to switch); stashes;
   undo last commit
@@ -120,6 +146,11 @@ and every shortcut can be changed in Settings (⌘,).
   (Django, npm/pnpm/yarn scripts, Cargo, Go, make). Each runs in its own
   terminal tab; ⌘R again restarts it, ⇧⌘. stops it, ⌥⌘R picks another.
   `file.py:12` and Python traceback lines in the terminal are clickable
+- **Tests** (⌘; A runs them all, ⌘; C the one at the cursor): the Tests panel
+  shows what passed and failed with each failure's message, and the button beside
+  a test in the editor runs it. Vitest, Jest, Cargo, Go, pytest, unittest and Django;
+  any other npm test script shows its output. **Debug one test** with ⌘; D, or the
+  bug button beside it in the panel
 - **Debugger** (⇧⌘D, F5): Python (debugpy), Go (Delve), Node and
   TypeScript (Microsoft's js-debug, installed on first use), and Rust, C and
   C++ (Xcode's LLDB; Rust builds with cargo first) over the Debug Adapter
@@ -144,7 +175,8 @@ and every shortcut can be changed in Settings (⌘,).
   (Django templates, JSX/TSX, HTML, Svelte, Vue), with the other candidates
   listed. Saving reloads the page (after Django's runserver restarts on a .py
   save); a saved .css file swaps in without a reload
-- Integrated terminal (your real login shell, several at once)
+- Integrated terminal (your real login shell, several at once, side by side with
+  ⌃⇧5). ⌘F finds text in one: Return goes to older matches, ⇧Return to newer
 
 ### Making it yours
 
@@ -635,6 +667,11 @@ unpacking and path checks, file-watcher filtering, session files, the DAP transp
 capability patterns, plus Repo
 Radar's originals). `cargo run --example lsp_smoke` (in `src-tauri/`) talks to real
 pyright with no UI, so you can watch the protocol.
+
+## Credits
+
+File icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme),
+MIT License, © Material Extensions.
 
 ## Reading order
 

@@ -7,6 +7,7 @@
 // Resolves with the field values, or null if cancelled (Esc / Cancel).
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isSubmitKey } from "../keys";
 
 export interface Field {
   id: string;
@@ -76,8 +77,8 @@ export function DialogHost() {
         onSubmit={(e) => (e.preventDefault(), submit())}
         onKeyDown={(e) => {
           if (e.key === "Escape") close(null);
-          // ⌘↩ submits from a textarea too.
-          if (e.key === "Enter" && e.metaKey) (e.preventDefault(), submit());
+          // ⌘↩ (Ctrl+Enter) submits from a textarea too.
+          if (isSubmitKey(e)) (e.preventDefault(), submit());
         }}
       >
         <h2>{d.title}</h2>

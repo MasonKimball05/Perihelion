@@ -22,7 +22,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { createElement, useEffect, useRef, type ComponentType } from "react";
 import * as React from "react";
 import * as api from "./api";
-import { registerCommand, runCommand } from "./commands";
+import { registerCommand, runCommand, keyText } from "./commands";
 import { registerPanel, registerSidebarView, registerStatusItem, registerTabView } from "./moduleApi";
 import { getState, runInTerminal, subscribe, toast, update } from "./store";
 import { activeFilePath, openFile, openView, registerBeforeSave } from "./workspace";
@@ -182,7 +182,7 @@ async function newModule() {
   await api.createPath(dir, true).catch(() => {});
   await api.writeFile(path, EXAMPLE);
   await openFile(path);
-  toast("Edit it, then ⌘⇧P → Reload Your Modules.", "info", { label: "Reload now", run: () => void loadUserModules(true) });
+  toast(`Edit it, then ${keyText("palette.commands")} → Reload Your Modules.`, "info", { label: "Reload now", run: () => void loadUserModules(true) });
 }
 
 export function registerUserModuleCommands() {

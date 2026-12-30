@@ -1,0 +1,31 @@
+/* The Tests panel and the marks beside tests in the editor. */
+.tests { flex: 1; min-width: 0; width: 100%; height: 100%; box-sizing: border-box; overflow: auto; padding: 0 10px 12px; font-size: 12.5px; }
+.tests-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 6px 0; background: var(--panel); }
+.tests-bar label { display: flex; align-items: center; gap: 5px; }
+.tests-bar input { accent-color: var(--accent); margin: 0; }
+.tests-run { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 6px; background: var(--accent); color: var(--onAccent); }
+.tests-suite { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.tests-bad { color: var(--error); }
+.tests-row { display: flex; align-items: center; gap: 6px; min-height: 24px; border-radius: 5px; }
+.tests-row:hover { background: var(--hover); }
+.tests-name { width: 100%; text-align: left; }
+.tests-name .twisty { display: flex; }
+.tests-test > .tests-row { margin-left: 18px; }
+.tests-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; }
+.tests-row .icon-btn { visibility: hidden; height: 22px; min-width: 22px; }
+.tests-row:hover .icon-btn, .tests-row:focus-within .icon-btn { visibility: visible; }
+.tests-mark { display: flex; flex: none; color: var(--muted); }
+.tests-mark.passed { color: var(--added); }
+.tests-mark.failed { color: var(--error); }
+.tests-mark.running { color: var(--accent); }
+.tests-message, .tests-output { margin: 2px 0 8px 37px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); font: 11.5px/1.5 var(--editor-font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.tests-message { max-height: 260px; overflow: auto; }
+.tests-output { margin-left: 0; max-height: 320px; overflow: auto; }
+
+.cm-test-gutter .cm-gutterElement { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.test-mark { display: flex; width: 16px; justify-content: center; color: var(--muted); }
+.test-mark.none { opacity: 0.55; }
+.test-mark:hover { opacity: 1; color: var(--text); }
+.test-mark.passed { color: var(--added); }
+.test-mark.failed { color: var(--error); }
+.test-mark.running { color: var(--accent); }

@@ -17,6 +17,7 @@ import { getState, runInTerminal, toast, update } from "../store";
 import { openFile } from "../workspace";
 import { pick } from "../ui/Palette";
 import { findPython } from "../lsp/manager";
+import { pickCargoTest, type CargoTests } from "../modules/tests/debugTest";
 import { shellQuote } from "../modules/run/config";
 import { DapClient } from "./client";
 import { ADAPTERS, pickCargoBinary, type DebugConfig, type Tools } from "./config";
@@ -250,7 +251,8 @@ export async function start(config: DebugConfig) {
   const t = getState().tabs.find((x) => x.id === getState().active);
   const file = t?.kind === "file" ? t.path : null;
   const spec = ADAPTERS[config.type];
-  const tl = await tools(root);
+  const found = await tools(root);
+  const tl = config.python ? { ...found, python: config.python } : found;
   listenOnce();
   adapterLog = "";
   set({ ...initial, watches: state.watches, status: "starting", config, console: [{ kind: "info", text: `Starting ${config.name} (${spec.label})…` }] });
@@ -305,6 +307,24 @@ export async function start(config: DebugConfig) {
     } catch (e) {
       log("error", String(e).replace(/^Error: /, ""));
       toast("The build failed: see the Debug Console.", "error", { label: "Show", run: () => update({ panel: "debugConsole", panelVisible: true }) });
+      set({ status: "idle" });
+      return;
+    }
+    if (state.status !== "starting") return; // stopped while building
+  }
+
+  // A Rust test: build the tests, then debug the program this one is in, running only it.
+  if (config.cargoTest) {
+    log("info", "Building the tests with cargo…");
+    try {
+      const built = await invoke<CargoTests[]>("dap_cargo_tests", { cwd: config.cwd ?? root, name: config.cargoTest.name });
+      const it = pickCargoTest(built, config.cargoTest);
+      if (!it) throw new Error(`cargo built no test called ${config.cargoTest.name}`);
+      log("info", `Debugging ${it.test} in ${it.path}`);
+      config = { ...config, program: it.path, cwd: it.cwd, args: [it.test, "--exact", "--include-ignored", "--nocapture", "--test-threads=1"], env: { ...config.env, CARGO_MANIFEST_DIR: it.cwd } };
+    } catch (e) {
+      log("error", String(e).replace(/^Error: /, ""));
+      toast("The tests couldn't be built: see the Debug Console.", "error");
       set({ status: "idle" });
       return;
     }

@@ -12,7 +12,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState, update, type Tab } from "../store";
-import { docChanged, editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
+import { cursorMoved, docChanged, editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
 import { baseExtensions, compartments, settingsExtensions } from "./setup";
 import { canStick } from "./stickyScroll";
 import { signatureHelp } from "../lsp/signature";
@@ -21,10 +21,14 @@ import { snippetExtension } from "../snippets/store";
 import { lspExtension } from "../lsp/extension";
 import { conflictResolver } from "../modules/scm/conflictEditor";
 import { pendingReveal, saveTab, setPathTabs, setTab } from "../workspace";
+import { editorText } from "../backupText";
+import { takeBackup } from "../backup";
+import { minimalChange } from "./groups";
 import { diskTextOf, keepMine, reloadFromDisk, rememberDiskText } from "./diskSync";
 import { forgetTab, recordScroll, restoreScroll, restoreSelection } from "../session";
 import { scmEditorExtensions } from "../modules/scm/editorExtensions";
 import { inlineCompletion } from "../modules/local-ai/inline";
+import { testGutter } from "../modules/tests/gutter";
 import { debugExtension } from "../debug/editorBreakpoints";
 
 type FileTab = Extract<Tab, { kind: "file" }>;
@@ -58,19 +62,24 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
         scmEditorExtensions(tab.path),
         inlineCompletion(),
         debugExtension(tab.path),
+        testGutter(tab.path),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const loadedFromDisk = syncToOtherViews(u, tab.path);
             if (!loadedFromDisk) {
               // Unsaved means "differs from the disk": typing and then undoing
               // back to the saved text clears it. Lengths first: cheap.
+              // (A file with Windows line endings is longer on disk than in the editor.)
               const saved = diskTextOf(tab.path);
-              const same = saved !== undefined && saved.length === u.state.doc.length && u.state.doc.toString() === saved;
+              const same = saved !== undefined && saved.length >= u.state.doc.length && u.state.doc.toString() === editorText(saved);
               setPathTabs(tab.path, same ? { dirty: false } : { dirty: true, preview: false });
             }
             docChanged(tab.path);
           }
-          if ((u.selectionSet || u.docChanged) && getState().active === tab.id) reportCursor(u.state);
+          if (u.selectionSet || u.docChanged) {
+            if (getState().active === tab.id) reportCursor(u.state);
+            cursorMoved(tab.id);
+          }
         }),
         EditorView.domEventHandlers({
           // With autoSave "onFocusChange", leaving the editor saves it.
@@ -83,11 +92,15 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       ];
     };
 
-    const mount = (state: EditorState, readOnly: boolean, note?: string | null) => {
+    const mount = (state: EditorState, readOnly: boolean, note?: string | null, unsaved?: { text: string; conflict: boolean } | null) => {
       if (cancelled || !host.current) return;
       view = new EditorView({ parent: host.current, state });
       editors.set(tab.id, view);
       if (readOnly) setTab(tab.id, { readOnly: true, note: note ?? undefined });
+      // Edits from before a crash, as one change on top of the file, so undo goes back to the disk's text.
+      const change = unsaved && minimalChange(view.state.doc.toString(), unsaved.text);
+      if (change) view.dispatch({ changes: change });
+      if (unsaved?.conflict) setPathTabs(tab.path, { changedOnDisk: true });
       const reveal = pendingReveal.get(tab.id);
       pendingReveal.delete(tab.id);
       // An explicit "open at line N" beats where the session left the cursor.
@@ -97,28 +110,41 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       else if (getState().active === tab.id) view.focus();
       // The status bar and the outline still show the last file's line.
       if (getState().active === tab.id) reportCursor(view.state);
+      cursorMoved(tab.id);
       if (getState().groups.some((g) => g.active === tab.id)) requestAnimationFrame(() => view && restoreScroll(tab.id, view));
     };
 
     const moved = parked.get(tab.id);
     parked.delete(tab.id);
     const twin = viewForPath(tab.path);
+    // Already open in another group: start from that text (unsaved edits included), not the disk's.
+    const mountTwin = (twin: EditorView) => {
+      mount(EditorState.create({ doc: twin.state.doc, extensions: extensions(twin.state.readOnly) }), twin.state.readOnly);
+      const other = getState().tabs.find((t) => t.kind === "file" && t.path === tab.path && t.id !== tab.id);
+      if (other?.kind === "file" && other.dirty) setTab(tab.id, { dirty: true });
+    };
     if (moved) {
       // Same tab, new group: keep its whole state, history included.
       mount(moved, moved.readOnly);
     } else if (twin) {
-      // Already open in another group: start from that text (unsaved edits included), not the disk's.
-      mount(EditorState.create({ doc: twin.state.doc, extensions: extensions(twin.state.readOnly) }), twin.state.readOnly);
-      const other = getState().tabs.find((t) => t.kind === "file" && t.path === tab.path && t.id !== tab.id);
-      if (other?.kind === "file" && other.dirty) setTab(tab.id, { dirty: true });
+      mountTwin(twin);
     } else {
       api
         .readFile(tab.path)
         .then((file) => {
+          // Both groups' tabs were opening at once, and the other was first.
+          const first = viewForPath(tab.path);
+          if (first) return cancelled ? undefined : mountTwin(first);
           if (!file.readOnly) rememberDiskText(tab.path, file.text);
-          mount(EditorState.create({ doc: file.text, extensions: extensions(file.readOnly) }), file.readOnly, file.note);
+          mount(EditorState.create({ doc: file.text, extensions: extensions(file.readOnly) }), file.readOnly, file.note, file.readOnly ? null : takeBackup(tab.path, file.text));
         })
-        .catch((e) => setTab(tab.id, { readOnly: true, note: `Couldn't open: ${e}` }));
+        .catch((e) => {
+          // Deleted since: its unsaved edits are all that's left of it.
+          const unsaved = /no such file|not found|cannot find the (file|path)/i.test(String(e)) ? takeBackup(tab.path, undefined) : null;
+          if (!unsaved) return setTab(tab.id, { readOnly: true, note: `Couldn't open: ${e}` });
+          setTab(tab.id, { deleted: true });
+          mount(EditorState.create({ doc: "", extensions: extensions(false) }), false, null, unsaved);
+        });
     }
     return () => {
       cancelled = true;
