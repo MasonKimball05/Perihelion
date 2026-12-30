@@ -39,5 +39,7 @@ jobs:
             src-tauri/target
           key: cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
+      # Even if the interface's tests failed, so one run shows everything.
       - run: cargo test --locked
+        if: ${{ !cancelled() }}
         working-directory: src-tauri

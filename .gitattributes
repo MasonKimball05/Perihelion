@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# What test runners printed, recorded as it was: the same bytes on every system.
+src/modules/tests/samples/* text eol=lf

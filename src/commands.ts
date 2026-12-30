@@ -144,7 +144,7 @@ export function installKeyHandler() {
       const stroke = eventToBinding(e);
       lastStroke = { stroke, at: Date.now() };
       // Where Loom's keys use Ctrl, the shell's own (Ctrl+C, Ctrl+R) come first in a terminal.
-      if (!pending && forShell(stroke) && e.target instanceof Element && e.target.closest(".xterm")) return;
+      if (!pending && forShell(stroke) && (e.target as Element | null)?.closest?.(".xterm")) return;
       const step = chordStep(keymap(), pending, stroke);
       if (step.pending !== pending) setPending(step.pending);
       if (step.unbound) setUnbound(step.unbound);
