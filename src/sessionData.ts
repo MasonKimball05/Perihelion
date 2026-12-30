@@ -6,7 +6,8 @@
 // (anchor/head) and the first visible character (top), so a restored editor
 // scrolls to the same line whatever the font size.
 
-import { basename } from "./api";
+import { basename, isLocalPath } from "./api";
+import { isUntitled } from "./editor/untitled";
 import type { EditorGroup } from "./editor/groups";
 import type { State, Tab } from "./store";
 
@@ -69,7 +70,8 @@ export function serializeSession(
     let active = 0;
     for (const id of g.tabs) {
       const t = byId.get(id);
-      if (!t) continue;
+      // An unsaved new file comes back from its crash backup, or not at all.
+      if (!t || (t.kind === "file" && isUntitled(t.path))) continue;
       if (id === g.active) active = tabs.length;
       tabs.push(t.kind === "file" ? { kind: "file", path: t.path, ...(t.preview ? { preview: true as const } : {}), ...positionOf(id) } : { kind: "view", view: t.view, title: t.title, props: t.props });
     }
@@ -100,7 +102,7 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fa
 
 function parseTab(v: unknown): SavedTab | null {
   if (!isObj(v)) return null;
-  if (v.kind === "file" && typeof v.path === "string" && v.path.startsWith("/")) {
+  if (v.kind === "file" && typeof v.path === "string" && isLocalPath(v.path)) {
     const t: SavedTab = { kind: "file", path: v.path };
     if (v.preview === true) t.preview = true;
     for (const k of ["anchor", "head", "top"] as const) if (typeof v[k] === "number" && v[k] >= 0) t[k] = Math.floor(v[k] as number);
@@ -137,7 +139,7 @@ export function parseSession(text: string, folder: string): SessionData | null {
   const layout = isObj(raw.layout) ? raw.layout : {};
   const terminals = (Array.isArray(raw.terminals) ? raw.terminals : [])
     .filter(isObj)
-    .filter((t) => typeof t.cwd === "string" && t.cwd.startsWith("/"))
+    .filter((t) => typeof t.cwd === "string" && isLocalPath(t.cwd))
     .map((t) => ({ cwd: t.cwd as string, title: str(t.title, basename(t.cwd as string)), ...(t.beside === true ? { beside: true } : {}) }));
   return {
     version: 1,

@@ -17,6 +17,7 @@ import { reconfigureAll } from "./editor/setup";
 import { loadSettings, openFile, openFolder, recentFolders } from "./workspace";
 import { folderBeforeReload, reloadWindow } from "./reload";
 import { installBackups, restoreBackups } from "./backup";
+import { installNavigation } from "./editor/navigation";
 import { Shell } from "./ui/Shell";
 
 let started = false;
@@ -66,6 +67,7 @@ async function start() {
 
   installUmbra();
   installBackups();
+  installNavigation();
   await openFirstFolder(paths);
   if (!getState().root) await restoreBackups("");
   await installLinks();

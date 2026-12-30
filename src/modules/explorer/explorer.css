@@ -1,0 +1,3 @@
+.explorer .tree { min-height: 100%; }
+.explorer .tree-row.drop-into { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.explorer .tree.drop-into { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); border-radius: var(--r-row); }

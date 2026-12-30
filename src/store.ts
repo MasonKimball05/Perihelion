@@ -20,6 +20,8 @@ export type Tab =
       dirty: boolean;
       readOnly: boolean;
       note?: string;
+      /** What the file is written in, when that isn't UTF-8. */
+      encoding?: string;
       /** The file is gone from disk (the tab stays, struck through). */
       deleted?: boolean;
       /** A quick look: the next file you preview takes its place, unless you edit or keep it. */

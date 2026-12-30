@@ -254,7 +254,7 @@ pub fn update(
     let mut paths: Vec<&String> = now.keys().filter(|p| !files.contains_key(*p)).collect();
     paths.sort();
     for rel in paths {
-        let Ok(text) = fs::read_to_string(root.join(rel)) else { continue };
+        let Some((text, _)) = fs::read(root.join(rel)).ok().and_then(crate::encoding::decode) else { continue };
         // Long single lines (minified bundles, data) aren't worth it.
         let lines = text.lines().count().max(1);
         if text.len() / lines > 400 {
@@ -354,8 +354,10 @@ fn ensure_fresh(app: &AppHandle, root: &str, host: &str, model: &str) -> Result<
 }
 
 fn read_lines(root: &Path, c: &Chunk) -> String {
-    fs::read_to_string(root.join(&c.path))
-        .map(|t| t.lines().skip(c.start - 1).take(c.end - c.start + 1).collect::<Vec<_>>().join("\n"))
+    fs::read(root.join(&c.path))
+        .ok()
+        .and_then(crate::encoding::decode)
+        .map(|(t, _)| t.lines().skip(c.start - 1).take(c.end - c.start + 1).collect::<Vec<_>>().join("\n"))
         .unwrap_or_default()
 }
 

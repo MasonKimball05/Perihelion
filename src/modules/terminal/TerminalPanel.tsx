@@ -374,7 +374,7 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
               range: { start, end },
               decorations: { underline: true, pointerCursor: true },
               activate: () => {
-                const abs = l.path.startsWith("/") ? l.path : `${session.cwd}/${l.path}`;
+                const abs = api.isLocalPath(l.path) ? l.path : `${session.cwd}/${l.path}`;
                 api
                   .readFile(abs)
                   .then(() => openFile(abs, { line: l.line, col: l.col }))

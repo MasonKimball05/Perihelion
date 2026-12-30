@@ -11,6 +11,7 @@ import { BEHIND, fingerprint, judge } from "./backupText";
 import { diskTextOf } from "./editor/diskSync";
 import { onDocChanged, viewForPath } from "./editor/registry";
 import { getState, subscribe, toast, update, type Tab } from "./store";
+import { isUntitled } from "./editor/untitled";
 import { newTabId } from "./workspace";
 
 interface Backup {
@@ -95,7 +96,7 @@ export async function restoreBackups(root: string) {
   const same: string[] = [];
   await Promise.all(
     found.map(async (b) => {
-      const disk = await api.readFile(b.path).catch(() => null);
+      const disk = isUntitled(b.path) ? null : await api.readFile(b.path).catch(() => null);
       if (disk && !disk.readOnly && judge(b, disk.text) === "same") same.push(b.path);
       else changed.push(b);
     }),

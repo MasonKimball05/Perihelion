@@ -108,6 +108,25 @@ next launch. Not tried: anything on Windows, rust-analyzer's hints, ESLint 9 or
 later with an `eslint.config.*` file (only ESLint 8 was), debugging one unittest
 or Django test, and the reload after macOS ends the window's web process.
 
+### Added after that (files, search and moving around)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| Programs that don't read can't freeze Loom | Paste a lot while something is busy | `src-tauri/src/outbox.rs`, for terminals, language servers and debuggers |
+| Encodings | Open a UTF-16 or Windows-1252 file | `src-tauri/src/encoding.rs`, `workspace.rs` |
+| Tabs follow a moved file | Rename, or drag in the explorer | `src/editor/follow.ts`, `movedPath.ts`; `src/modules/explorer/drag.ts` |
+| Back, forward | ⌃- and ⌃⇧- (Alt with an arrow on Windows) | `src/editor/navigation.ts`, `places.ts` |
+| Unnamed files, Save As, reopen | ⌘N, ⇧⌘S, ⇧⌘T | `src/workspace.ts`, `src/editor/untitled.ts` |
+| Search filters, every match | The … button in the search box | `FileFilter` and `find` in `workspace.rs` |
+
+Verified in the app: 28,000 characters pasted into a sleeping program arrived
+whole while another terminal and the files answered within 5 ms; a folder renamed
+and a file dragged with unsaved edits in them; undo after a rename; a refused
+save; a Windows-1252 file and a link saved byte for byte as they should be; an
+unnamed file back after `kill -9`, and saved from the question at quitting; F2
+and ⌘⌫ in the explorer. Not tried: dragging with a real mouse (only simulated),
+a mouse's side buttons, and any of it on Windows.
+
 Seen on the way: a program that prints much faster than the terminal can draw
 (`yes`) loses some of its output, as there's no flow control in `pty.rs`.
 

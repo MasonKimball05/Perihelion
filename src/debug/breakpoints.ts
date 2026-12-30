@@ -4,6 +4,7 @@
 // them to the adapter (session.ts).
 
 import { useSyncExternalStore } from "react";
+import { isLocalPath } from "../api";
 import { sessionPartChanged } from "../sessionParts";
 
 export interface Breakpoint {
@@ -53,7 +54,7 @@ export function parseBreakpoints(raw: unknown): Map<string, Breakpoint[]> {
   const out = new Map<string, Breakpoint[]>();
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
   for (const [path, list] of Object.entries(raw)) {
-    if (!path.startsWith("/") || !Array.isArray(list)) continue;
+    if (!isLocalPath(path) || !Array.isArray(list)) continue;
     const clean = list
       .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null && Number.isInteger(b.line) && (b.line as number) >= 1)
       .map((b) => ({
@@ -118,6 +119,14 @@ export function moveBreakpoints(path: string, lines: number[]) {
     old.map((b, i) => ({ ...b, line: lines[i] })),
     true, // the editor already shows them where they are
   );
+}
+
+/** Files moved: their breakpoints move with them. */
+export function repathBreakpoints(where: (path: string) => string) {
+  if (![...byPath.keys()].some((p) => where(p) !== p)) return;
+  byPath = new Map([...byPath].map(([p, l]) => [where(p), l]));
+  save();
+  notify(null);
 }
 
 /** The adapter's verdict per breakpoint, in the order they were sent. */

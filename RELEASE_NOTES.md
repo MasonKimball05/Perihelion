@@ -28,11 +28,25 @@ now, or what no longer goes wrong. Tests check the format.
 + **Images** open in a tab, with zoom.
 + **Unsaved edits survive a crash.** Loom keeps a copy as you type and puts them back when the folder opens again. If the
   file changed in the meantime, it asks which to keep.
++ **Go Back and Go Forward** through the places you've been: ⌃- and ⌃⇧-, or the side buttons of a mouse.
++ **Reopen a closed tab** with ⇧⌘T, the cursor where it was.
++ **New files without a name:** ⌘N opens an empty one, and you pick where it goes when you save. *File → Save As* saves any
+  file under another name.
++ **Older text files:** UTF-16 and Windows-1252 (Latin-1) files open, and saving keeps them that way. Click the encoding in
+  the status bar to change one to UTF-8.
 ! Quitting, closing a window or reloading it with unsaved files asks first.
 ! A file with Windows line endings keeps them when you save.
+! Renaming a file or folder keeps its open tabs, with their unsaved edits and undo history.
+! If a save fails, the file still counts as unsaved.
+! Saving a file that's a link changes the file it points to, instead of replacing the link.
 
 ## Files & Search
 + **Replace in Files:** see every change first, untick the ones you don't want, and undo them all at once.
++ **Choose which files to search:** the … button in the search box takes patterns such as `*.ts` or `src/ui`, to look only
+  there or to leave them out. It works for Replace too.
++ **In the explorer,** drag files and folders to move them, F2 to rename, ⌘⌫ to move to the Trash, and *Duplicate* in the menu.
+~ Search shows every match on a line, not just the first.
+! A file's name can be changed from `Readme` to `README`.
 + **Home screen:** *File → Close Folder* shows your recent folders with their branch, changes and last commit. *Settings →
   At startup* makes Loom start there.
 + **Go to Symbol:** ⇧⌘O for this file and ⌘T for the whole project, or type `@` or `#` in Go to File. Moving through this
@@ -53,6 +67,7 @@ now, or what no longer goes wrong. Tests check the format.
 + **Terminals side by side:** ⌃⇧5, or the split button beside the list, opens another in the same folder.
 + **Open in Umbra** opens a folder in the Umbra terminal: from the Terminal menu, a folder's menu in the explorer, or
   beside the terminal tabs. It shows when Umbra is installed.
+! Pasting a lot into a program that's busy no longer freezes Loom.
 
 ## Run & Debug
 + **Tests:** run them all or just one, and see what passed and failed in a panel and beside each test. For Vitest, Cargo,

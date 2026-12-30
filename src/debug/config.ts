@@ -17,6 +17,7 @@
 // To add a language: one entry in ADAPTERS (how to start the adapter, how to
 // turn a configuration into its "launch" arguments) and a detection rule.
 
+import { isLocalPath } from "../api";
 import { stripJsonc } from "../settings";
 
 export type DebugType = "python" | "go" | "lldb" | "node";
@@ -91,7 +92,7 @@ export interface Tools {
 const resolve = (p: string | undefined, root: string, file: string | null) => {
   if (!p) return undefined;
   const v = p.replace(/\$\{file\}/g, file ?? "").replace(/\$\{workspaceFolder\}/g, root);
-  return v.startsWith("/") ? v : `${root}/${v.replace(/^\.\//, "")}`;
+  return isLocalPath(v) ? v : `${root}/${v.replace(/^\.\//, "")}`;
 };
 
 const NODE_EXTENSIONS = ["js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx"];

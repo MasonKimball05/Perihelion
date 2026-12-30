@@ -24,6 +24,7 @@ import { FileIcon } from "./FileIcon";
 import { Breadcrumbs } from "./Breadcrumbs";
 import "./editorGroups.css";
 import { allCommands, keyText, runCommand, withKey } from "../commands";
+import { isUntitled, pathOnDisk } from "../editor/untitled";
 
 export function EditorGroups() {
   const groups = useStore((s) => s.groups);
@@ -56,7 +57,7 @@ function GroupView({ group, focused, multi }: { group: EditorGroup; focused: boo
       onPointerDownCapture={() => !focused && update({ activeGroup: group.id })}
     >
       <TabBar group={group} tabs={tabs} />
-      {breadcrumbs && front?.kind === "file" && (
+      {breadcrumbs && front?.kind === "file" && !isUntitled(front.path) && (
         <Boundary key={front.id} name="The path" small>
           <Breadcrumbs tab={front} />
         </Boundary>
@@ -103,7 +104,7 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
             data-tab-id={t.id}
             aria-selected={t.id === group.active}
             className={`tab ${t.id === group.active ? "active" : ""} ${errs ? "has-errors" : ""} ${deleted ? "deleted" : ""} ${preview ? "preview" : ""}`}
-            title={t.kind === "file" ? (deleted ? `${t.path} (deleted on disk)` : t.path) : t.title}
+            title={t.kind === "file" ? (isUntitled(t.path) ? `${t.title} (not saved yet)` : deleted ? `${t.path} (deleted on disk)` : t.path) : t.title}
             onMouseDown={(e) => {
               if (e.button === 1) closeTab(t.id); // middle-click closes, like a browser
               else if (e.button === 0) update({ active: t.id });
@@ -170,7 +171,7 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
   };
   const right = tabsToClose(order, tab.id, "right", dirty).length;
   const left = tabsToClose(order, tab.id, "left", dirty).length;
-  const file = tab.kind === "file" ? tab.path : null;
+  const file = pathOnDisk(tab);
   type MenuItem = [string, () => unknown, boolean?] | "-";
   const items: MenuItem[] = [
     ...(tab.kind === "file" && tab.preview ? ([["Keep Open", () => keepTab(tab.id)]] as MenuItem[]) : []),

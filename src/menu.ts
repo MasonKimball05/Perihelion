@@ -4,7 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { allCommands, ranByKeyWithin, registerCommand, runCommand, shownKey, strokeWithin } from "./commands";
+import { allCommands, ownsKey, ranByKeyWithin, registerCommand, runCommand, shownKey, strokeWithin } from "./commands";
 import { isMac, normalize } from "./keys";
 import { buildMenus } from "./menuSpec";
 import { getState, subscribe, toast } from "./store";
@@ -52,6 +52,13 @@ export async function installMenu() {
     const key = shownKey(id);
     const stroke = strokeWithin(400);
     if (stroke && key && safeNormalize(key) === stroke && typingElsewhere()) return;
+    // A row in the file tree has its own F2. The menu can take the key before
+    // the page sees it, so it's handed on.
+    const own = key ? safeNormalize(key) : "";
+    if (own && ownsKey(document.activeElement, own)) {
+      if (stroke !== own) document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: own, bubbles: true, cancelable: true }));
+      return;
+    }
     runCommand(id).catch((err) => toast(String(err instanceof Error ? err.message : err), "error"));
   });
 

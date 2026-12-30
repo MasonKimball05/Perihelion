@@ -18,6 +18,8 @@ export interface OpenedFile {
   text: string;
   readOnly: boolean;
   note: string | null;
+  /** What it's written in when that isn't UTF-8 ("Windows-1252"). Saving keeps it. */
+  encoding?: string | null;
 }
 export interface SearchHit {
   path: string;
@@ -40,19 +42,29 @@ export interface Paths {
 // File calls on homebase://… paths (a folder on another machine) go to its
 // Homebase instead of the local disk: see remote.ts.
 export const listDir = (path: string) => (isRemote(path) ? remote.remoteListDir(path) : invoke<Entry[]>("list_dir", { path }));
-export const readFile = (path: string) => (isRemote(path) ? remote.remoteReadFile(path) : invoke<OpenedFile>("read_file", { path }));
-export const writeFile = (path: string, text: string) => (isRemote(path) ? remote.remoteWriteFile(path, text) : invoke<void>("write_file", { path, text }));
+export const readFile = (path: string): Promise<OpenedFile> => (isRemote(path) ? remote.remoteReadFile(path) : invoke<OpenedFile>("read_file", { path }));
+/** Saves a file in the encoding it already has, or as UTF-8 if `utf8`. */
+export const writeFile = (path: string, text: string, utf8 = false) =>
+  isRemote(path) ? remote.remoteWriteFile(path, text) : invoke<void>("write_file", { path, text, utf8 });
 export const createPath = (path: string, dir: boolean) => (isRemote(path) ? remote.remoteCreate(path, dir) : invoke<void>("create_path", { path, dir }));
 export const renamePath = (from: string, to: string) =>
   isRemote(from) || isRemote(to) ? remote.remoteRename(from, to) : invoke<void>("rename_path", { from, to });
+/** Copies a file or folder (on this computer). Fails if `to` exists. */
+export const copyPath = (from: string, to: string) => invoke<void>("copy_path", { from, to });
 export const trashPath = (path: string) => (isRemote(path) ? remote.remoteTrash(path) : invoke<void>("trash_path", { path }));
 export const listFiles = (root: string) => (isRemote(root) ? remote.remoteListFiles(root) : invoke<string[]>("list_files", { root }));
 /** Where a path really points (symlinks resolved), also for a file that doesn't exist yet. Remote paths stay as they are (Homebase keeps them inside the project). */
 export const realPath = (path: string) => (isRemote(path) ? Promise.resolve(path) : invoke<string>("real_path", { path }));
-export const search = (root: string, query: string, regex: boolean, caseSensitive: boolean) =>
+/** Which files to search: patterns like .gitignore's, separated by commas. Both empty: all of them. */
+export interface FileFilter {
+  include: string;
+  exclude: string;
+}
+/** The first match on each line; every match with `everyMatch`. The filter is for folders on this computer. */
+export const search = (root: string, query: string, regex: boolean, caseSensitive: boolean, { everyMatch = false, files }: { everyMatch?: boolean; files?: FileFilter } = {}) =>
   isRemote(root)
     ? remote.remoteSearch(root, query, regex, caseSensitive)
-    : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive });
+    : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive, everyMatch, files });
 export const paths = () => invoke<Paths>("paths");
 /** Opens another Loom window (on a folder, or on the welcome screen). */
 export const openWindow = (folder: string | null = null) => invoke<void>("open_window", { folder });
@@ -109,6 +121,8 @@ export const basename = (p: string) => {
   return t.slice(Math.max(t.lastIndexOf("/"), isWindows ? t.lastIndexOf("\\") : -1) + 1);
 };
 export const dirname = (p: string) => p.slice(0, p.replace(/\/+$/, "").lastIndexOf("/")) || "/";
+/** An absolute path on this computer: "/Users/me/a.ts", or "C:/a.ts" on Windows. */
+export const isLocalPath = (p: string) => /^(\/|[A-Za-z]:[\\/])/.test(p);
 export const joinPath = (a: string, b: string) => (a.endsWith("/") ? a + b : `${a}/${b}`);
 export function relativePath(root: string | null, p: string) {
   return root && p.startsWith(root + "/") ? p.slice(root.length + 1) : p;

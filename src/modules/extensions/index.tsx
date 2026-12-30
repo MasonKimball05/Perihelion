@@ -20,6 +20,7 @@ import { initCatalog, loadCatalog, onCatalogChange } from "../../lsp/catalog";
 import { lspManager } from "../../lsp/manager";
 import { getState, subscribe } from "../../store";
 import { languageFor } from "../../editor/languages";
+import { pathOnDisk } from "../../editor/untitled";
 
 export const extensionsModule: LoomModule = {
   id: "extensions",
@@ -65,7 +66,7 @@ export const extensionsModule: LoomModule = {
       }
       // Suggest a server the first time you open a file in a language without one.
       const t = s.tabs.find((x) => x.id === s.active);
-      const file = t?.kind === "file" ? t.path : null;
+      const file = pathOnDisk(t);
       if (file && file !== lastFile) setTimeout(() => recommendFor(languageFor(file).id), 600);
       lastFile = file;
     });

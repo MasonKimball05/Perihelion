@@ -14,6 +14,7 @@ import { activeEditor, viewForPath } from "../../editor/registry";
 import { languageFor } from "../../editor/languages";
 import { closeTab, openFile, openView, saveTab } from "../../workspace";
 import { atMentioned, handleMessage, selectionChanged, type IdeEditor, type Selection } from "./ideProtocol";
+import { pathOnDisk } from "../../editor/untitled";
 
 // ---------------- connection state ----------------
 
@@ -106,7 +107,7 @@ const editor: IdeEditor = {
   selection: currentSelection,
   openEditors: () => {
     const st = getState();
-    return st.tabs.flatMap((t) => (t.kind === "file" ? [{ path: t.path, active: t.id === st.active, dirty: t.dirty, language: languageFor(t.path).id }] : []));
+    return st.tabs.flatMap((t) => (pathOnDisk(t) && t.kind === "file" ? [{ path: t.path, active: t.id === st.active, dirty: t.dirty, language: languageFor(t.path).id }] : []));
   },
   diagnostics: () => Object.values(getState().diagnostics).flat(),
   openFile: async (path, startText, endText) => {

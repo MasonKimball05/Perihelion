@@ -130,6 +130,12 @@ export const ranByKeyWithin = (id: string, ms: number) => lastByKey.id === id &&
 /** The last key pressed (as a binding), if it was in the last `ms`. */
 export const strokeWithin = (ms: number) => (Date.now() - lastStroke.at < ms ? lastStroke.stroke : "");
 
+/** Whether what has focus has its own use for this key: a row in the file tree renames with F2 (`data-keys="F2 …"`). */
+export function ownsKey(target: EventTarget | null, stroke: string): boolean {
+  const keys = (target as HTMLElement | null)?.dataset?.keys;
+  return !!keys?.split(" ").includes(stroke);
+}
+
 /**
  * Global shortcut handling. It listens in the capture phase so it sees keys
  * before the editor does, but only claims keys that are bound to a command
@@ -145,6 +151,7 @@ export function installKeyHandler() {
       lastStroke = { stroke, at: Date.now() };
       // Where Loom's keys use Ctrl, the shell's own (Ctrl+C, Ctrl+R) come first in a terminal.
       if (!pending && forShell(stroke) && (e.target as Element | null)?.closest?.(".xterm")) return;
+      if (!pending && ownsKey(e.target, stroke)) return;
       const step = chordStep(keymap(), pending, stroke);
       if (step.pending !== pending) setPending(step.pending);
       if (step.unbound) setUnbound(step.unbound);

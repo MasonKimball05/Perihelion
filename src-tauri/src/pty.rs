@@ -9,10 +9,11 @@
 //! Bytes the shell prints → `pty-data` events → xterm.write().
 //! Keys you type → xterm.onData → `pty_write` command → the shell.
 
+use crate::outbox::Outbox;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
@@ -48,7 +49,7 @@ struct Term {
     /// shell ends when that window closes or reloads.
     owner: String,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    keys: Outbox,
     child: Box<dyn Child + Send + Sync>,
 }
 
@@ -110,14 +111,13 @@ impl Terminals {
             }
             let _ = app.emit_to(target.as_str(), "pty-exit", id);
         });
-        self.open.lock().unwrap().insert(id, Term { owner: owner.to_string(), master: pair.master, writer, child });
+        self.open.lock().unwrap().insert(id, Term { owner: owner.to_string(), master: pair.master, keys: Outbox::new(writer), child });
         Ok(id)
     }
 
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
-        let mut open = self.open.lock().unwrap();
-        let t = open.get_mut(&id).ok_or("terminal is closed")?;
-        t.writer.write_all(data.as_bytes()).map_err(|e| e.to_string())
+        let open = self.open.lock().unwrap();
+        open.get(&id).ok_or("terminal is closed")?.keys.send(data.as_bytes().to_vec())
     }
 
     /// Tells the shell the window changed size (it gets SIGWINCH), so
@@ -134,7 +134,9 @@ impl Terminals {
     }
 
     pub fn close(&self, id: u32) {
-        if let Some(mut t) = self.open.lock().unwrap().remove(&id) {
+        // Not while holding the lock: ending a shell can take a moment.
+        let gone = self.open.lock().unwrap().remove(&id);
+        if let Some(mut t) = gone {
             let _ = t.child.kill();
         }
     }

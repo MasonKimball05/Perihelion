@@ -20,9 +20,11 @@ import { languageFor } from "./languages";
 import { snippetExtension } from "../snippets/store";
 import { lspExtension } from "../lsp/extension";
 import { conflictResolver } from "../modules/scm/conflictEditor";
+import { takeCarried } from "./follow";
+import { isUntitled } from "./untitled";
 import { pendingReveal, saveTab, setPathTabs, setTab } from "../workspace";
 import { editorText } from "../backupText";
-import { takeBackup } from "../backup";
+import { flushBackups, takeBackup } from "../backup";
 import { minimalChange } from "./groups";
 import { diskTextOf, keepMine, reloadFromDisk, rememberDiskText } from "./diskSync";
 import { forgetTab, recordScroll, restoreScroll, restoreSelection } from "../session";
@@ -51,18 +53,16 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
 
     const extensions = (readOnly: boolean) => {
       const lang = languageFor(tab.path);
+      const nowhere = isUntitled(tab.path); // no server, repository or debugger knows it yet
       return [
         baseExtensions(getState().settings, readOnly),
         canStick(lang.id) ? compartments.sticky.of(settingsExtensions(getState().settings).sticky) : [],
         lang.support(),
-        lspExtension(tab.path, lang.id),
-        signatureHelp(tab.path),
+        nowhere ? [] : [lspExtension(tab.path, lang.id), signatureHelp(tab.path)],
         snippetExtension(tab.path, lang.id),
-        conflictResolver(tab.path),
-        scmEditorExtensions(tab.path),
+        nowhere ? [] : [conflictResolver(tab.path), scmEditorExtensions(tab.path)],
         inlineCompletion(),
-        debugExtension(tab.path),
-        testGutter(tab.path),
+        nowhere ? [] : [debugExtension(tab.path), testGutter(tab.path)],
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const loadedFromDisk = syncToOtherViews(u, tab.path);
@@ -85,7 +85,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
           // With autoSave "onFocusChange", leaving the editor saves it.
           blur: () => {
             const t = getState().tabs.find((x) => x.id === tab.id);
-            if (getState().settings.autoSave === "onFocusChange" && t?.kind === "file" && t.dirty) saveTab(tab.id);
+            if (getState().settings.autoSave === "onFocusChange" && !nowhere && t?.kind === "file" && t.dirty) saveTab(tab.id);
           },
           scroll: (_e, v) => recordScroll(tab.id, v),
         }),
@@ -116,6 +116,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
 
     const moved = parked.get(tab.id);
     parked.delete(tab.id);
+    const carried = takeCarried(tab.id, { extensions: extensions(false) });
     const twin = viewForPath(tab.path);
     // Already open in another group: start from that text (unsaved edits included), not the disk's.
     const mountTwin = (twin: EditorView) => {
@@ -126,6 +127,17 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
     if (moved) {
       // Same tab, new group: keep its whole state, history included.
       mount(moved, moved.readOnly);
+    } else if (carried) {
+      // Its file was renamed or moved: the same text and undo history under the new path.
+      mount(carried, false);
+      const now = getState().tabs.find((t) => t.id === tab.id);
+      if (now?.kind === "file" && now.dirty) {
+        docChanged(tab.path);
+        void flushBackups(); // the old path's copy has just gone
+      }
+    } else if (isUntitled(tab.path) && !twin) {
+      rememberDiskText(tab.path, ""); // so an empty one has nothing to save
+      mount(EditorState.create({ doc: "", extensions: extensions(false) }), false, null, takeBackup(tab.path, undefined));
     } else if (twin) {
       mountTwin(twin);
     } else {
@@ -136,6 +148,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
           const first = viewForPath(tab.path);
           if (first) return cancelled ? undefined : mountTwin(first);
           if (!file.readOnly) rememberDiskText(tab.path, file.text);
+          if (file.encoding) setPathTabs(tab.path, { encoding: file.encoding });
           mount(EditorState.create({ doc: file.text, extensions: extensions(file.readOnly) }), file.readOnly, file.note, file.readOnly ? null : takeBackup(tab.path, file.text));
         })
         .catch((e) => {

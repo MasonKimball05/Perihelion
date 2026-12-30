@@ -74,6 +74,12 @@ function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearch
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCase] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [include, setInclude] = useState("");
+  const [exclude, setExclude] = useState("");
+  const canFilter = !!root && !isRemote(root);
+  // A closed filter doesn't quietly hide files.
+  const only = useMemo(() => (filtering && canFilter ? { include, exclude } : { include: "", exclude: "" }), [filtering, canFilter, include, exclude]);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +106,7 @@ function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearch
     const h = setTimeout(async () => {
       setBusy(true);
       try {
-        const r = await api.search(root, query, regex, caseSensitive);
+        const r = await api.search(root, query, regex, caseSensitive, { everyMatch: true, files: only });
         if (id !== run.current) return;
         setHits(r.hits);
         setTruncated(r.truncated);
@@ -112,7 +118,7 @@ function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearch
       }
     }, 200);
     return () => clearTimeout(h);
-  }, [root, query, regex, caseSensitive, replacing]);
+  }, [root, query, regex, caseSensitive, only, replacing]);
 
   const groups = useMemo(() => {
     const m = new Map<string, SearchHit[]>();
@@ -186,6 +192,11 @@ function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearch
             <button className={`toggle ${regex ? "on" : ""}`} title="Use Regular Expression" onClick={() => setRegex(!regex)}>
               .*
             </button>
+            {canFilter && (
+              <button className={`toggle ${filtering ? "on" : ""}`} title="Choose Which Files to Search" aria-expanded={filtering} onClick={() => setFiltering(!filtering)}>
+                …
+              </button>
+            )}
           </div>
           {replacing && (
             <div className="search-box">
@@ -198,9 +209,19 @@ function TextSearch({ mode, onMode, replacing: wanted, onReplacing }: TextSearch
               />
             </div>
           )}
+          {filtering && canFilter && (
+            <>
+              <div className="search-box">
+                <input value={include} placeholder="Only in, e.g. *.ts, src/ui" aria-label="Files to include" spellCheck={false} onChange={(e) => setInclude(e.target.value)} />
+              </div>
+              <div className="search-box">
+                <input value={exclude} placeholder="Not in, e.g. tests, *.min.js" aria-label="Files to exclude" spellCheck={false} onChange={(e) => setExclude(e.target.value)} />
+              </div>
+            </>
+          )}
         </div>
       </div>
-      {replacing ? <ReplaceResults root={root} query={query} regex={regex} caseSensitive={caseSensitive} replacement={replacement} /> : results}
+      {replacing ? <ReplaceResults root={root} query={query} regex={regex} caseSensitive={caseSensitive} replacement={replacement} only={only} /> : results}
     </div>
   );
 }

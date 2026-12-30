@@ -15,7 +15,7 @@ import { editsFor, stillThere, type ReplaceFile, type ReplacePreview } from "./r
 
 const base = (root: string) => root.replace(/\/+$/, "");
 
-export function previewReplace(root: string, query: string, regex: boolean, caseSensitive: boolean, replacement: string): Promise<ReplacePreview> {
+export function previewReplace(root: string, query: string, regex: boolean, caseSensitive: boolean, replacement: string, only?: api.FileFilter): Promise<ReplacePreview> {
   const inside = base(root) + "/";
   const open = new Map<string, string>();
   for (const t of getState().tabs) {
@@ -29,6 +29,7 @@ export function previewReplace(root: string, query: string, regex: boolean, case
     regex,
     caseSensitive,
     with: replacement,
+    files: only,
     open: [...open].map(([path, text]) => ({ path, text })),
   });
 }

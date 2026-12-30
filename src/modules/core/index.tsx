@@ -4,8 +4,9 @@
 
 import { EDIT_COMMANDS } from "./editCommands";
 import { useSyncExternalStore } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { allCommands, keyFor, onChordChange, pendingChord, registerCommand, runCommand, unboundChord, withKey } from "../../commands";
-import { displayBinding, normalize } from "../../keys";
+import { displayBinding, isMac, normalize } from "../../keys";
 import { registerPanel, registerSidebarView, registerStatusItem, type LoomModule } from "../../moduleApi";
 import { activeTab, getState, toast, update, useStore } from "../../store";
 import { activeTheme, setSettingInText } from "../../settings";
@@ -32,6 +33,10 @@ import {
   loadSettings,
   broadcastSettingsChanged,
   openFolderInNewWindow,
+  newFile,
+  reopenClosed,
+  saveAs,
+  saveTab,
 } from "../../workspace";
 import { pick } from "../../ui/Palette";
 import { remotePath, remoteProjects, remoteSettings } from "../../remote";
@@ -43,6 +48,7 @@ import { stepError } from "../../links";
 import { reloadWindow } from "../../reload";
 import { mayLeave } from "../../unsaved";
 import { ProblemsPanel } from "./ProblemsPanel";
+import { goPlace } from "../../editor/navigation";
 
 function showPanel(id: string) {
   update({ panel: id, panelVisible: true });
@@ -113,6 +119,11 @@ export const coreModule: LoomModule = {
         },
       },
       { id: "view.toggleSidebar", category: "View", title: "Toggle Sidebar", key: "Mod-b", run: () => update((s) => ({ sidebarVisible: !s.sidebarVisible })) },
+      { id: "file.new", category: "File", title: "New File", key: "Mod-n", run: newFile },
+      { id: "file.saveAs", category: "File", title: "Save As…", key: "Mod-Shift-s", run: () => saveAs() },
+      { id: "tab.reopen", category: "File", title: "Reopen Closed Editor", key: "Mod-Shift-t", run: reopenClosed },
+      { id: "go.back", category: "Go", title: "Go Back", key: isMac ? "Ctrl--" : "Alt-ArrowLeft", run: () => goPlace(-1) },
+      { id: "go.forward", category: "Go", title: "Go Forward", key: isMac ? "Ctrl-Shift--" : "Alt-ArrowRight", run: () => goPlace(1) },
       { id: "view.zen", category: "View", title: "Toggle Sidebar and Panel (Focus on the Editor)", key: "Mod-k z", run: toggleZen },
       {
         id: "terminal.toggle",
@@ -220,6 +231,7 @@ export const coreModule: LoomModule = {
     registerStatusItem({ id: "chord", align: "left", order: 20, component: ChordStatus });
     registerStatusItem({ id: "lsp", align: "right", order: 0, component: LspStatus });
     registerStatusItem({ id: "cursor", align: "right", order: 10, component: CursorStatus });
+    registerStatusItem({ id: "encoding", align: "right", order: 15, component: EncodingStatus });
     registerStatusItem({ id: "language", align: "right", order: 20, component: LanguageStatus });
   },
 };
@@ -372,6 +384,21 @@ function CursorStatus() {
   return (
     <button className="status-item" onClick={() => update({ palette: { mode: "line" } })}>
       Ln {cursor.line}, Col {cursor.col}
+    </button>
+  );
+}
+
+/** Only for a file that isn't UTF-8: what it's written in, and a way to change that. */
+function EncodingStatus() {
+  const tab = useStore((s) => activeTab(s));
+  if (tab?.kind !== "file" || !tab.encoding) return null;
+  const convert = async () => {
+    const ok = await ask(`${tab.title} is written in ${tab.encoding}, and saving keeps it that way.\n\nSave it as UTF-8 instead? Most programs today expect that.`, { title: "Encoding", okLabel: "Save as UTF-8" });
+    if (ok) await saveTab(tab.id, { utf8: true });
+  };
+  return (
+    <button className="status-item" title="How this file's text is stored" onClick={() => void convert()}>
+      {tab.encoding}
     </button>
   );
 }

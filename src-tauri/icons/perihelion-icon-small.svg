@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Perihelion: a planet at the point of its orbit closest to the sun, lit on
+       the side that faces it. The curve is a real orbit with the sun at its focus.
+       For 16 and 32 pixels: a heavier line and a plain, bigger planet. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#241d4e"/>
+<stop offset=".5" stop-color="#14163a"/>
+<stop offset="1" stop-color="#080a1c"/>
+</linearGradient>
+<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="250" cy="810" r="577.5">
+<stop offset="0" stop-color="#ffd98f"/>
+<stop offset=".57" stop-color="#f3c877" stop-opacity=".85"/>
+<stop offset=".72" stop-color="#d9a765" stop-opacity=".38"/>
+<stop offset="1" stop-color="#8a6a9a" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sun">
+<stop offset="0" stop-color="#fbe0a3"/>
+<stop offset="1" stop-color="#f0be63"/>
+</radialGradient>
+<radialGradient id="ln" gradientUnits="userSpaceOnUse" cx="635.3731957466684" cy="424.6268042533316" r="480">
+<stop offset="0" stop-color="#d5dbfb"/>
+<stop offset=".45" stop-color="#a9b3ec"/>
+<stop offset="1" stop-color="#a9b3ec" stop-opacity=".12"/>
+</radialGradient>
+<clipPath id="tile">
+<rect x="100" y="100" width="824" height="824" rx="185"/>
+</clipPath>
+<clipPath id="pl">
+<circle cx="635.3731957466684" cy="424.6268042533316" r="130"/>
+</clipPath>
+</defs>
+<g clip-path="url(#tile)">
+<rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+<circle cx="250" cy="810" r="577.5" fill="url(#glow)"/>
+<circle cx="250" cy="810" r="330" fill="url(#sun)"/>
+<circle cx="250" cy="810" r="324" fill="none" stroke="#fffaf0" stroke-width="12"/>
+<path d="M -391.7 360.7 L -361.7 340.7 L -331.4 322.2 L -300.9 305.2 L -270.3 289.7 L -239.6 275.7 L -208.9 263.1 L -178.3 251.8 L -147.8 241.8 L -117.5 233.2 L -87.3 225.7 L -57.4 219.5 L -27.7 214.5 L 1.7 210.5 L 30.8 207.7 L 59.5 205.9 L 87.9 205.2 L 116.0 205.4 L 143.6 206.6 L 170.8 208.7 L 197.7 211.7 L 224.0 215.5 L 250.0 220.2 L 275.5 225.7 L 300.6 232.0 L 325.2 239.1 L 349.3 246.9 L 373.0 255.4 L 396.1 264.6 L 418.8 274.5 L 441.0 285.1 L 462.8 296.3 L 484.0 308.2 L 504.7 320.7 L 524.9 333.8 L 544.6 347.5 L 563.8 361.8 L 582.5 376.7 L 600.7 392.1 L 618.3 408.1 L 635.4 424.6 L 651.9 441.7 L 667.9 459.3 L 683.3 477.5 L 698.2 496.2 L 712.5 515.4 L 726.2 535.1 L 739.3 555.3 L 751.8 576.0 L 763.7 597.2 L 774.9 619.0 L 785.5 641.2 L 795.4 663.9 L 804.6 687.0 L 813.1 710.7 L 820.9 734.8 L 828.0 759.4 L 834.3 784.5 L 839.8 810.0 L 844.5 836.0 L 848.3 862.3 L 851.3 889.2 L 853.4 916.4 L 854.6 944.0 L 854.8 972.1 L 854.1 1000.5 L 852.3 1029.2 L 849.5 1058.3 L 845.5 1087.7 L 840.5 1117.4 L 834.3 1147.3 L 826.8 1177.5 L 818.2 1207.8 L 808.2 1238.3 L 796.9 1268.9 L 784.3 1299.6 L 770.3 1330.3 L 754.8 1360.9 L 737.8 1391.4 L 719.3 1421.7 L 699.3 1451.7" fill="none" stroke="url(#ln)" stroke-width="46"/>
+<circle cx="635.3731957466684" cy="424.6268042533316" r="130" fill="#fff"/>
+</g>
+</svg>

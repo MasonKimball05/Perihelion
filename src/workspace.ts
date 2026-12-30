@@ -1,15 +1,17 @@
 // Workspace actions: opening folders and files, saving, closing tabs.
 // UI components call these; they update the store and talk to Rust.
 
-import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { emit } from "@tauri-apps/api/event";
 import * as api from "./api";
-import { basename } from "./api";
+import { basename, dirname, joinPath } from "./api";
+import { isRemote } from "./remote";
 import { toWebPath } from "./platform";
 import { activeTab, getState, toast, update, type Tab } from "./store";
 import type { EditorView } from "@codemirror/view";
 import { editors, revealPosition } from "./editor/registry";
 import { replaceTab } from "./editor/groups";
+import { isImage } from "./editor/imageFiles";
 import { applySettingsToCss, parseSettings, SETTINGS_TEMPLATE, type Settings } from "./settings";
 import {
   applyProjectSettings,
@@ -23,7 +25,9 @@ import {
 } from "./projectSettings";
 import { lspManager } from "./lsp/manager";
 import { editorText, withLineEndings } from "./backupText";
-import { diskTextOf, rememberDiskText } from "./editor/diskSync";
+import { diskTextOf, forgetDiskText, rememberDiskText } from "./editor/diskSync";
+import { swapTabs } from "./editor/follow";
+import { isUntitled, untitledPath } from "./editor/untitled";
 import { recordVersions } from "./history";
 import { afterFolderOpen, beforeFolderChange } from "./session";
 
@@ -209,6 +213,7 @@ export async function openFolder(path?: string) {
   if (!(await closeAllTabs())) return resume();
   await lspManager.stopAll();
   remember(path);
+  closed = [];
   update((s) => ({ root: path, tabs: [], active: null, diagnostics: {}, lsp: {}, fsVersion: s.fsVersion + 1 }));
   document.title = `${basename(path)} — Loom`;
   // Its .loom/settings.json (if any) on top of yours.
@@ -225,6 +230,7 @@ export async function closeFolder() {
   if (!(await closeAllTabs())) return resume();
   await lspManager.stopAll();
   await api.watchStop();
+  closed = [];
   update((s) => ({ root: null, tabs: [], active: null, diagnostics: {}, lsp: {}, git: { top: null, branch: null, changes: {} }, panelVisible: false, fsVersion: s.fsVersion + 1 }));
   document.title = "Loom";
   await loadSettings(); // without the folder's own
@@ -337,10 +343,11 @@ export async function saveFocused() {
   await saveTab();
 }
 
-export async function saveTab(id = getState().active) {
+export async function saveTab(id = getState().active, { utf8 = false } = {}): Promise<void> {
   const tab = getState().tabs.find((t) => t.id === id);
   const view = id ? editors.get(id) : undefined;
   if (!tab || tab.kind !== "file" || !view) return;
+  if (isUntitled(tab.path)) return saveAs(tab.id);
   if (tab.readOnly) return toast("This file is read-only in Loom.", "error");
   for (const hook of beforeSave.values()) await hook(tab.path, view).catch((e) => console.warn("before-save hook failed:", e));
   let text = view.state.doc.toString();
@@ -352,12 +359,22 @@ export async function saveTab(id = getState().active) {
       text = trimmed;
     }
   }
+  const before = diskTextOf(tab.path);
+  text = withLineEndings(text, before);
+  // Remembered first: the file watcher will report this write, and that's not news.
+  rememberDiskText(tab.path, text);
   try {
-    // Remembered first: the file watcher will report this write, and that's not news.
-    const before = diskTextOf(tab.path);
-    text = withLineEndings(text, before);
-    rememberDiskText(tab.path, text);
-    await api.writeFile(tab.path, text);
+    await api.writeFile(tab.path, text, utf8);
+  } catch (e) {
+    // The disk still has what it had, so that's what "unsaved" is measured against.
+    if (before === undefined) forgetDiskText(tab.path);
+    else rememberDiskText(tab.path, before);
+    setPathTabs(tab.path, { dirty: before === undefined || view.state.doc.toString() !== editorText(before) });
+    const encoded = /which has no “/.test(String(e));
+    return toast(`Couldn't save ${tab.title}: ${e}`, "error", encoded ? { label: "Save as UTF-8", run: () => void saveTab(tab.id, { utf8: true }) } : undefined);
+  }
+  if (utf8) setPathTabs(tab.path, { encoding: undefined });
+  try {
     // Local History: this version, and the one before if it's the file's first.
     void recordVersions([{ path: tab.path, text, ...(before !== undefined ? { before } : {}), source: "save" }]);
     // Typed while it was being written: that's still unsaved.
@@ -367,8 +384,47 @@ export async function saveTab(id = getState().active) {
     if (tab.path === userCssPath()) await loadUserCss();
     refreshGit();
   } catch (e) {
-    toast(`Couldn't save ${tab.title}: ${e}`, "error");
+    console.error(`After saving ${tab.path}:`, e);
   }
+}
+
+/** ⌘N: an empty file that gets its name when you save it. */
+export function newFile() {
+  const open = getState().tabs.flatMap((t) => (t.kind === "file" ? [t.path] : []));
+  const path = untitledPath(open, crypto.randomUUID().slice(0, 8));
+  const tab: Tab = { id: newTabId(), kind: "file", path, title: basename(path), dirty: false, readOnly: false };
+  update((s) => ({ tabs: [...s.tabs, tab], active: tab.id }));
+}
+
+/** ⇧⌘S: saves the tab's text as another file and carries on in that one. */
+export async function saveAs(id = getState().active): Promise<void> {
+  const tab = getState().tabs.find((t) => t.id === id);
+  const view = id ? editors.get(id) : undefined;
+  if (!tab || tab.kind !== "file") return;
+  if (!view || tab.readOnly) return toast("Loom can only save a copy of a text file.", "error");
+  const { root } = getState();
+  const isNew = isUntitled(tab.path);
+  const folder = isNew || isRemote(tab.path) ? (root && !isRemote(root) ? root : null) : dirname(tab.path);
+  const picked = await saveDialog({ title: "Save As", defaultPath: folder ? joinPath(folder, isNew ? `${tab.title}.txt` : tab.title) : tab.title });
+  if (!picked) return;
+  const path = toWebPath(picked);
+  if (path === tab.path) return saveTab(tab.id);
+  if (getState().tabs.some((t) => t.kind === "file" && t.path === path)) return toast(`${basename(path)} is open in another tab. Close it first, or pick another name.`, "error");
+  const text = withLineEndings(view.state.doc.toString(), diskTextOf(tab.path));
+  const replaced = await api.readFile(path).then((f) => (f.readOnly ? undefined : f.text), () => undefined);
+  try {
+    await api.writeFile(path, text, true);
+  } catch (e) {
+    return toast(`Couldn't save ${basename(path)}: ${e}`, "error");
+  }
+  rememberDiskText(path, text);
+  if (root && path.startsWith(root + "/")) void recordVersions([{ path, text, ...(replaced !== undefined ? { before: replaced } : {}), source: "save" }]);
+  // A new file is this one now, in every group; another file's own tabs elsewhere stay with it.
+  const ids = getState().tabs.flatMap((t) => (t.id === tab.id || (isNew && t.kind === "file" && t.path === tab.path) ? [t.id] : []));
+  const dirty = view.state.doc.toString() !== editorText(text); // typed while it was being written
+  await swapTabs(ids.map((i) => ({ id: i, path, patch: { dirty, changedOnDisk: false, preview: false, encoding: undefined } })));
+  bumpFs();
+  void refreshGit();
 }
 
 export async function saveAll() {
@@ -377,6 +433,22 @@ export async function saveAll() {
     const t = getState().tabs.find((x) => x.id === id);
     if (t?.kind === "file" && t.dirty) await saveTab(t.id);
   }
+}
+
+/** Files closed in this folder, newest last, for Reopen Closed Tab. */
+let closed: { path: string; line: number; col: number }[] = [];
+/** Files moved: reopening one opens it where it is now. */
+export const repathClosed = (where: (path: string) => string) => void (closed = closed.map((c) => ({ ...c, path: where(c.path) })));
+
+/** ⇧⌘T: the last closed file again, with the cursor where it was. */
+export async function reopenClosed() {
+  for (let c = closed.pop(); c; c = closed.pop()) {
+    const { path, line, col } = c;
+    if (getState().tabs.some((t) => t.kind === "file" && t.path === path)) continue;
+    if (!isImage(path) && !(await api.readFile(path).then(() => true, () => false))) continue; // deleted since
+    return openFile(path, { line, col });
+  }
+  toast("There are no closed files to reopen.");
 }
 
 /** Returns false if the user cancelled because of unsaved changes. */
@@ -394,6 +466,12 @@ export async function closeTab(id = getState().active): Promise<boolean> {
       cancelLabel: "Keep editing",
     });
     if (!discard) return false;
+  }
+  if (tab.kind === "file" && !isUntitled(tab.path)) {
+    const state = editors.get(tab.id)?.state;
+    const line = state?.doc.lineAt(state.selection.main.head);
+    closed.push({ path: tab.path, line: line?.number ?? 1, col: state && line ? state.selection.main.head - line.from + 1 : 1 });
+    if (closed.length > 30) closed.shift();
   }
   // Its group picks the next tab (and closes if this was its last): see editor/groups.ts.
   update((st) => ({ tabs: st.tabs.filter((t) => t.id !== id) }));
@@ -413,9 +491,10 @@ export function cycleTab(step: 1 | -1) {
   update({ active: tabs[(i + step + tabs.length) % tabs.length].id });
 }
 
+/** Null for a new file that has no place on disk yet. */
 export function activeFilePath(): string | null {
   const t = activeTab();
-  return t?.kind === "file" ? t.path : null;
+  return t?.kind === "file" && !isUntitled(t.path) ? t.path : null;
 }
 
 export function bumpFs() {

@@ -67,6 +67,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
   ] as Entry[] };
 
   const file: Entry[] = [
+    "file.new",
     "window.new",
     "-",
     "workspace.openFolder",
@@ -75,6 +76,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "workspace.openRemoteFolder",
     "-",
     "file.save",
+    "file.saveAs",
     "file.saveAll",
     "file.revert",
     { command: "history.file", label: "Local History for This File" },
@@ -89,6 +91,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "tab.keep",
     { command: "tab.close", label: "Close Editor" },
     { command: "tab.closeAll", label: "Close All Editors" },
+    "tab.reopen",
     { role: "closeWindow", label: "Close Window" },
     ...(mac ? [] : (["-", { role: "quit", label: "Exit" }] as Entry[])),
   ];
@@ -169,6 +172,9 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
   ];
 
   const go: Entry[] = [
+    "go.back",
+    "go.forward",
+    "-",
     "palette.files",
     "editor.goToSymbol",
     "workspace.goToSymbol",

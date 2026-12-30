@@ -12,8 +12,13 @@ and every shortcut can be changed in Settings (⌘,).
 
 - **Home screen** (File → Close Folder, a new window, or every start with
   `"startup": "home"`): your recent folders with their branch, changes and last commit
-- File explorer with git colours and each language's own icon, inline new / rename,
-  delete to Trash
+- File explorer with git colours and each language's own icon: inline new,
+  rename (F2), duplicate, drag to another folder (with Undo), move to Trash
+  (⌘⌫). Open tabs follow a file that moves, unsaved edits and undo included
+- **New file** (⌘N) without a name until you save it, **Save As** (⇧⌘S), and
+  **reopen a closed tab** (⇧⌘T)
+- **Go Back / Go Forward** (⌃- and ⌃⇧-, or a mouse's side buttons) through the
+  places you've been
 - Tabs with unsaved-change dots (undo back to the saved text and the dot
   goes away), ⌘S, save on focus loss (opt-in), trailing whitespace trimmed
   on save
@@ -40,7 +45,8 @@ and every shortcut can be changed in Settings (⌘,).
 - **Session restore** per folder: tabs and groups, the active tab, each
   file's cursor and scroll position, sidebar and panel layout, and terminals
   (fresh shells in the folders they were in). Saved in `~/.loom/sessions/`
-- ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files
+- ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files,
+  every match on a line, in only the files you choose (the … button: `*.ts, src/ui`)
 - **Replace in files** (the arrow beside the search box, or Edit → Replace in
   Files): every change is shown first and you untick the ones you don't want.
   One Undo puts them all back
@@ -51,6 +57,8 @@ and every shortcut can be changed in Settings (⌘,).
 - **Unsaved edits survive a crash**: a copy goes to `~/.loom/unsaved/` about a
   second after you type, and comes back as unsaved edits when the folder opens
   again. If the file changed on disk meanwhile, the same bar asks which to keep
+- Files in UTF-16 or Windows-1252 (Latin-1) open and are saved the way they
+  were; click the encoding in the status bar to change one to UTF-8
 - **Images** (PNG, JPEG, GIF, WebP…) open in a tab with zoom
 - Every list works from the keyboard: Tab to it, arrows to move, Return to open
 - Syntax highlighting for ~20 languages
@@ -682,7 +690,7 @@ MIT License, © Material Extensions.
 5. `src/modules/core/index.tsx`: the built-in module, using the same API yours would.
 6. **docs/MODULES.md**: write your own module (worked example).
 7. `src/lsp/` + `src-tauri/src/lsp.rs`: the language-server client.
-8. **docs/ROADMAP.md**: what to build next, roughly easiest first.
+8. **docs/ROADMAP.md**: what to build next, this month and later.
 
 ## Customising
 

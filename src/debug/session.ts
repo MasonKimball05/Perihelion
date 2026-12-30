@@ -23,6 +23,7 @@ import { DapClient } from "./client";
 import { ADAPTERS, pickCargoBinary, type DebugConfig, type Tools } from "./config";
 import { sessionPartChanged } from "../sessionParts";
 import { allBreakpoints, breakpointsFor, clearVerification, markVerified, onBreakpointsChange } from "./breakpoints";
+import { pathOnDisk } from "../editor/untitled";
 
 export interface StackFrame {
   id: number;
@@ -249,7 +250,7 @@ export async function start(config: DebugConfig) {
   if (!root) return toast("Open a folder first.");
   if (config.request === "attach" && config.type !== "python" && !config.processId) return pickProcess(config);
   const t = getState().tabs.find((x) => x.id === getState().active);
-  const file = t?.kind === "file" ? t.path : null;
+  const file = pathOnDisk(t);
   const spec = ADAPTERS[config.type];
   const found = await tools(root);
   const tl = config.python ? { ...found, python: config.python } : found;
@@ -294,7 +295,7 @@ export async function start(config: DebugConfig) {
   // Rust: build first, then debug the binary cargo produced.
   if (config.type === "lldb" && config.cargo && config.request !== "attach") {
     log("info", "Building with cargo…");
-    const cwd = config.cwd ? (config.cwd.startsWith("/") ? config.cwd : `${root}/${config.cwd}`) : root;
+    const cwd = config.cwd ? (api.isLocalPath(config.cwd) ? config.cwd : `${root}/${config.cwd}`) : root;
     try {
       const bins = await invoke<{ name: string; kind: string; path: string }[]>("dap_cargo_build", {
         cwd,

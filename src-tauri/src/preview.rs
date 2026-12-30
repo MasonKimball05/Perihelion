@@ -232,7 +232,7 @@ pub fn is_template_file(rel: &Path) -> bool {
     }
 }
 
-/// The locator's search: workspace::search restricted to template files,
+/// The locator's search: a project search restricted to template files,
 /// regex and case-sensitive (classes and ids are). See src/modules/preview/locate.ts.
 #[tauri::command]
 pub async fn preview_search(root: String, pattern: String) -> Result<crate::workspace::SearchResult, String> {

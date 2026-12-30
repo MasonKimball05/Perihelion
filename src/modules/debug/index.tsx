@@ -20,6 +20,7 @@ import { registerEditorMenuItems } from "../../editor/contextMenu";
 import * as dbg from "../../debug/session";
 import "./debug.css";
 import { pressable } from "../../ui/pressable";
+import { pathOnDisk } from "../../editor/untitled";
 
 // ---------------- configurations ----------------
 
@@ -51,7 +52,7 @@ async function loadConfigs(): Promise<DebugConfig[]> {
   }
   const names = new Set((await api.listDir(root).catch(() => [])).map((e) => e.name));
   const t = getState().tabs.find((x) => x.id === getState().active);
-  const detected = detectDebugConfigs(names, t?.kind === "file" ? t.path : null);
+  const detected = detectDebugConfigs(names, pathOnDisk(t));
   // Your own configurations first, then ones made from your run configurations,
   // then detected ones; later entries that debug the same thing (or reuse a
   // name) are dropped.

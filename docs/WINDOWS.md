@@ -72,8 +72,8 @@ the shell (Ctrl+C copies when text is selected, else interrupts), except Ctrl+F,
 which finds. Ctrl+Shift keys and Ctrl+` stay Loom's (`forShell` in `src/keys.ts`).
 
 `.github/workflows/tests.yml` runs both test suites on a Mac and on Windows for
-every push. **It hasn't run yet**, and none of this has been tried on a real
-Windows machine.
+every push, and both pass. The keys and the newer features haven't been tried
+by hand on Windows.
 
 ## Still macOS-only
 

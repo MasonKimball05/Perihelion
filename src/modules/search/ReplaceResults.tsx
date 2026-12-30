@@ -18,9 +18,10 @@ interface Props {
   regex: boolean;
   caseSensitive: boolean;
   replacement: string;
+  only: api.FileFilter;
 }
 
-export function ReplaceResults({ root, query, regex, caseSensitive, replacement }: Props) {
+export function ReplaceResults({ root, query, regex, caseSensitive, replacement, only }: Props) {
   const fsVersion = useStore((s) => s.fsVersion);
   const [found, setFound] = useState<(ReplacePreview & { of: string }) | null>(null);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
@@ -28,17 +29,17 @@ export function ReplaceResults({ root, query, regex, caseSensitive, replacement 
   const [working, setWorking] = useState(false);
   const [round, setRound] = useState(0);
   const run = useRef(0);
-  const asked = JSON.stringify([root, query, regex, caseSensitive, replacement]);
+  const asked = JSON.stringify([root, query, regex, caseSensitive, replacement, only]);
 
   // What was unticked belongs to these matches; another search starts over.
-  useEffect(() => setSkipped(new Set()), [root, query, regex, caseSensitive]);
+  useEffect(() => setSkipped(new Set()), [root, query, regex, caseSensitive, only]);
 
   useEffect(() => {
     const id = ++run.current;
     setError(null);
     if (!query) return setFound(null);
     const timer = setTimeout(() => {
-      previewReplace(root, query, regex, caseSensitive, replacement).then(
+      previewReplace(root, query, regex, caseSensitive, replacement, only).then(
         (p) => id === run.current && setFound({ ...p, of: asked }),
         (e) => id === run.current && setError(String(e)),
       );

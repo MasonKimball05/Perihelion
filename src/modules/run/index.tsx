@@ -14,6 +14,7 @@ import { findPython } from "../../lsp/manager";
 import { terminalControl } from "../terminal/TerminalPanel";
 import { currentFileConfig, detect, expand, parseRunFile, runFileTemplate, type RunConfig } from "./config";
 import { displayBinding } from "../../keys";
+import { pathOnDisk } from "../../editor/untitled";
 
 interface Loaded {
   root: string | null;
@@ -69,7 +70,7 @@ async function load(): Promise<Loaded> {
 /** Everything runnable right now: the project's configurations plus "Current file". */
 function available(l: Loaded): RunConfig[] {
   const t = getState().tabs.find((x) => x.id === getState().active);
-  const current = currentFileConfig(t?.kind === "file" ? t.path : null);
+  const current = currentFileConfig(pathOnDisk(t));
   return current ? [...l.configs, current] : l.configs;
 }
 
@@ -97,7 +98,7 @@ async function runConfig(c: RunConfig) {
   const t = getState().tabs.find((x) => x.id === getState().active);
   const vars = {
     workspaceFolder: root,
-    file: t?.kind === "file" ? t.path : null,
+    file: pathOnDisk(t),
     python: (await findPython(root)) ?? "python3",
   };
   try {

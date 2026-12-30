@@ -17,6 +17,7 @@
 
 use crate::lsp::{frame, FrameParser};
 use serde::Serialize;
+use crate::outbox::Outbox;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -36,7 +37,7 @@ struct Adapter {
     /// Where a TCP adapter listens: js-debug wants a second connection there
     /// for each program it debugs (its "child sessions").
     address: Option<String>,
-    writer: Box<dyn Write + Send>,
+    writer: Outbox,
 }
 
 #[derive(Default)]
@@ -138,7 +139,7 @@ impl Adapters {
             pump(app, owner.into(), id, stdout);
             Box::new(child.stdin.take().ok_or("no stdin")?)
         };
-        self.running.lock().unwrap().insert(id, Adapter { owner: owner.into(), child: Some(child), stream: None, address, writer });
+        self.running.lock().unwrap().insert(id, Adapter { owner: owner.into(), child: Some(child), stream: None, address, writer: Outbox::new(writer) });
         Ok(id)
     }
 
@@ -155,8 +156,8 @@ impl Adapters {
             .map_err(|e| format!("couldn't connect to {addr}: {e} (connection refused means nothing is listening there)"))?;
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         pump(app, owner.into(), id, stream.try_clone().map_err(|e| e.to_string())?);
-        let writer = Box::new(stream.try_clone().map_err(|e| e.to_string())?);
-        self.running.lock().unwrap().insert(id, Adapter { owner: owner.into(), child: None, stream: Some(stream), address: Some(addr.to_string()), writer });
+        let writer = stream.try_clone().map_err(|e| e.to_string())?;
+        self.running.lock().unwrap().insert(id, Adapter { owner: owner.into(), child: None, stream: Some(stream), address: Some(addr.to_string()), writer: Outbox::new(writer) });
         Ok(id)
     }
 
@@ -166,13 +167,13 @@ impl Adapters {
     }
 
     pub fn send(&self, id: u32, body: &str) -> Result<(), String> {
-        let mut running = self.running.lock().unwrap();
-        let a = running.get_mut(&id).ok_or("the debug adapter isn't running")?;
-        a.writer.write_all(&frame(body)).and_then(|_| a.writer.flush()).map_err(|e| e.to_string())
+        let running = self.running.lock().unwrap();
+        running.get(&id).ok_or("the debug adapter isn't running")?.writer.send(frame(body))
     }
 
     pub fn stop(&self, id: u32) {
-        if let Some(a) = self.running.lock().unwrap().remove(&id) {
+        let gone = self.running.lock().unwrap().remove(&id);
+        if let Some(a) = gone {
             if let Some(mut child) = a.child {
                 let _ = child.kill();
                 let _ = child.wait();

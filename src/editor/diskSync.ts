@@ -21,6 +21,7 @@ import * as api from "../api";
 import { getState, toast } from "../store";
 import { fromDisk, viewForPath } from "./registry";
 import { minimalChange } from "./groups";
+import { isUntitled } from "./untitled";
 import { invalidateFileCache } from "../ui/Palette";
 import { refreshGit, setPathTabs } from "../workspace";
 
@@ -30,6 +31,9 @@ const diskText = new Map<string, string>();
 export function rememberDiskText(path: string, text: string) {
   diskText.set(path, text);
 }
+
+/** Forgets it, as if the file had never been read. */
+export const forgetDiskText = (path: string) => void diskText.delete(path);
 
 /** The text Loom last read from or wrote to `path`, if it has. */
 export const diskTextOf = (path: string) => diskText.get(path);
@@ -92,7 +96,7 @@ export async function checkFile(path: string) {
     }
     return;
   }
-  setPathTabs(path, { deleted: false });
+  setPathTabs(path, { deleted: false, encoding: file.encoding ?? undefined });
   if (file.readOnly) return; // too big or binary: nothing loaded to compare
   if (file.text === diskText.get(path)) return; // our own save, or nothing new
   const view = viewForPath(path);
@@ -120,6 +124,7 @@ function replaceWithDisk(view: EditorView, path: string, text: string) {
 
 /** "Reload (discard my edits)" on the changed-on-disk bar. */
 export async function reloadFromDisk(path: string) {
+  if (isUntitled(path)) return;
   try {
     const file = await api.readFile(path);
     diskText.set(path, file.text);

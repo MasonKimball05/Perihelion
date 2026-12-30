@@ -12,6 +12,7 @@ mod claude;
 mod claude_ide;
 mod semantic;
 mod remote;
+mod outbox;
 mod replace;
 mod history;
 mod images;
@@ -20,6 +21,7 @@ mod menu;
 mod ollama;
 mod platform;
 pub mod dap;
+mod encoding;
 pub mod user_modules;
 pub mod extensions;
 pub mod language_servers;
@@ -65,13 +67,18 @@ async fn read_file(path: String) -> Result<workspace::OpenedFile, String> {
 }
 
 #[tauri::command]
-async fn write_file(path: String, text: String) -> Result<(), String> {
-    blocking(move || workspace::write_file(Path::new(&path), &text)).await
+async fn write_file(path: String, text: String, utf8: Option<bool>) -> Result<(), String> {
+    blocking(move || if utf8 == Some(true) { workspace::write_utf8(Path::new(&path), &text) } else { workspace::write_file(Path::new(&path), &text) }).await
 }
 
 #[tauri::command]
 async fn create_path(path: String, dir: bool) -> Result<(), String> {
     blocking(move || workspace::create(Path::new(&path), dir)).await
+}
+
+#[tauri::command]
+async fn copy_path(from: String, to: String) -> Result<(), String> {
+    blocking(move || workspace::copy(Path::new(&from), Path::new(&to))).await
 }
 
 #[tauri::command]
@@ -96,8 +103,12 @@ async fn list_files(root: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-async fn search(root: String, query: String, regex: bool, case_sensitive: bool) -> Result<workspace::SearchResult, String> {
-    blocking(move || workspace::search(Path::new(&root), &query, workspace::SearchOpts { regex, case_sensitive })).await
+async fn search(root: String, query: String, regex: bool, case_sensitive: bool, every_match: Option<bool>, files: Option<workspace::FileFilter>) -> Result<workspace::SearchResult, String> {
+    blocking(move || {
+        let keep = files.unwrap_or_default().compile(Path::new(&root))?;
+        workspace::find(Path::new(&root), &query, workspace::SearchOpts { regex, case_sensitive }, &keep, every_match == Some(true))
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -413,6 +424,7 @@ pub fn run() {
             rename_path,
             trash_path,
             list_files,
+            copy_path,
             search,
             replace::replace_preview,
             paths,

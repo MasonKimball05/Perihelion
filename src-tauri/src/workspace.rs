@@ -3,6 +3,8 @@
 //! Everything here is plain, blocking std::fs work. The command wrappers in
 //! lib.rs run it on a worker thread so a slow disk never freezes the window.
 
+use crate::encoding::{decode, Encoding};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::WalkBuilder;
 use regex::{Regex, RegexBuilder};
 use serde::Serialize;
@@ -49,9 +51,11 @@ pub fn list_dir(dir: &Path) -> Result<Vec<Entry>, String> {
 #[serde(rename_all = "camelCase")]
 pub struct OpenedFile {
     pub text: String,
-    /// True when the file is too big or isn't UTF-8; the editor won't let you save over it.
+    /// True when the file is too big or isn't text; the editor won't let you save over it.
     pub read_only: bool,
     pub note: Option<String>,
+    /// What it's written in, if that isn't UTF-8. Saving keeps it.
+    pub encoding: Option<&'static str>,
 }
 
 pub fn read_file(path: &Path) -> Result<OpenedFile, String> {
@@ -61,22 +65,42 @@ pub fn read_file(path: &Path) -> Result<OpenedFile, String> {
             text: String::new(),
             read_only: true,
             note: Some(format!("{} MB is too big to open here.", meta.len() / 1024 / 1024)),
+            encoding: None,
         });
     }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    match String::from_utf8(bytes) {
-        Ok(text) => Ok(OpenedFile { text, read_only: false, note: None }),
-        Err(_) => Ok(OpenedFile { text: String::new(), read_only: true, note: Some("Binary file (not UTF-8).".into()) }),
-    }
+    Ok(match decode(bytes) {
+        Some((text, enc)) => OpenedFile { text, read_only: false, note: None, encoding: enc.label() },
+        None => OpenedFile { text: String::new(), read_only: true, note: Some("Binary file.".into()), encoding: None },
+    })
 }
 
 /// Saves by writing a temp file next to the target and renaming it over the
 /// original. A crash mid-save leaves the old file intact instead of half of the new one.
+/// The file keeps its encoding (encoding.rs).
 pub fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    let small = fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_OPEN_BYTES);
+    let now = if small { fs::read(path).ok().and_then(decode) } else { None };
+    replace_file(path, &now.map_or(Encoding::Utf8, |(_, enc)| enc).encode(text)?)
+}
+
+/// The same, as UTF-8 whatever it was.
+pub fn write_utf8(path: &Path, text: &str) -> Result<(), String> {
+    replace_file(path, text.as_bytes())
+}
+
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    // Through a link to the file it points to: renaming over the link would replace the link itself.
+    let linked = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    let real = if linked { fs::canonicalize(path).ok() } else { None };
+    let path = real.as_deref().unwrap_or(path);
     let dir = path.parent().ok_or("no parent folder")?;
     let name = path.file_name().ok_or("no file name")?.to_string_lossy();
     let tmp = dir.join(format!(".{name}.loom-save"));
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })?;
     // Keep the original's permissions (an executable script stays executable).
     if let Ok(meta) = fs::metadata(path) {
         let _ = fs::set_permissions(&tmp, meta.permissions());
@@ -99,8 +123,41 @@ pub fn create(path: &Path, dir: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// Copies a file, or a folder and everything in it. Links stay links.
+pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    if fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    copy_all(from, to).map_err(|e| e.to_string())
+}
+
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    let kind = fs::symlink_metadata(from)?.file_type();
+    #[cfg(unix)]
+    if kind.is_symlink() {
+        return std::os::unix::fs::symlink(fs::read_link(from)?, to);
+    }
+    if !kind.is_dir() {
+        return fs::copy(from, to).map(|_| ());
+    }
+    // Listed first, so a copy made inside the folder isn't copied again.
+    let inside = fs::read_dir(from)?.collect::<Result<Vec<_>, _>>()?;
+    fs::create_dir(to)?;
+    inside.iter().try_for_each(|e| copy_all(&e.path(), &to.join(e.file_name())))
+}
+
+/// "Readme.md" and "README.md", on a disk where those are the same file.
+fn only_case_differs(from: &Path, to: &Path) -> bool {
+    let lower = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let link = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    from.parent() == to.parent()
+        && lower(from) == lower(to)
+        && link(from) == link(to)
+        && matches!((fs::canonicalize(from), fs::canonicalize(to)), (Ok(a), Ok(b)) if a == b)
+}
+
 pub fn rename(from: &Path, to: &Path) -> Result<(), String> {
-    if to.exists() {
+    if to.exists() && !only_case_differs(from, to) {
         return Err(format!("{} already exists", to.display()));
     }
     fs::rename(from, to).map_err(|e| e.to_string())
@@ -181,15 +238,15 @@ pub struct SearchOpts {
     pub case_sensitive: bool,
 }
 
-/// Project-wide search (Cmd+Shift+F). A plain query is escaped into a regex,
-/// so one code path handles both modes.
-pub fn search(root: &Path, query: &str, opts: SearchOpts) -> Result<SearchResult, String> {
-    search_filtered(root, query, opts, &|_| true)
-}
-
-/// `search`, reading only the files `keep` accepts (the Preview's element
+/// The first match on each line, in the files `keep` accepts (the Preview's element
 /// locator searches templates and components, not CSS or Python).
 pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn(&Path) -> bool) -> Result<SearchResult, String> {
+    find(root, query, opts, keep, false)
+}
+
+/// Project-wide search (Cmd+Shift+F): the first match on each line, or every
+/// one. A plain query is escaped into a regex, so one code path handles both.
+pub fn find(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn(&Path) -> bool, every: bool) -> Result<SearchResult, String> {
     if query.is_empty() {
         return Ok(SearchResult { hits: vec![], truncated: false });
     }
@@ -198,10 +255,17 @@ pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn
     let mut truncated = false;
     text_files(root, keep, &mut |path, text| {
         for (i, line) in text.lines().enumerate() {
-            if let Some(m) = re.find(line) {
-                // Long minified lines get clipped so the results list stays readable.
-                let clip = line.len().min(400);
-                let clip = (0..=clip).rev().find(|&c| line.is_char_boundary(c)).unwrap_or(0);
+            // Long minified lines get clipped so the results list stays readable.
+            let clip = line.len().min(400);
+            let clip = (0..=clip).rev().find(|&c| line.is_char_boundary(c)).unwrap_or(0);
+            for (n, m) in re.find_iter(line).enumerate() {
+                // Past the first: nothing beyond what's shown, and not the empty matches of a pattern like `x*`.
+                if n > 0 && (!every || m.start() >= clip) {
+                    break;
+                }
+                if n > 0 && m.is_empty() {
+                    continue;
+                }
                 hits.push(Hit {
                     path: path.clone(),
                     line: i + 1,
@@ -218,6 +282,53 @@ pub fn search_filtered(root: &Path, query: &str, opts: SearchOpts, keep: &dyn Fn
         true
     });
     Ok(SearchResult { hits, truncated })
+}
+
+/// The Search view's "files to include" and "files to exclude": patterns as
+/// .gitignore has them (`*.ts`, `src/ui`, `tests`), separated by commas.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct FileFilter {
+    pub include: String,
+    pub exclude: String,
+}
+
+impl FileFilter {
+    /// Says of a file under `root` whether to read it.
+    pub fn compile(&self, root: &Path) -> Result<impl Fn(&Path) -> bool, String> {
+        let (include, exclude) = (globs(&self.include)?, globs(&self.exclude)?);
+        let root = root.to_path_buf();
+        Ok(move |path: &Path| {
+            let rel = path.strip_prefix(&root).unwrap_or(path);
+            let hit = |g: &Gitignore| g.matched_path_or_any_parents(rel, false).is_ignore();
+            include.as_ref().is_none_or(hit) && !exclude.as_ref().is_some_and(hit)
+        })
+    }
+}
+
+/// None when nothing was typed.
+fn globs(typed: &str) -> Result<Option<Gitignore>, String> {
+    let mut depth = 0;
+    let parts = typed.split(|c| {
+        // The commas in `*.{ts,tsx}` don't separate patterns.
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        c == ',' && depth <= 0
+    });
+    let mut all = GitignoreBuilder::new("");
+    all.case_insensitive(true).map_err(|e| e.to_string())?;
+    let mut any = false;
+    for p in parts.map(str::trim) {
+        let p = if cfg!(windows) { p.replace('\\', "/") } else { p.to_string() };
+        let p = p.strip_prefix("./").unwrap_or(&p);
+        if !p.is_empty() {
+            all.add_line(None, p).map_err(|e| e.to_string())?;
+            any = true;
+        }
+    }
+    Ok(if any { Some(all.build().map_err(|e| e.to_string())?) } else { None })
 }
 
 /// The regex for a search (or a replace, replace.rs): plain text is escaped into one.
@@ -237,8 +348,8 @@ pub fn text_files(root: &Path, keep: &dyn Fn(&Path) -> bool, each: &mut dyn FnMu
         if !keep(path) || fs::metadata(path).map(|m| m.len() > MAX_OPEN_BYTES).unwrap_or(true) {
             continue;
         }
-        // Not UTF-8 means binary (images, .pyc, sqlite): skip it.
-        let Ok(text) = fs::read_to_string(path) else { continue };
+        // What isn't text (images, .pyc, sqlite) is skipped.
+        let Some((text, _)) = fs::read(path).ok().and_then(decode) else { continue };
         let rel = path.strip_prefix(root).unwrap_or(path);
         if !each(crate::platform::web_path(rel), text) {
             return;
@@ -249,6 +360,10 @@ pub fn text_files(root: &Path, keep: &dyn Fn(&Path) -> bool, each: &mut dyn FnMu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn search(root: &Path, query: &str, opts: SearchOpts) -> Result<SearchResult, String> {
+        search_filtered(root, query, opts, &|_| true)
+    }
 
     #[test]
     #[cfg(unix)]
@@ -331,6 +446,92 @@ mod tests {
         let r = search(t.path(), r"^\w+ = \d", SearchOpts { regex: true, case_sensitive: false }).unwrap();
         assert_eq!(r.hits.len(), 1);
         assert!(search(t.path(), "(", SearchOpts { regex: true, case_sensitive: false }).is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn saving_through_a_link_changes_the_file_it_points_to() {
+        let t = tempfile::tempdir().unwrap();
+        let (real, link) = (t.path().join("real.txt"), t.path().join("link.txt"));
+        fs::write(&real, "old").unwrap();
+        std::os::unix::fs::symlink("real.txt", &link).unwrap();
+        write_file(&link, "new").unwrap();
+        assert_eq!(fs::read_to_string(&real).unwrap(), "new");
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn search_can_find_every_match_in_chosen_files() {
+        let t = tempfile::tempdir().unwrap();
+        for (p, text) in [("a.ts", "foo foo\nx foo"), ("ui/b.tsx", "foo"), ("ui/deep/c.css", "foo"), ("tests/a.ts", "foo"), ("d.py", "foo")] {
+            fs::create_dir_all(t.path().join(p).parent().unwrap()).unwrap();
+            fs::write(t.path().join(p), text).unwrap();
+        }
+        let find = |query: &str, include: &str, exclude: &str, every| {
+            let keep = FileFilter { include: include.into(), exclude: exclude.into() }.compile(t.path()).unwrap();
+            let r = find(t.path(), query, SearchOpts { regex: true, case_sensitive: true }, &keep, every).unwrap();
+            let mut at: Vec<_> = r.hits.iter().map(|h| format!("{}:{}:{}", h.path, h.line, h.start)).collect();
+            at.sort();
+            at
+        };
+        assert_eq!(find("foo", "a.ts", "tests", true), ["a.ts:1:0", "a.ts:1:4", "a.ts:2:2"]);
+        assert_eq!(find("foo", "a.ts", "tests", false), ["a.ts:1:0", "a.ts:2:2"]);
+        assert_eq!(find("foo", "*.{ts,tsx}, *.PY", "", false).len(), 5);
+        assert_eq!(find("foo", "./ui", "ui/deep/", true), ["ui/b.tsx:1:0"]);
+        assert_eq!(find("foo", "", "*.ts,*.tsx,ui/**", true), ["d.py:1:0"]);
+        assert_eq!(find("z*", "d.py", "", true), ["d.py:1:0"], "empty matches count once a line");
+        assert!(FileFilter { include: "a{b".into(), exclude: String::new() }.compile(t.path()).is_err());
+    }
+
+    #[test]
+    fn copy_takes_the_whole_folder_and_never_replaces() {
+        let t = tempfile::tempdir().unwrap();
+        let p = |n: &str| t.path().join(n);
+        fs::create_dir_all(p("a/b")).unwrap();
+        fs::write(p("a/b/c.txt"), "x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("b/c.txt", p("a/link")).unwrap();
+        copy(&p("a"), &p("a copy")).unwrap();
+        assert_eq!(fs::read_to_string(p("a copy/b/c.txt")).unwrap(), "x");
+        #[cfg(unix)]
+        assert!(fs::symlink_metadata(p("a copy/link")).unwrap().file_type().is_symlink());
+        assert!(copy(&p("a/b/c.txt"), &p("a copy/b/c.txt")).is_err());
+    }
+
+    #[test]
+    fn a_file_keeps_its_encoding_until_told_otherwise() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("old.txt");
+        fs::write(&f, b"caf\xe9\r\n").unwrap();
+        let open = read_file(&f).unwrap();
+        assert_eq!((open.text.as_str(), open.read_only, open.encoding), ("café\r\n", false, Some("Windows-1252")));
+        write_file(&f, "cafés\r\n").unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"caf\xe9s\r\n");
+        assert_eq!(search(t.path(), "cafés", SearchOpts { regex: false, case_sensitive: true }).unwrap().hits.len(), 1);
+        assert!(write_file(&f, "→").is_err());
+        assert_eq!(fs::read(&f).unwrap(), b"caf\xe9s\r\n", "a refused save changes nothing");
+        write_utf8(&f, "→").unwrap();
+        assert_eq!(fs::read_to_string(&f).unwrap(), "→");
+    }
+
+    #[test]
+    fn rename_can_change_only_the_case_but_not_replace_a_file() {
+        let t = tempfile::tempdir().unwrap();
+        let p = |n: &str| t.path().join(n);
+        fs::write(p("Readme.md"), "a").unwrap();
+        rename(&p("Readme.md"), &p("README.md")).unwrap();
+        let names: Vec<_> = list_dir(t.path()).unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["README.md"]);
+        fs::write(p("other.md"), "b").unwrap();
+        assert!(rename(&p("other.md"), &p("README.md")).is_err());
+        #[cfg(unix)]
+        {
+            // A link to the file isn't the file.
+            std::os::unix::fs::symlink("README.md", p("link.md")).unwrap();
+            assert!(rename(&p("README.md"), &p("link.md")).is_err());
+        }
+        assert_eq!(fs::read_to_string(p("README.md")).unwrap(), "a");
     }
 
     #[test]

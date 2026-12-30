@@ -6,13 +6,14 @@ import { getState } from "../../store";
 import { activeEditor, editors } from "../../editor/registry";
 import { languageFor } from "../../editor/languages";
 import type { CodeContext } from "./prompts";
+import { pathOnDisk } from "../../editor/untitled";
 
 /** The file tab a CodeMirror view belongs to. */
 function pathOf(view: EditorView): string | null {
   for (const [id, v] of editors) {
     if (v !== view) continue;
     const tab = getState().tabs.find((t) => t.id === id);
-    return tab?.kind === "file" ? tab.path : null;
+    return pathOnDisk(tab);
   }
   return null;
 }

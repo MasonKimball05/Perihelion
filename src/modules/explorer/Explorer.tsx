@@ -2,7 +2,7 @@
 // expanded set is remembered per workspace. Git status colours names:
 // modified (M), added (A), untracked (U), deleted (D), renamed (R).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isWindows } from "../../platform";
 import { openFileHistory } from "../history/open";
@@ -19,6 +19,15 @@ import { Icon, ICONS } from "../../ui/Icon";
 import { FileIcon } from "../../ui/FileIcon";
 import { Outline } from "../symbols/Outline";
 import { pressable } from "../../ui/pressable";
+import { eventToBinding, isMac } from "../../keys";
+import { copyName, movedPath } from "../../editor/movedPath";
+import { moveFile } from "../../editor/follow";
+import { startTreeDrag } from "./drag";
+import "./explorer.css";
+
+/** Keys a row in the tree handles itself (see ownsKey in commands.ts). */
+const TRASH_KEY = isMac ? "Mod-Backspace" : "Delete";
+const ROW_KEYS = `F2 ${TRASH_KEY}`;
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
@@ -37,6 +46,16 @@ export function Explorer() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entry: Entry } | null>(null);
+
+  // The row to focus once the tree shows it, so the keyboard keeps its place.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNext.current || editing) return;
+    const row = document.querySelector<HTMLElement>(`.explorer [data-path="${CSS.escape(focusNext.current)}"]`);
+    if (!row) return;
+    focusNext.current = null;
+    row.focus();
+  }, [children, editing]);
 
   // Restore the expanded folders for this workspace.
   useEffect(() => {
@@ -141,6 +160,39 @@ export function Explorer() {
     );
   }
 
+  /** Renames or moves it. Its open tabs and open folders come along. */
+  const relocate = async (from: string, to: string) => {
+    await moveFile(from, to);
+    setExpanded((old) => new Set([...old].map((d) => movedPath(d, from, to))));
+  };
+
+  const moveInto = async (entry: Entry, dir: string) => {
+    const to = joinPath(dir, entry.name);
+    try {
+      await relocate(entry.path, to);
+      setExpanded((old) => new Set(old).add(dir));
+      toast(`Moved ${entry.name} to ${dir === root ? basename(root) : api.relativePath(root, dir)}`, "info", {
+        label: "Undo",
+        run: () => relocate(to, entry.path).catch((err) => toast(String(err), "error")),
+      });
+    } catch (err) {
+      toast(String(err), "error");
+    }
+  };
+
+  const duplicate = async (entry: Entry) => {
+    const dir = dirname(entry.path);
+    try {
+      const to = joinPath(dir, copyName(entry.name, entry.isDir, new Set((await api.listDir(dir)).map((e) => e.name))));
+      await api.copyPath(entry.path, to);
+      invalidateFileCache();
+      bumpFs();
+      setEditing({ kind: "rename", path: to });
+    } catch (err) {
+      toast(String(err), "error");
+    }
+  };
+
   const commitEdit = async (name: string) => {
     const e = editing;
     setEditing(null);
@@ -150,13 +202,9 @@ export function Explorer() {
       if (e.kind === "rename") {
         const to = joinPath(dirname(e.path), name);
         if (to === e.path) return;
-        await api.renamePath(e.path, to);
-        // Re-point an open tab at the new path by closing and reopening it.
-        const tab = getState().tabs.find((t) => t.kind === "file" && t.path === e.path);
-        if (tab && tab.kind === "file" && !tab.dirty) {
-          await closeTab(tab.id);
-          await openFile(to);
-        }
+        await relocate(e.path, to);
+        focusNext.current = to;
+        return;
       } else {
         const path = joinPath(e.parent, name);
         await api.createPath(path, e.kind === "folder");
@@ -178,10 +226,13 @@ export function Explorer() {
   };
 
   const remove = async (entry: Entry) => {
-    const ok = await ask(`Move "${entry.name}" to the Trash?`, { title: "Delete", kind: "warning", okLabel: "Move to Trash" });
+    const ok = await ask(`Move "${entry.name}" to the Trash?`, { title: "Delete", kind: "warning", okLabel: "Move to Trash", cancelLabel: "Cancel" });
     if (!ok) return;
+    const rows = [...document.querySelectorAll<HTMLElement>(".explorer .tree [data-path]")].map((r) => r.dataset.path!);
+    const at = rows.indexOf(entry.path);
     try {
       await api.trashPath(entry.path);
+      focusNext.current = rows.slice(at).find((p) => movedPath(p, entry.path, "") === p) ?? rows[at - 1] ?? null;
       for (const t of getState().tabs) if (t.kind === "file" && (t.path === entry.path || t.path.startsWith(entry.path + "/"))) await closeTab(t.id);
       invalidateFileCache();
       bumpFs();
@@ -203,13 +254,28 @@ export function Explorer() {
           }
           const open = expanded.has(e.path);
           const code = changes[e.path];
+          const row = pressable(() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true })), { expanded: e.isDir ? open : undefined, selected: active === e.path });
           return (
             <div key={e.path}>
               <div
                 className={`tree-row ${active === e.path ? "selected" : ""} ${code ? `git-${code}` : ""} ${dirtyDirs.has(e.path) ? "git-dir" : ""}`}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 title={e.path}
-                {...pressable(() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true })), { expanded: e.isDir ? open : undefined, selected: active === e.path })}
+                data-path={e.path}
+                data-dir={e.isDir ? "" : undefined}
+                data-keys={ROW_KEYS}
+                {...row}
+                onKeyDown={(ev) => {
+                  const key = eventToBinding(ev);
+                  if (key === "F2") setEditing({ kind: "rename", path: e.path });
+                  else if (key === TRASH_KEY) void remove(e);
+                  else return row.onKeyDown(ev);
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                }}
+                onPointerDown={(ev) =>
+                  startTreeDrag(ev, e.path, e.name, { root, onDrop: (dir) => void moveInto(e, dir), onHover: (dir) => setExpanded((old) => (old.has(dir) ? old : new Set(old).add(dir))) })
+                }
                 onDoubleClick={() => !e.isDir && openFile(e.path)}
                 onContextMenu={(ev) => {
                   ev.preventDefault();
@@ -259,6 +325,7 @@ export function Explorer() {
               ["New File…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "file", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
               ["New Folder…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "folder", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
               ["Rename…", () => setEditing({ kind: "rename", path: menu.entry.path })],
+              ...(isRemote(menu.entry.path) ? [] : ([["Duplicate", () => duplicate(menu.entry)]] as [string, () => void][])),
               [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(menu.entry.path)],
               ...(menu.entry.isDir && umbra && !isRemote(menu.entry.path) ? ([["Open in Umbra", () => openInUmbra(menu.entry.path)]] as [string, () => void][]) : []),
               ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)]] as [string, () => void][])),

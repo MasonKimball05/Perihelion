@@ -20,7 +20,8 @@ import * as api from "../api";
 import { relativePath } from "../api";
 import { getState, toast } from "../store";
 import { viewForPath } from "../editor/registry";
-import { bumpFs, closeTab, openFile } from "../workspace";
+import { followMove } from "../editor/follow";
+import { bumpFs, closeTab } from "../workspace";
 import { lspManager } from "./manager";
 import { pathToUri, uriToPath } from "./positions";
 import { applyTextEdits, resolveEdits, summarizeOps, workspaceEditOps, type TextEdit, type WorkspaceEdit } from "./edits";
@@ -231,14 +232,13 @@ async function renameFile(
     await api.renamePath(from, to);
   }
   events.push({ uri: pathToUri(from), type: 3 }, { uri: pathToUri(to), type: 1 });
-  // An open (saved) tab follows the file to its new name.
-  const tab = fileTab(from);
-  if (tab && (await closeTab(tab.id))) await openFile(to);
+  // Open tabs follow the file to its new name.
+  await followMove(from, to);
   undos.push(async () => {
     const moved = fileTab(to);
     if (moved?.kind === "file" && moved.dirty) throw new Error(`${rel(to)} has unsaved changes, so it wasn't renamed back`);
     await api.renamePath(to, from);
-    if (moved && (await closeTab(moved.id))) await openFile(from);
+    await followMove(to, from);
   });
 }
 

@@ -7,7 +7,7 @@
 //! replaced. Unlike the search it finds every match on a line, and reads open
 //! files as they are in the editor, not on disk.
 
-use crate::workspace::{pattern, text_files, SearchOpts};
+use crate::workspace::{pattern, text_files, FileFilter, SearchOpts};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -168,7 +168,7 @@ fn matches_in(text: &str, re: &Regex, typed: &str, regex: bool, most: usize) -> 
     (out, false)
 }
 
-pub fn preview(root: &Path, query: &str, opts: SearchOpts, with: &str, open: Vec<OpenText>) -> Result<Preview, String> {
+pub fn preview(root: &Path, query: &str, opts: SearchOpts, with: &str, open: Vec<OpenText>, keep: &dyn Fn(&Path) -> bool) -> Result<Preview, String> {
     let mut files: Vec<FileMatches> = Vec::new();
     if query.is_empty() {
         return Ok(Preview { files, too_many: false });
@@ -177,7 +177,7 @@ pub fn preview(root: &Path, query: &str, opts: SearchOpts, with: &str, open: Vec
     let mut open: HashMap<String, String> = open.into_iter().map(|o| (o.path, o.text)).collect();
     let mut left = MAX_MATCHES;
     let mut too_many = false;
-    text_files(root, &|_| true, &mut |path, text| {
+    text_files(root, keep, &mut |path, text| {
         let text = open.remove(&path).unwrap_or(text);
         let (matches, more) = matches_in(&text, &re, with, opts.regex, left);
         left -= matches.len();
@@ -191,8 +191,12 @@ pub fn preview(root: &Path, query: &str, opts: SearchOpts, with: &str, open: Vec
 }
 
 #[tauri::command]
-pub async fn replace_preview(root: String, query: String, regex: bool, case_sensitive: bool, with: String, open: Vec<OpenText>) -> Result<Preview, String> {
-    tauri::async_runtime::spawn_blocking(move || preview(Path::new(&root), &query, SearchOpts { regex, case_sensitive }, &with, open)).await.map_err(|e| e.to_string())?
+pub async fn replace_preview(root: String, query: String, regex: bool, case_sensitive: bool, with: String, open: Vec<OpenText>, files: Option<FileFilter>) -> Result<Preview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let keep = files.unwrap_or_default().compile(Path::new(&root))?;
+        preview(Path::new(&root), &query, SearchOpts { regex, case_sensitive }, &with, open, &keep)
+    })
+    .await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -235,10 +239,10 @@ mod tests {
         fs::write(t.path().join("big.txt"), "x".repeat(MAX_MATCHES + 1)).unwrap();
         let opts = || SearchOpts { regex: false, case_sensitive: true };
         let open = vec![OpenText { path: "b.txt".into(), text: "bar\n\nfoo".into() }];
-        let p = preview(t.path(), "foo", opts(), "y", open).unwrap();
+        let p = preview(t.path(), "foo", opts(), "y", open, &|_| true).unwrap();
         let mut found: Vec<_> = p.files.iter().flat_map(|f| f.matches.iter().map(|m| (f.path.as_str(), m.line))).collect();
         found.sort();
         assert_eq!((found, p.too_many), (vec![("a.txt", 0), ("b.txt", 2)], false));
-        assert!(preview(t.path(), "x", opts(), "y", vec![]).unwrap().too_many);
+        assert!(preview(t.path(), "x", opts(), "y", vec![], &|_| true).unwrap().too_many);
     }
 }

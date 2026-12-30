@@ -119,9 +119,9 @@ pub fn record(base: &Path, root: &str, records: Vec<Record>) -> Result<usize, St
         let text = match r.text {
             Some(t) => Some(t),
             None => match fs::read(&r.path) {
-                Ok(bytes) => match String::from_utf8(bytes) {
-                    Ok(t) => Some(t),
-                    Err(_) => continue, // binary: not kept
+                Ok(bytes) => match crate::encoding::decode(bytes) {
+                    Some((t, _)) => Some(t),
+                    None => continue, // binary: not kept
                 },
                 Err(_) => None, // gone
             },

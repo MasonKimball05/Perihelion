@@ -15,10 +15,11 @@
 //! are all handled by src/lsp/client.ts. Keeping the Rust side "dumb" means
 //! adding a new language never needs a Rust change.
 
+use crate::outbox::Outbox;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
@@ -73,7 +74,7 @@ struct Server {
     /// Label of the window that started it (see pty.rs).
     owner: String,
     child: Child,
-    stdin: ChildStdin,
+    stdin: Outbox,
 }
 
 #[derive(Default)]
@@ -125,18 +126,18 @@ impl Servers {
                 let _ = app.emit_to(log_to.as_str(), "lsp-log", LspEvent { id, message: line });
             }
         });
-        self.running.lock().unwrap().insert(id, Server { owner: owner.to_string(), child, stdin });
+        self.running.lock().unwrap().insert(id, Server { owner: owner.to_string(), child, stdin: Outbox::new(stdin) });
         Ok(id)
     }
 
     pub fn send(&self, id: u32, body: &str) -> Result<(), String> {
-        let mut running = self.running.lock().unwrap();
-        let server = running.get_mut(&id).ok_or("language server isn't running")?;
-        server.stdin.write_all(&frame(body)).and_then(|_| server.stdin.flush()).map_err(|e| e.to_string())
+        let running = self.running.lock().unwrap();
+        running.get(&id).ok_or("language server isn't running")?.stdin.send(frame(body))
     }
 
     pub fn stop(&self, id: u32) {
-        if let Some(mut s) = self.running.lock().unwrap().remove(&id) {
+        let gone = self.running.lock().unwrap().remove(&id);
+        if let Some(mut s) = gone {
             let _ = s.child.kill();
             let _ = s.child.wait();
         }

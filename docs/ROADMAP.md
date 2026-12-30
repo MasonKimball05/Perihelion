@@ -1,6 +1,148 @@
 # Roadmap
 
-Roughly easiest first. Each one is a good self-contained session.
+First a plan for January 2027, then everything else by area. Work gets done in
+rounds: several things built, tested and committed together. **S** shares a
+round with others, **M** is most of one, **L** takes a few. The first two weeks
+finish what's there; the last two are for bigger things. If a week ends early,
+take from the next.
+
+## January 2027
+
+### Week 1 (to January 9): a first release, the gaps, and an identity
+
+- [ ] **S** Try the last two rounds by hand: the two December 30 tables in
+      docs/STATUS.md.
+- [ ] **S** README pictures: the editor, a test being debugged, Replace in
+      Files, the home screen.
+- [ ] **S** The first published release, under the new name, from
+      `npm run release`. Its version
+      starts with the year, so from January 1 it's a 27 and the heading in
+      RELEASE_NOTES.md changes with it.
+- [ ] **S** Minor updates to CodeMirror, Tauri, Vite and Vitest. TypeScript 7
+      and the version 6 fonts are separate, later steps.
+- [ ] **M** Terminal output that can't outrun the drawing: `yes` loses some of
+      what it prints, as `pty.rs` never tells a program to wait.
+- [ ] **M** Faster start-up: the main script is 3.8 MB. Load the Preview,
+      Local AI, the debugger and Settings when they're first opened, and
+      measure before and after.
+- [ ] **M** Renaming or moving a file updates the imports that name it
+      (`workspace/willRenameFiles`, for servers that offer it).
+
+**What people expect and Loom doesn't have.** The rule: something you'd miss on
+your first day gets built, and works the way it does everywhere else, keys
+included. Anything rarer waits until it's missed.
+
+- [ ] **S** Recent files: ⌘P with nothing typed lists them, newest first.
+- [ ] **S** Follow a project's `.editorconfig`, and a file's own indentation
+      (tabs or spaces, how wide) when nothing says.
+- [ ] **S** Emmet: `ul>li*3` and Tab, in HTML, CSS and JSX.
+- [ ] **S** Renaming an HTML or JSX tag renames its other half.
+- [ ] **S** Show spaces and tabs, and pin a tab.
+- [ ] **M** Moving in from VS Code: its keys, font, theme and settings read
+      once, with a list of what came along and what didn't.
+- [ ] **M** VS Code and JetBrains key sets to choose from. Vim keys too, which
+      need a new dependency (`@replit/codemirror-vim`): ask first.
+- [ ] **M** An edit asked for in place: select code, say what to change, and
+      take or leave the diff right there, from Claude or the local model.
+- Later, if missed: code lenses, a type hierarchy, colors picked in CSS, a list
+  of TODO comments, search by code shape, dev containers, settings kept the
+  same on two computers.
+
+**What makes it its own.** Agreed: *threads*, a working name until the app has
+its new one (below). A thread is one piece of work: its branch, open files, terminals, breakpoints, notes, Claude and
+local model conversations, and every edit made along the way. Loom already keeps
+most of these, separately. Weaving them together is the one idea no familiar
+feature has to make room for.
+
+- [x] **S** The new name: **Perihelion**, the point in an orbit closest to the
+      sun, beside Eclipse and Umbra.
+- [ ] **S** The word for threads (*orbits* fits the name), and one sentence that
+      says what the app is.
+- [ ] **M** The rename itself, before the first release: once people have the
+      app, it has to move their settings, links and updates too. The plan is in
+      [RENAME.md](RENAME.md).
+- [ ] **M** The first thread: start one, switch to another and have everything
+      come back as it was. Built on session parts and Local History's tags.
+- [ ] **S** The look: colors shared with Eclipse and Umbra, and a color for
+      each thread, used for nothing else.
+
+### Week 2 (January 10–16): running, testing, Git and loose ends
+
+- [ ] **M** Threads, continued: "how did this line get here?" shows the edits,
+      the conversation and the commit behind it, and a finished thread writes
+      its own pull request description.
+- [ ] **S** Peek Implementation, beside Peek Definition and References.
+- [ ] **S** Compare two files, or a file with the clipboard, in a diff tab.
+- [ ] **S** Bookmarks: mark a line, list them, step through them. Saved with
+      the folder's session, as breakpoints are.
+- [ ] **M** Who calls this, and what it calls (`textDocument/prepareCallHierarchy`).
+- [ ] **S** A `"formatter"` setting for when two servers format one language.
+- [ ] **M** Several files selected in the explorer: move, copy or trash them
+      together, and copy and paste between folders.
+- [ ] **M** Know when a command in the terminal has finished and whether it
+      failed (OSC 133 marks from the shell): a mark beside each command, a
+      running dot on the tab, and jumping between commands.
+- [ ] **S** Run configurations that start several others together (a server
+      and a worker). The running dot helps here.
+- [ ] **M** Test coverage beside the lines, from the reports Vitest, pytest,
+      Cargo and Go already write.
+- [ ] **M** A pull request's review comments in the editor, on their lines.
+- [ ] **S** Pictures in diffs, old and new side by side.
+- [ ] **S** The Preview reloads for changes made outside Loom too (the file
+      watcher knows about them; the Preview doesn't listen yet).
+- [ ] **S** Files over 5 MB: open them read-only, without colors, instead of not at all.
+- [ ] **S** Language servers and debug adapters that stop are restarted once by
+      themselves.
+- [ ] **S** Search remembers its last queries (the up arrow) and its file filter.
+- [ ] **S** The snippet choice list (`${1|a,b|}`) as a real list.
+- [ ] **S** Colors picked in Settings instead of typed into settings.json.
+- [ ] **S** A page in Settings for your own modules, with a switch for each.
+- [ ] **S** Try what's built but untried: ESLint 9 with an `eslint.config` file,
+      rust-analyzer's inline hints, debugging one unittest or Django test, and
+      the reload after macOS ends the window's web process.
+- [ ] **S** A second release.
+
+### Week 3 (January 17–23): languages and layout
+
+- [ ] **L** Split down as well as right: groups in a grid.
+- [ ] **L** TextMate grammars, for languages CodeMirror doesn't color (tier 4
+      below). VS Code's file icon themes can come with it.
+- [ ] **M** Vue 3 and TOML language servers.
+- [ ] **M** A project's own settings (`.loom/settings.json`) as a second page
+      in Settings.
+- [ ] **M** Rust values shown properly in the debugger, with CodeLLDB from
+      Open VSX.
+- [ ] **M** Several folders open in one window.
+
+### Week 4 (January 24–31): new ground
+
+Each of these is a big step, so pick two or three:
+
+- [ ] **L** Loom on Linux: the app, its keys and an installer, with the tests
+      on GitHub running there too.
+- [ ] **L** Folders on another computer over plain SSH: files, search,
+      terminals and Git, without Homebase on the other end.
+- [ ] **L** Jupyter notebooks: open one, run its cells, see the pictures and
+      tables.
+- [ ] **L** A database view: open a SQLite file or a project's PostgreSQL,
+      look through its tables, and run the query under the cursor.
+- [ ] **M** Send requests from a `.http` file and see the answers beside it.
+- [ ] **M** A profiler: record a Python or Node program and see which lines
+      took the time.
+- [ ] **S** A third release.
+
+### Whenever a Windows computer is at hand
+
+GitHub runs the tests on Windows for every push, but these need trying there:
+
+- [ ] **M** Build the app and its installer there, and go through
+      docs/WINDOWS.md: paths, keys, the terminal, Local AI, Python debugging.
+- [ ] **S** `loom://` links on Windows. Only macOS passes them to a Loom
+      that's running.
+- [ ] **S** Messages that say `brew install …` say what to do on Windows.
+- [ ] **M** Rust and C++ debugging there, with CodeLLDB from Open VSX.
+
+# Everything else, by area
 
 ## Extensions (VS Code's, from Open VSX)
 
@@ -75,15 +217,16 @@ JavaScript. Each tier reuses the same download-and-extract path in
 - **Source control: next steps.** Done: commit, diffs, branches, sync,
   stashes, merge/rebase with conflict resolution, pull requests, staging /
   unstaging / discarding single hunks and selected lines, change bars in the
-  editor, blame (gutter, hover card, current line), interactive rebase.
-  Next: PR review comments inline, cherry-pick from History, "edit" stops in
+  editor, blame (gutter, hover card, current line), interactive rebase,
+  cherry-pick and revert from History.
+  Next: PR review comments inline, "edit" stops in
   the rebase editor (pause on a commit to amend it), splitting a commit,
   partial staging for files with `core.autocrlf` / clean filters (refused for
   now: the patch would be built from the raw bytes, not what git stores), blame that ignores whitespace / follows moved lines (`-w -M -C`)
   behind a toggle, and blame of unsaved edits (`git blame --contents -`).
 - **Editor groups: next steps.** Done: split right (⌘\\), drag tabs between
-  groups, ⌘1–3, session restore of groups. Next: split down (groups in a
-  grid), "close other tabs / close group" menus on a tab's right-click, and a
+  groups, ⌘1–3, session restore of groups, closing groups of tabs from a tab's
+  menu. Next: split down (groups in a grid), and a
   real shared document (one `Text` for both views) if replaying edits ever
   shows its limits.
 - **Run configurations: next steps.** Done: run.json, detection, ⌘R,
@@ -93,12 +236,11 @@ JavaScript. Each tier reuses the same download-and-extract path in
 
 - **Preview: next steps.** Done: docked dev-server preview, element → template
   (with dev-build source locations), live reload and CSS swap, console and
-  failed requests, Web Inspector. Next: use the file watcher (once Loom has
-  one) so saves from other editors and `git checkout` reload too; Django's
+  failed requests, Web Inspector. Next: use the file watcher so saves from other editors and `git checkout` reload too; Django's
   template name per element (a tiny middleware or django-debug-toolbar's
   template panel could tag `<!-- template: blog/post_list.html -->` comments
   the locator would read); a network panel with timings; open the preview in
-  an editor group of its own once split editors land; remember the pane per
+  an editor group of its own; remember the pane per
   workspace.
 
 ## Large
@@ -125,9 +267,7 @@ JavaScript. Each tier reuses the same download-and-extract path in
 - **Claude integration. Done** (`src/modules/claude/`): Claude Code in a
   sidebar terminal, editor actions that type `@file#L` prompts into it, and a
   read-only streaming Explain popover (`claude -p`, Haiku). All through the
-  `claude` CLI and the user's subscription; no API key. Next: show Claude's
-  edits as inline diffs (Claude Code's `--ide` integration speaks MCP over a
-  local WebSocket; Loom could implement that server and get openDiff /
-  selection sharing natively), a "Claude is working" dot on the activity
-  icon, inline "Fix with Claude" on diagnostics, and a commit-message
-  button in Source Control (`claude -p` over the staged diff).
+  `claude` CLI and the user's subscription; no API key. Claude's edits open as
+  diffs to accept or reject (`ide.ts`, `ClaudeDiffTab.tsx`). Next: a "Claude is
+  working" dot on the activity icon, inline "Fix with Claude" on
+  diagnostics.

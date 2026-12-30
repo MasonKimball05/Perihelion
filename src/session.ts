@@ -92,6 +92,12 @@ export async function afterFolderOpen(root: string) {
   suspended = false;
 }
 
+/** One tab is taking another's place (editor/follow.ts): it starts where the old one was. */
+export function keepPosition(from: string, to: string) {
+  const p = positionOf(from);
+  if (p) pendingPosition.set(to, p);
+}
+
 /** Called by FileEditor once a tab's view exists: put the cursor back. */
 export function restoreSelection(tabId: string, view: EditorView) {
   const p = pendingPosition.get(tabId);
