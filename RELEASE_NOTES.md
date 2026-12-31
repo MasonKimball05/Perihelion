@@ -95,6 +95,8 @@ now, or what no longer goes wrong. Tests check the format.
 
 + **A tidier Settings:** a page for each part with search over them, as in Eclipse and Hop, and Claude and Local AI have
   their own.
++ **Move in from VS Code:** bring over your theme, font, settings, shortcuts and snippets, choosing each one, and see what
+  stays behind. It's in *Settings*, and reads Cursor, VSCodium and Windsurf too. One click undoes it.
 + **Your own colors:** change any color of the theme from *Settings → Appearance*, and put it back with one click.
 + **Pick fonts and Ollama models from a list** in Settings, and add or change a language server of your own there.
 + **Choose… for folders and programs** in Settings opens Finder or File Explorer, and a path with nothing there says so.

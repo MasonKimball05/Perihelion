@@ -56,6 +56,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     { command: "preferences.settings", label: "Settings…" },
     { command: "preferences.keyboardShortcuts", label: "Keyboard Shortcuts" },
     { command: "preferences.theme", label: "Color Theme…" },
+    { command: "preferences.moveIn", label: "Move In from VS Code…" },
     "-",
     { role: "services" },
     "-",
@@ -90,7 +91,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     ...(mac
       ? []
       : ([
-          { submenu: "Preferences", items: ["preferences.settings", "preferences.keyboardShortcuts", "preferences.theme", "preferences.settingsJson", "preferences.css"] },
+          { submenu: "Preferences", items: ["preferences.settings", "preferences.keyboardShortcuts", "preferences.theme", { command: "preferences.moveIn", label: "Move In from VS Code…" }, "preferences.settingsJson", "preferences.css"] },
           "-",
         ] as Entry[])),
     "tab.keep",

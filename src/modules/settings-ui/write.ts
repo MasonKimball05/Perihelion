@@ -7,15 +7,24 @@ import { setSettingInText, SETTINGS_TEMPLATE } from "../../settings";
 import { toast } from "../../store";
 import { broadcastSettingsChanged, loadSettings, settingsPath } from "../../workspace";
 
-let queue: Promise<void> = Promise.resolve();
+let queue: Promise<unknown> = Promise.resolve();
+
+/** What a change did to the file, to undo it with putBack. */
+export interface Change {
+  before: string;
+  after: string;
+}
 
 /**
  * Sets `path` to `value` in settings.json; `undefined` removes the key, so the
  * default applies again. Writes run one at a time, in order, so quick changes
  * (a number typed digit by digit) can't overwrite each other.
  */
-export function writeSetting(path: string[], value: unknown): Promise<void> {
-  const run = async () => {
+export const writeSetting = async (path: string[], value: unknown): Promise<void> => void (await writeSettings([[path, value]]));
+
+/** Several at once. Null if nothing changed, or it couldn't (it says so). */
+export function writeSettings(changes: [path: string[], value: unknown][]): Promise<Change | null> {
+  return inTurn(async () => {
     const file = settingsPath();
     let text: string;
     try {
@@ -23,23 +32,41 @@ export function writeSetting(path: string[], value: unknown): Promise<void> {
     } catch {
       text = SETTINGS_TEMPLATE;
     }
-    let next: string;
-    try {
-      next = setSettingInText(text, path, value);
-    } catch (e) {
-      toast(`Couldn't change ${path.join(".")}: ${e instanceof Error ? e.message : e}. Fix settings.json first.`, "error");
-      return;
+    let next = text;
+    for (const [path, value] of changes) {
+      try {
+        next = setSettingInText(next, path, value);
+      } catch (e) {
+        toast(`Couldn't change ${path.join(".")}: ${e instanceof Error ? e.message : e}. Fix settings.json first.`, "error");
+        return null;
+      }
     }
-    if (next === text) return;
-    try {
-      await api.writeFile(file, next);
-    } catch (e) {
-      toast(`Couldn't save settings.json: ${e}`, "error");
-      return;
-    }
-    await loadSettings();
-    await broadcastSettingsChanged();
-  };
-  queue = queue.then(run, run);
-  return queue;
+    return next !== text && (await save(next)) ? { before: text, after: next } : null;
+  });
+}
+
+/** Undoes a change, if settings.json hasn't changed since. */
+export function putBack(c: Change): Promise<boolean> {
+  return inTurn(async () => {
+    const now = await api.readFile(settingsPath()).then((f) => f.text, () => null);
+    return now === c.after && save(c.before);
+  });
+}
+
+async function save(text: string): Promise<boolean> {
+  try {
+    await api.writeFile(settingsPath(), text);
+  } catch (e) {
+    toast(`Couldn't save settings.json: ${e}`, "error");
+    return false;
+  }
+  await loadSettings();
+  await broadcastSettingsChanged();
+  return true;
+}
+
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const mine = queue.then(run, run);
+  queue = mine;
+  return mine;
 }

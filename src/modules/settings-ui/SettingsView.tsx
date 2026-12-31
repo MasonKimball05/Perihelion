@@ -200,7 +200,13 @@ export function SettingsView({ active }: { active: boolean }) {
               {q && <span className="sui-rail-count">{count(s.id)}</span>}
             </button>
           ))}
-          <button className="sui-rail-item sui-json" title="Open settings.json, where all of this is kept" onClick={() => openFile(settingsPath())}>
+          {allCommands().some((c) => c.id === "preferences.moveIn") && (
+            <button className="sui-rail-item sui-foot" title="Bring over settings, shortcuts and snippets" onClick={() => runCommand("preferences.moveIn")}>
+              <Icon d={ICONS.download} size={16} />
+              <span>Move in from VS Code</span>
+            </button>
+          )}
+          <button className="sui-rail-item sui-foot" title="Open settings.json, where all of this is kept" onClick={() => openFile(settingsPath())}>
             <Icon d={ICONS.openOut} size={16} />
             <span>Open settings.json</span>
           </button>

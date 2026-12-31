@@ -38,7 +38,7 @@ keys included. Anything rarer waits until it's missed.
 - [x] **S** Emmet: `ul>li*3` and Tab, in HTML, CSS and JSX.
 - [x] **S** Renaming an HTML or JSX tag renames its other half.
 - [x] **S** Show spaces and tabs, and pin a tab.
-- [ ] **M** Moving in from VS Code: its keys, font, theme and settings read
+- [x] **M** Moving in from VS Code: its keys, font, theme and settings read
       once, with a list of what came along and what didn't.
 - [ ] **M** VS Code and JetBrains key sets to choose from. Vim keys too, which
       need a new dependency (`@replit/codemirror-vim`): ask first.

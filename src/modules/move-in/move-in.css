@@ -1,0 +1,19 @@
+/* The Move in screen: the Settings screen's cards, without its rail. */
+.mi { display: flex; flex-direction: column; }
+.mi .sui-content > * { width: 100%; }
+.mi-sources { margin-bottom: 18px; width: fit-content; }
+.mi-change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; overflow-wrap: anywhere; }
+.mi-was { color: var(--muted); }
+.mi-new { color: var(--text); font-weight: 550; }
+.mi-takes { color: var(--warning); }
+.mi-off .sui-text { opacity: 0.5; }
+.mi-go { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 12.5px; }
+.mi-done { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; padding: 10px 14px; border-radius: 8px; background: color-mix(in srgb, var(--added) 14%, transparent); }
+.mi-done .sui-button { height: 28px; }
+.mi-problem { display: block; margin-top: 3px; font-size: 12.5px; color: var(--warning); }
+.mi-left { margin-top: 30px; }
+.mi-left-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin: 0 14px; padding: 8px 0; font-size: 12.5px; }
+.mi-left-row + .mi-left-row { border-top: 1px solid var(--hairline); }
+.mi-left-name { overflow-wrap: anywhere; }
+.mi-more { margin: 4px 14px 10px; font-size: 12.5px; }
+.mi-extensions { margin-top: 18px; font-size: 12.5px; line-height: 1.5; }

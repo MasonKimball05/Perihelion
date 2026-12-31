@@ -225,6 +225,11 @@ and every shortcut can be changed in Settings (⌘,).
 - 20 colour themes (Perihelion's own, VS Code's built-ins, One Dark, Dracula, Nord,
   Tokyo Night, Catppuccin, GitHub…) with live preview: ⌘K ⌘T.
   `"autoTheme": true` follows macOS light/dark mode
+- **Move in from VS Code** (at the foot of Settings, or ⌘⇧P): what VS Code,
+  Insiders, VSCodium, Cursor or Windsurf has that you don't, each with a switch:
+  theme, font, settings, shortcuts and snippets. It says where Perihelion differs,
+  which command loses a key, and what stays behind and why. VS Code's files are
+  only read, and Undo puts yours back. VS Code's profiles aren't read
 - **Extensions** (⌘⇧X): language servers (Languages tab) and VS Code colour
   themes (Themes tab) from [Open VSX](https://open-vsx.org). Perihelion copies out
   only what it needs; extension code is never run (see below)

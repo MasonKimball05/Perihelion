@@ -17,8 +17,9 @@
 .sui-rail-item.active { font-weight: 550; background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .sui-rail-item.active svg { color: var(--accent); }
 .sui-rail-count { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.sui-json { margin-top: auto; color: var(--muted); font-size: 12.5px; }
-.sui-json:hover { color: var(--text); }
+.sui-foot { color: var(--muted); font-size: 12.5px; }
+.sui-foot:hover { color: var(--text); }
+.sui-rail-item:not(.sui-foot) + .sui-foot { margin-top: auto; }
 
 .sui-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sui-banner { display: flex; align-items: center; gap: 12px; padding: 8px 28px; font-size: 12.5px; line-height: 1.45; background: color-mix(in srgb, var(--error) 13%, transparent); }
@@ -56,7 +57,7 @@
   .sui-rail { width: auto; flex-direction: row; flex-wrap: wrap; overflow: visible; padding: 10px; border-right: 0; border-bottom: 1px solid var(--hairline); }
   .sui-rail .sui-search { flex: 1 0 100%; box-sizing: border-box; margin: 0 0 6px; }
   .sui-rail-item > span:not(.sui-rail-count) { display: none; }
-  .sui-json { margin: 0 0 0 auto; }
+  .sui-rail-item:not(.sui-foot) + .sui-foot { margin: 0 0 0 auto; }
   .sui-main { min-height: 0; }
   .sui-content { padding-inline: 16px; }
   .sui-row:not(:has(> .sui-switch, > .sui-control > .sui-switch)) { flex-direction: column; align-items: stretch; gap: 9px; }

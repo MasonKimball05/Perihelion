@@ -331,7 +331,7 @@ export const SETTINGS: SettingDef[] = [
       kind: "select",
       options: [
         ["off", "Off"],
-        ["onFocusChange", "When Perihelion loses focus"],
+        ["onFocusChange", "When you leave the file"],
       ],
     },
   },

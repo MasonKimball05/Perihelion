@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import * as api from "../api";
 import { basename } from "../api";
-import { runCommand } from "../commands";
+import { allCommands, runCommand } from "../commands";
+import { worthOffering } from "../modules/move-in/load";
 import { timeAgo } from "../modules/repos/flags";
 import type { Repo } from "../modules/repos/types";
 import { isRemote } from "../remote";
@@ -52,6 +53,10 @@ export function Welcome() {
       stale = true;
     };
   }, []);
+  const [moveIn, setMoveIn] = useState(false);
+  useEffect(() => {
+    if (allCommands().some((c) => c.id === "preferences.moveIn")) void worthOffering().then(setMoveIn, () => {});
+  }, []);
   const forget = (f: string) => {
     forgetFolder(f);
     setRecents(recents.filter((r) => r !== f));
@@ -67,6 +72,7 @@ export function Welcome() {
         </button>
         <button onClick={() => runCommand("repos.dashboard")}>Repos dashboard</button>
         <button onClick={() => runCommand("preferences.settings")}>Settings</button>
+        {moveIn && <button onClick={() => runCommand("preferences.moveIn")}>Move in from VS Code</button>}
       </div>
       {recents.length > 0 && (
         <section className="recents" aria-label="Recent folders">

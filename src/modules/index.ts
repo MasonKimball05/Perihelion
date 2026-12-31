@@ -21,7 +21,8 @@ import { snippetsModule } from "./snippets";
 import { awayModule } from "./away";
 import { bookmarksModule } from "./bookmarks";
 import { compareModule } from "./compare";
+import { moveInModule } from "./move-in";
 import { updatesModule } from "./updates";
 import { markdownPreviewModule } from "./markdown-preview";
 
-export const MODULES: PerihelionModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, bookmarksModule, compareModule, updatesModule];
+export const MODULES: PerihelionModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, bookmarksModule, compareModule, moveInModule, updatesModule];

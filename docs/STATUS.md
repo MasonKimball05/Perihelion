@@ -153,6 +153,7 @@ Seen on the way: a program that prints much faster than the terminal can draw
 | Compare | File → Compare, a file's or tab's menu, ⌘K C, ⌘K D | `src/modules/compare`, `src/modules/scm/diffView.tsx` |
 | Emmet | `ul>li*3` and Tab in HTML, JSX or CSS | `src/editor/emmet.ts` |
 | Peek Implementation | ⇧⌘F12, or right-click | `src/lsp/peek.ts` |
+| Move in from VS Code | Foot of Settings, or ⌘⇧P | `src/modules/move-in` (`vscode.ts` plans, `keys.ts` maps commands, `load.ts` reads and writes) |
 | Faster start-up | Nothing to do | `find_system` in `language_servers.rs` |
 
 Verified in the app: tabs and spaces told apart in five files, and an
