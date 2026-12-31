@@ -7,7 +7,7 @@
 
 import { RangeSet, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, gutter, hoverTooltip, ViewPlugin, WidgetType } from "@codemirror/view";
-import { viewsForPath } from "../editor/registry";
+import { fromBackup, viewsForPath } from "../editor/registry";
 import { openDialog } from "../ui/Dialog";
 import { breakpointsFor, moveBreakpoints, onBreakpointsChange, toggleBreakpoint, updateBreakpoint, type Breakpoint } from "./breakpoints";
 import { evaluate, getDebug, onDebugChange, variables } from "./session";
@@ -59,6 +59,7 @@ function bpField(path: string) {
     create: (s) => build(s, breakpointsFor(path)),
     update(set, tr) {
       for (const e of tr.effects) if (e.is(setBps)) return build(tr.state, e.value);
+      if (tr.annotation(fromBackup)) return build(tr.state, breakpointsFor(path));
       return tr.docChanged ? set.map(tr.changes) : set;
     },
   });

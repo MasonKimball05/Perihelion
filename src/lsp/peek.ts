@@ -316,18 +316,25 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
 
 // ---------------- commands ----------------
 
-/** Peek Definition (⌥F12). */
-export async function peekDefinition(view: EditorView, path: string, pos = view.state.selection.main.head) {
+const KINDS = {
+  definition: { method: "textDocument/definition", capability: "definitionProvider" },
+  implementation: { method: "textDocument/implementation", capability: "implementationProvider" },
+} as const;
+
+/** Peek Definition (⌥F12) and Peek Implementation (⇧⌘F12). */
+export async function peekLocations(view: EditorView, path: string, kind: keyof typeof KINDS, pos = view.state.selection.main.head) {
+  const { method, capability } = KINDS[kind];
   const name = symbolAt(view, pos);
+  if (!(await lspManager.handles(path, capability)).length) return toast(`No language server for this file supports Peek ${kind === "definition" ? "Definition" : "Implementation"}.`);
   let res: Location | Location[] | LocationLink[] | null;
   try {
-    res = await lspManager.requestFirst(path, "textDocument/definition", "definitionProvider", { position: toLsp(view.state.doc, pos) });
+    res = await lspManager.requestFirst(path, method, capability, { position: toLsp(view.state.doc, pos) });
   } catch (e) {
     return toast(String(e), "error");
   }
   const locs = normalizeLocations(res);
-  if (!locs.length) return toast(`No definition found for ${name}`);
-  show(view, path, await toResults(locs.length === 1 ? `Definition of ${name}` : `${plural(locs.length, "definition")} of ${name}`, locs));
+  if (!locs.length) return toast(`No ${kind} found for ${name}`);
+  show(view, path, await toResults(locs.length === 1 ? `${kind === "definition" ? "Definition" : "Implementation"} of ${name}` : `${plural(locs.length, kind)} of ${name}`, locs));
 }
 
 /** Peek References (⇧⌥F12). */

@@ -31,6 +31,18 @@ export interface Settings {
   lineHeight: number;
   tabSize: number;
   insertSpaces: boolean;
+  /** Follow how a file is already indented. (A project's .editorconfig always counts.) */
+  detectIndentation: boolean;
+  /** Spaces as dots and tabs as lines: in what's selected, or everywhere. */
+  showWhitespace: "off" | "selection" | "all";
+  /** Does without what uses the most memory (lowMemory.ts). */
+  lowMemory: boolean;
+  /** Minutes in the background, or with none of its files open, before a language server stops to save memory. 0: never. */
+  snoozeAfter: number;
+  /** Renaming an HTML or JSX tag renames its other half. */
+  linkedTags: boolean;
+  /** Tab expands Emmet abbreviations: "ul>li*3" in HTML and JSX, "m10" in CSS. */
+  emmet: boolean;
   wordWrap: boolean;
   lineNumbers: boolean;
   rulers: number[]; // vertical guide lines at these columns, e.g. [80, 100]
@@ -110,6 +122,12 @@ export const DEFAULT_SETTINGS: Settings = {
   lineHeight: 1.6,
   tabSize: 4,
   insertSpaces: true,
+  detectIndentation: true,
+  showWhitespace: "selection",
+  linkedTags: true,
+  emmet: true,
+  lowMemory: false,
+  snoozeAfter: 15,
   wordWrap: false,
   lineNumbers: true,
   rulers: [],

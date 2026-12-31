@@ -152,7 +152,7 @@ function Setup({ error }: { error?: string }) {
       <p>On this computer: install Ollama from ollama.com, start it (the app, or this), then pull a model:</p>
       <pre>ollama serve{"\n"}ollama pull qwen3-coder:30b</pre>
       <p className="muted">
-        On another computer over Tailscale: put its address in Settings → "Local model server", either through homebase (
+        On another computer over Tailscale: put its address in Settings → Local AI → Server, either through homebase (
         <code>http://my-pc:8090/ollama</code>) or straight to Ollama (<code>http://my-pc:11434</code>, after setting{" "}
         <code>OLLAMA_HOST=0.0.0.0</code> there).
       </p>

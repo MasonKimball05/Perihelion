@@ -34,6 +34,14 @@ now, or what no longer goes wrong. Tests check the format.
   file under another name.
 + **Older text files:** UTF-16 and Windows-1252 (Latin-1) files open, and saving keeps them that way. Click the encoding in
   the status bar to change one to UTF-8.
++ **Pin a tab** (⌘K ⇧Return, or its menu) and it stays at the front, whatever else you close.
++ **Your project's `.editorconfig` counts:** tabs or spaces, how wide, line endings and the ends of lines. Without one, a
+  file keeps the indentation it already has.
++ **Rename an HTML or JSX tag** and its other half follows.
++ **Spaces and tabs show in selected text.** *Settings → Show spaces and tabs* shows them everywhere, or never.
++ **Emmet:** type `ul>li*3` and press Tab in HTML or JSX, or `m10` in CSS. *Settings → Emmet abbreviations* turns it off.
++ **Bookmarks:** ⌥⌘K marks a line, ⌥⌘L and ⌥⌘J step through them in every file, and *Go → Bookmarks* lists them. They're
+  there again when you reopen the folder.
 ! Quitting, closing a window or reloading it with unsaved files asks first.
 ! A file with Windows line endings keeps them when you save.
 ! Renaming a file or folder keeps its open tabs, with their unsaved edits and undo history.
@@ -45,6 +53,9 @@ now, or what no longer goes wrong. Tests check the format.
 + **Choose which files to search:** the … button in the search box takes patterns such as `*.ts` or `src/ui`, to look only
   there or to leave them out. It works for Replace too.
 + **In the explorer,** drag files and folders to move them, F2 to rename, ⌘⌫ to move to the Trash, and *Duplicate* in the menu.
++ **Recent files:** ⌘P with nothing typed lists the files you were in, newest first.
++ **Compare** two files, a file or a selection with the clipboard (⌘K C), or your edits with the saved file (⌘K D). It's in
+  the File menu, and the menu of a file or tab.
 ~ Search shows every match on a line, not just the first.
 ! A file's name can be changed from `Readme` to `README`.
 + **Home screen:** *File → Close Folder* shows your recent folders with their branch, changes and last commit. *Settings →
@@ -58,6 +69,7 @@ now, or what no longer goes wrong. Tests check the format.
 ## Code Intelligence
 + **ESLint:** the project's own rules, marked as you type, with its fixes. Install it from *Extensions → Languages*; it uses
   the ESLint in your project.
++ **Peek Implementation** (⇧⌘F12) shows what implements an interface or method without leaving the file.
 
 ## Git
 + **Review changes:** Claude reads what you're about to commit and lists the problems it finds. Click one to go to it.
@@ -68,6 +80,7 @@ now, or what no longer goes wrong. Tests check the format.
 + **Open in Umbra** opens a folder in the Umbra terminal: from the Terminal menu, a folder's menu in the explorer, or
   beside the terminal tabs. It shows when Umbra is installed.
 ! Pasting a lot into a program that's busy no longer freezes Perihelion.
+! *Settings → Terminal → Shell* is the shell new terminals run. It was saved, but not used.
 
 ## Run & Debug
 + **Tests:** run them all or just one, and see what passed and failed in a panel and beside each test. For Vitest, Cargo,
@@ -80,8 +93,20 @@ now, or what no longer goes wrong. Tests check the format.
 + **A new name and icon:** this was called Loom. The first start copies your settings, sessions and breakpoints from it.
 + **Real file icons:** each language, tool and folder has its own, from Material Icon Theme.
 
++ **A tidier Settings:** a page for each part with search over them, as in Eclipse and Hop, and Claude and Local AI have
+  their own.
++ **Your own colors:** change any color of the theme from *Settings → Appearance*, and put it back with one click.
++ **Pick fonts and Ollama models from a list** in Settings, and add or change a language server of your own there.
++ **Choose… for folders and programs** in Settings opens Finder or File Explorer, and a path with nothing there says so.
 + **Lists work from the keyboard:** Tab to one, then the arrow keys and Return.
 + If one part of Perihelion stops working, it says so there and the rest carries on.
++ **Less memory:** language servers stop once the window has been in the background for 15 minutes, or none of their
+  files are open, and start again when you come back. *Settings → Snooze language servers* changes how long, and *Snooze
+  This Window* does it now.
++ **Low memory mode** does without what uses the most: extra language servers, long terminal histories, and small AI models
+  running on this computer. *Settings → Low memory mode* lists what it changes for you.
+~ TypeScript runs one server instead of two, and uses about 40% less memory.
+! Perihelion opens about a second sooner on a Mac, and no longer pauses to look for language servers each time you come back to it.
 ! The outline has its own space under a long list of files, and no longer pushes the title bar out of the window.
 ! On Windows, menus, tooltips and shortcuts show Windows keys, and Ctrl keys in a terminal go to the shell.
 

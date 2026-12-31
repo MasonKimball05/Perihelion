@@ -18,7 +18,7 @@ import { findReferences, goToLocations } from "../../lsp/locations";
 import { formatDocument, formatOnSave, formatSelection } from "../../lsp/format";
 import { codeActionsOnSave, quickFix, runSourceActions } from "../../lsp/codeActions";
 import { ReferencesPanel } from "./ReferencesPanel";
-import { peekDefinition, peekReferences } from "../../lsp/peek";
+import { peekLocations, peekReferences } from "../../lsp/peek";
 import { registerEditorMenuItems } from "../../editor/contextMenu";
 import "./refactor.css";
 
@@ -71,7 +71,8 @@ export const refactorModule: PerihelionModule = {
         run: inEditor((v, p) => runSourceActions(v, p, ["source.organizeImports"]).then(() => undefined)),
       },
       { id: "editor.fixAll", category: "Source", title: "Fix All Auto-Fixable Problems", run: inEditor((v, p) => runSourceActions(v, p, ["source.fixAll"]).then(() => undefined)) },
-      { id: "editor.peekDefinition", category: "Go", title: "Peek Definition", key: "Alt-F12", run: inEditor((v, p) => peekDefinition(v, p)) },
+      { id: "editor.peekDefinition", category: "Go", title: "Peek Definition", key: "Alt-F12", run: inEditor((v, p) => peekLocations(v, p, "definition")) },
+      { id: "editor.peekImplementation", category: "Go", title: "Peek Implementation", key: "Mod-Shift-F12", run: inEditor((v, p) => peekLocations(v, p, "implementation")) },
       { id: "editor.peekReferences", category: "Go", title: "Peek References", key: "Alt-Shift-F12", run: inEditor((v, p) => peekReferences(v, p)) },
       { id: "editor.findReferences", category: "Go", title: "Find All References", key: "Shift-F12", run: inEditor((v, p) => findReferences(v, p)) },
       {
@@ -91,6 +92,7 @@ export const refactorModule: PerihelionModule = {
     registerEditorMenuItems("refactor", 0, () => [
       { label: "Go to Definition", command: "editor.goToDefinition" },
       { label: "Peek Definition", command: "editor.peekDefinition" },
+      { label: "Peek Implementation", command: "editor.peekImplementation" },
       { label: "Find All References", command: "editor.findReferences" },
       { label: "Peek References", command: "editor.peekReferences" },
       { label: "Rename Symbol", command: "editor.rename" },

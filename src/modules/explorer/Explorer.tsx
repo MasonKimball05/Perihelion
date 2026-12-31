@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isWindows } from "../../platform";
+import { compareItems } from "../compare/open";
 import { openFileHistory } from "../history/open";
 import { ask } from "@tauri-apps/plugin-dialog";
 import * as api from "../../api";
@@ -328,7 +329,7 @@ export function Explorer() {
               ...(isRemote(menu.entry.path) ? [] : ([["Duplicate", () => duplicate(menu.entry)]] as [string, () => void][])),
               [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(menu.entry.path)],
               ...(menu.entry.isDir && umbra && !isRemote(menu.entry.path) ? ([["Open in Umbra", () => openInUmbra(menu.entry.path)]] as [string, () => void][]) : []),
-              ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)]] as [string, () => void][])),
+              ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)], ...compareItems(menu.entry.path)] as [string, () => void][])),
               ["Copy Path", () => navigator.clipboard.writeText(menu.entry.path)],
               ["Copy Relative Path", () => navigator.clipboard.writeText(api.relativePath(root, menu.entry.path))],
               ["Move to Trash", () => remove(menu.entry)],

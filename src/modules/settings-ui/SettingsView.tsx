@@ -1,5 +1,5 @@
-// The Settings screen: a left rail of sections, a search box, and one row per
-// setting. Every control writes straight through to ~/.perihelion/settings.json
+// The Settings screen, laid out as Eclipse's and Hop's are: a search box over a
+// rail of pages, one page at a time, its settings in cards. Every control writes straight through to ~/.perihelion/settings.json
 // (write.ts), so the file stays the single source of truth and the screen is
 // just a nicer way to edit it.
 
@@ -11,13 +11,15 @@ import { registry } from "../../moduleApi";
 import { activeTheme, DEFAULT_SETTINGS, type LanguageServer, type Settings } from "../../settings";
 import { allThemes, type Theme } from "../../themes";
 import { useStore } from "../../store";
-import { useCatalog } from "../../lsp/catalog";
+import { allServers, useCatalog } from "../../lsp/catalog";
+import { whatChanged } from "../../lowMemory";
 import { offerTrust, openFile, setFolderTrust, settingsPath } from "../../workspace";
 import { isFromProject, type ProjectSettingsInfo } from "../../projectSettings";
 import { Icon, ICONS } from "../../ui/Icon";
 import {
   SECTIONS,
   SETTINGS,
+  byGroup,
   getPath,
   isModified,
   matchesQuery,
@@ -28,6 +30,9 @@ import {
   type SectionId,
   type SettingDef,
 } from "./schema";
+import { NumberInput, PathInput, Switch, TextInput } from "./inputs";
+import { ColorGrid, FontInput, ModelInput } from "./pickers";
+import { AddServer, ServerFields } from "./CustomServer";
 import { writeSetting } from "./write";
 
 const RESET_ICON = "M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5";
@@ -35,12 +40,12 @@ const RESET_ICON = "M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5";
 // ---------- navigation from commands ("Open Keyboard Shortcuts") ----------
 
 let pendingSection: SectionId | null = null;
-let pendingSearch = "";
+let pendingQuery = "";
 const revealListeners = new Set<() => void>();
-/** Scrolls to a section, or (with `search`) shows only the settings matching it. */
-export function revealSection(id: SectionId, search = "") {
+/** Shows a page, or what a search finds. */
+export function revealSection(id: SectionId, query = "") {
+  pendingQuery = query;
   pendingSection = id;
-  pendingSearch = search;
   revealListeners.forEach((f) => f());
 }
 
@@ -97,43 +102,22 @@ export function SettingsView({ active }: { active: boolean }) {
     if (active) search.current?.focus();
   }, [active]);
 
-  // A new search starts at the top of its results.
+  // Another page, or a new search, starts at its top.
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
-  }, [q]);
-
-  const scrollTo = (id: SectionId, behavior: ScrollBehavior = "smooth") => {
-    const el = content.current?.querySelector<HTMLElement>(`[data-section="${id}"]`);
-    if (el && content.current) content.current.scrollTo({ top: el.offsetTop - 8, behavior });
-    setCurrent(id);
-  };
+  }, [q, current]);
 
   useEffect(() => {
     const go = () => {
       if (!pendingSection) return;
-      const id = pendingSection;
+      setCurrent(pendingSection);
+      setQuery(pendingQuery);
       pendingSection = null;
-      setQuery(pendingSearch);
-      if (!pendingSearch) requestAnimationFrame(() => scrollTo(id, "instant"));
-      pendingSearch = "";
     };
     go();
     revealListeners.add(go);
     return () => void revealListeners.delete(go);
   }, []);
-
-  const onScroll = () => {
-    const el = content.current;
-    if (!el) return;
-    let id = current;
-    for (const s of el.querySelectorAll<HTMLElement>("[data-section]")) if (s.offsetTop - el.scrollTop <= 48) id = s.dataset.section as SectionId;
-    // At the very bottom, the last section counts even if it's too short to reach the top.
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-      const all = el.querySelectorAll<HTMLElement>("[data-section]");
-      if (all.length) id = all[all.length - 1].dataset.section as SectionId;
-    }
-    if (id !== current) setCurrent(id);
-  };
 
   // Every row, filtered by the search box.
   const plain = SETTINGS.filter((d) => (!d.when || d.when(settings)) && (!q || settingMatches(d, q)));
@@ -149,117 +133,116 @@ export function SettingsView({ active }: { active: boolean }) {
   const servers = serverRows(settings, catalog).filter((r) => !q || matchesQuery(q, r.label, r.name, r.languages.join(" "), "language servers lsp"));
   const modules = registry.modules.filter((m) => !q || matchesQuery(q, m.name, m.id, m.description, "modules"));
 
-  const counts: Record<SectionId, number> = {
-    appearance: plain.filter((d) => d.section === "appearance").length,
-    editor: plain.filter((d) => d.section === "editor").length,
-    terminal: plain.filter((d) => d.section === "terminal").length,
-    tools: plain.filter((d) => d.section === "tools").length,
-    updates: plain.filter((d) => d.section === "updates").length,
-    languages: servers.length,
-    keyboard: keyRows.length,
-    modules: modules.length,
+  const count = (id: SectionId) =>
+    id === "languages" ? servers.length : id === "keyboard" ? keyRows.length : id === "modules" ? modules.length : plain.filter((d) => d.section === id).length;
+  // One page at a time; a search shows every page with a match, one after the other.
+  const found = SECTIONS.filter((s) => count(s.id) > 0);
+  const shown = q ? found : SECTIONS.filter((s) => s.id === current);
+  const total = found.reduce((n, s) => n + count(s.id), 0);
+
+  const page = (id: SectionId) => {
+    if (id === "languages")
+      return (
+        <Card>
+          {servers.map((r) => (
+            <ServerRow key={r.name} row={r} fromProject={isFromProject(project, ["languageServers", r.name])} />
+          ))}
+          {!q && <AddServer taken={Object.keys(settings.languageServers)} />}
+        </Card>
+      );
+    if (id === "keyboard") return <KeyboardList commands={keyRows} all={commands} settings={settings} />;
+    if (id === "modules") return <ModuleList modules={modules} settings={settings} />;
+    return byGroup(plain.filter((d) => d.section === id)).map((g) => (
+      <Card key={g.title ?? ""} title={g.title}>
+        {g.defs.map((d) => (
+          <SettingRow key={d.path.join(".")} def={d} settings={settings} project={project} showKey={!!q} />
+        ))}
+      </Card>
+    ));
   };
-  const modifiedIn: Record<SectionId, boolean> = {
-    appearance: SETTINGS.some((d) => d.section === "appearance" && isModified(settings, d.path)),
-    editor: SETTINGS.some((d) => d.section === "editor" && isModified(settings, d.path)),
-    terminal: SETTINGS.some((d) => d.section === "terminal" && isModified(settings, d.path)),
-    tools: SETTINGS.some((d) => d.section === "tools" && isModified(settings, d.path)),
-    updates: SETTINGS.some((d) => d.section === "updates" && isModified(settings, d.path)),
-    languages: Object.keys(settings.languageServers).some((k) => !sameValue(settings.languageServers[k], DEFAULT_SETTINGS.languageServers[k])),
-    keyboard: Object.keys(settings.keybindings).length > 0,
-    modules: settings.disabledModules.length > 0,
-  };
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
   return (
     <div className="sui">
-      <header className="sui-head">
-        <div className="search-box sui-search">
-          <span className="sui-search-icon">
-            <Icon d={ICONS.search} size={15} />
-          </span>
-          <input
-            ref={search}
-            value={query}
-            placeholder="Search settings"
-            spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-          />
-          {q && <span className="sui-count muted">{total === 1 ? "1 setting" : `${total} settings`}</span>}
-        </div>
-        <button className="link sui-json" onClick={() => openFile(settingsPath())}>
-          Open settings.json
-        </button>
-      </header>
-      {settingsError && (
-        <div className="sui-banner">
-          settings.json has an error, so changes here can't be saved until it's fixed: {settingsError}
-          <button className="link" onClick={() => openFile(settingsPath())}>
-            Fix it
-          </button>
-        </div>
-      )}
-      {project && <ProjectBanner project={project} />}
       <div className="sui-body">
-        <nav className="sui-rail">
-          {SECTIONS.map((s) => (
+        <nav className="sui-rail" aria-label="Settings pages">
+          <div className="search-box sui-search">
+            <span className="sui-search-icon">
+              <Icon d={ICONS.search} size={14} />
+            </span>
+            <input
+              ref={search}
+              value={query}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              spellCheck={false}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            />
+            {query && (
+              <button className="sui-clear" title="Clear the search" onClick={() => (setQuery(""), search.current?.focus())}>
+                <Icon d={ICONS.close} size={12} />
+              </button>
+            )}
+          </div>
+          {(q ? found : SECTIONS).map((s) => (
             <button
               key={s.id}
-              className={`sui-rail-item ${current === s.id ? "active" : ""} ${q && !counts[s.id] ? "empty" : ""}`}
-              onClick={() => scrollTo(s.id)}
-              disabled={!!q && !counts[s.id]}
+              className={`sui-rail-item ${!q && current === s.id ? "active" : ""}`}
+              aria-current={!q && current === s.id ? "page" : undefined}
+              title={s.title}
+              onClick={() => {
+                setCurrent(s.id);
+                setQuery("");
+              }}
             >
+              <Icon d={s.icon} size={16} />
               <span>{s.title}</span>
-              {q ? <span className="sui-rail-count">{counts[s.id] || ""}</span> : modifiedIn[s.id] && <span className="sui-rail-dot" title="Has changes" />}
+              {q && <span className="sui-rail-count">{count(s.id)}</span>}
             </button>
           ))}
+          <button className="sui-rail-item sui-json" title="Open settings.json, where all of this is kept" onClick={() => openFile(settingsPath())}>
+            <Icon d={ICONS.openOut} size={16} />
+            <span>Open settings.json</span>
+          </button>
         </nav>
-        <div className="sui-content" ref={content} onScroll={onScroll}>
-          {!total && <p className="sui-none muted">No settings match “{q}”.</p>}
-          {(["appearance", "editor", "terminal", "tools", "updates"] as const).map(
-            (id) =>
-              counts[id] > 0 && (
-                <Section key={id} id={id}>
-                  {plain
-                    .filter((d) => d.section === id)
-                    .map((d) => (
-                      <SettingRow key={d.path.join(".")} def={d} settings={settings} project={project} />
-                    ))}
-                </Section>
-              ),
+        <div className="sui-main">
+          {settingsError && (
+            <div className="sui-banner">
+              settings.json has an error, so changes here can't be saved until it's fixed: {settingsError}
+              <button className="link" onClick={() => openFile(settingsPath())}>
+                Fix it
+              </button>
+            </div>
           )}
-          {counts.languages > 0 && (
-            <Section id="languages" intro="Language servers give Perihelion errors, completion and go-to-definition. Install more from Extensions → Languages.">
-              {servers.map((r) => (
-                <ServerRow key={r.name} row={r} fromProject={isFromProject(project, ["languageServers", r.name])} />
-              ))}
-            </Section>
-          )}
-          {counts.keyboard > 0 && (
-            <Section id="keyboard" intro="Click a shortcut to record a new one. Esc cancels.">
-              <KeyboardList commands={keyRows} all={commands} settings={settings} />
-            </Section>
-          )}
-          {counts.modules > 0 && (
-            <Section id="modules" intro="Everything in Perihelion is a module. Switched-off modules don't load at all.">
-              <ModuleList modules={modules} settings={settings} />
-            </Section>
-          )}
-          <div className="sui-tail" />
+          {project && <ProjectBanner project={project} />}
+          <div className="sui-content" ref={content}>
+            {q && !total && <p className="sui-none muted">No settings match “{q}”.</p>}
+            {shown.map((s) => (
+              <section key={s.id} className="sui-section" aria-label={s.title}>
+                <h2>{s.title}</h2>
+                {INTRO[s.id] && <p className="sui-intro muted">{INTRO[s.id]}</p>}
+                {page(s.id)}
+              </section>
+            ))}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function Section({ id, intro, children }: { id: SectionId; intro?: string; children: ReactNode }) {
+const INTRO: Partial<Record<SectionId, string>> = {
+  languages: "Language servers give Perihelion errors, completion and go-to-definition. Install more from Extensions → Languages.",
+  keyboard: "Click a shortcut to record a new one. Esc cancels.",
+  modules: "Everything in Perihelion is a module. Switched-off modules don't load at all.",
+};
+
+function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="sui-section" data-section={id}>
-      <h2>{SECTIONS.find((s) => s.id === id)!.title}</h2>
-      {intro && <p className="sui-intro muted">{intro}</p>}
-      {children}
-    </section>
+    <div className="sui-group">
+      {title && <h3>{title}</h3>}
+      <div className="sui-card">{children}</div>
+    </div>
   );
 }
 
@@ -310,169 +293,89 @@ function describeDefault(v: unknown): string {
   if (Array.isArray(v)) return v.length ? v.join(", ") : "none";
   if (typeof v === "boolean") return v ? "on" : "off";
   if (v === "") return "empty";
+  if (typeof v === "object") return "the theme's own";
   return String(v);
 }
 
-function SettingRow({ def, settings, project }: { def: SettingDef; settings: Settings; project: ProjectSettingsInfo | null }) {
+function SettingRow({ def, settings, project, showKey }: { def: SettingDef; settings: Settings; project: ProjectSettingsInfo | null; showKey: boolean }) {
+  const key = def.path.join(".");
   const value = getPath(settings, def.path);
+  const fallback = getPath(DEFAULT_SETTINGS, def.path);
   const fromProject = isFromProject(project, def.path);
-  const held = project && project.trust !== "trusted" && project.held.some((h) => h.key === def.path.join("."));
-  const modified = isModified(settings, def.path);
-  const set = (v: unknown) => writeSetting(def.path, sameValue(v, getPath(DEFAULT_SETTINGS, def.path)) ? undefined : v);
+  const held = project && project.trust !== "trusted" && project.held.some((h) => h.key === key);
+  const set = (v: unknown) => writeSetting(def.path, sameValue(v, fallback) ? undefined : v);
   const c = def.control;
+  // Beside the text when it's small, under it when it needs the width.
+  const wide = c.kind === "path" || (c.kind === "text" && c.wide) || c.kind === "font" || c.kind === "colors" || (c.kind === "theme" && c.dark === undefined);
   return (
-    <div className={`sui-row ${modified ? "modified" : ""}`}>
-      <div className="sui-row-head">
-        <span className="sui-label">{def.label}</span>
-        <code className="sui-key">{def.path.join(".")}</code>
-        {fromProject && (
-          <span className="sui-tag project" title="Set by this folder's .perihelion/settings.json, which overrides your settings.json while the folder is open. Changing it here edits your own settings.">
-            Project
+    <div className={`sui-row ${wide ? "wide" : ""}`}>
+      <div className="sui-text">
+        <div className="sui-row-head">
+          <span className="sui-label" title={`${key} in settings.json`}>
+            {def.label}
           </span>
-        )}
-        {held && (
-          <span className="sui-tag" title="This folder's .perihelion/settings.json sets it too, but that waits until you trust the folder (see the note at the top).">
-            Project value held back
-          </span>
-        )}
-        {modified && (
-          <button className="sui-reset" title={`Reset to the default (${describeDefault(getPath(DEFAULT_SETTINGS, def.path))})`} onClick={() => writeSetting(def.path, undefined)}>
-            <Icon d={RESET_ICON} size={13} />
-            Reset
-          </button>
+          {showKey && <code className="sui-key">{key}</code>}
+          {fromProject && (
+            <span className="sui-tag project" title="Set by this folder's .perihelion/settings.json, which overrides your settings.json while the folder is open. Changing it here edits your own settings.">
+              Project
+            </span>
+          )}
+          {held && (
+            <span className="sui-tag" title="This folder's .perihelion/settings.json sets it too, but that waits until you trust the folder (see the note at the top).">
+              Project value held back
+            </span>
+          )}
+          {isModified(settings, def.path) && (
+            <button className="sui-reset" title={`Back to the default (${describeDefault(fallback)})`} aria-label={`Reset ${def.label}`} onClick={() => writeSetting(def.path, undefined)}>
+              <Icon d={RESET_ICON} size={12} />
+              Reset
+            </button>
+          )}
+        </div>
+        <div className="sui-desc">{def.description}</div>
+        {c.kind === "lowMemory" && (
+          <ul className="sui-list">
+            {whatChanged(settings, allServers()).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         )}
       </div>
-      {c.kind === "bool" ? (
-        <label className="sui-check">
-          <Switch on={!!value} onChange={(on) => set(on)} label={def.label} />
-          <span className="sui-desc">{def.description}</span>
-        </label>
-      ) : (
-        <>
-          <div className="sui-desc">{def.description}</div>
-          <div className="sui-control">
-            {c.kind === "number" && <NumberInput value={value as number} min={c.min} max={c.max} step={c.step} onCommit={set} />}
-            {c.kind === "text" && <TextInput value={value as string} placeholder={c.placeholder} mono={c.mono} onCommit={set} />}
-            {c.kind === "numberList" && (
-              <TextInput
-                value={(value as number[]).join(", ")}
-                placeholder={c.placeholder}
-                validate={(t) => parseNumberList(t) !== null}
-                onCommit={(t) => set(parseNumberList(t))}
-              />
-            )}
-            {c.kind === "select" && (
-              <select className="sui-select" value={String(value)} onChange={(e) => set(c.options.find(([v]) => String(v) === e.target.value)![0])}>
-                {c.options.map(([v, label]) => (
-                  <option key={String(v)} value={String(v)}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-            {c.kind === "theme" && c.dark === undefined && <ThemeGrid settings={settings} />}
-            {c.kind === "theme" && c.dark !== undefined && <ThemeSelect value={value as string} dark={c.dark} onCommit={set} />}
-            {def.path[0] === "fontFamily" && (
-              <div className="sui-font-sample" style={{ fontFamily: value as string }}>
-                {"fn orbit(sun: &Star) -> Ellipse { 0O1lI }"}
-              </div>
-            )}
+      <div className="sui-control">
+        {(c.kind === "bool" || c.kind === "lowMemory") && <Switch on={!!value} onChange={set} label={def.label} />}
+        {c.kind === "number" && <NumberInput label={def.label} value={value as number} min={c.min} max={c.max} step={c.step} onCommit={set} />}
+        {c.kind === "text" && <TextInput label={def.label} value={value as string} placeholder={c.placeholder} mono={c.mono} onCommit={set} />}
+        {c.kind === "font" && <FontInput label={def.label} value={value as string} onCommit={set} />}
+        {c.kind === "model" && <ModelInput label={def.label} value={value as string} placeholder={c.placeholder} off={!!c.off} host={settings.localAi.host} onCommit={set} />}
+        {c.kind === "colors" && <ColorGrid settings={settings} />}
+        {c.kind === "path" && <PathInput label={def.label} value={value as string} pick={c.pick} placeholder={c.placeholder} onCommit={set} />}
+        {c.kind === "numberList" && (
+          <TextInput
+            label={def.label}
+            value={(value as number[]).join(", ")}
+            placeholder={c.placeholder}
+            validate={(t) => parseNumberList(t) !== null}
+            onCommit={(t) => set(parseNumberList(t))}
+          />
+        )}
+        {c.kind === "select" && (
+          <select className="sui-select" aria-label={def.label} value={String(value)} onChange={(e) => set(c.options.find(([v]) => String(v) === e.target.value)![0])}>
+            {c.options.map(([v, label]) => (
+              <option key={String(v)} value={String(v)}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
+        {c.kind === "theme" && c.dark === undefined && <ThemeGrid settings={settings} />}
+        {c.kind === "theme" && c.dark !== undefined && <ThemeSelect value={value as string} dark={c.dark} onCommit={set} />}
+        {def.path[0] === "fontFamily" && (
+          <div className="sui-font-sample" style={{ fontFamily: value as string }}>
+            {"fn orbit(sun: &Star) -> Ellipse { 0O1lI }"}
           </div>
-        </>
-      )}
+        )}
+      </div>
     </div>
-  );
-}
-
-function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      className={`sui-switch ${on ? "on" : ""}`}
-      onClick={(e) => {
-        e.preventDefault();
-        onChange(!on);
-      }}
-    />
-  );
-}
-
-/** Text that saves when you stop typing (or press Enter / leave the field), not on every keystroke. */
-function TextInput({
-  value,
-  placeholder,
-  mono,
-  validate,
-  onCommit,
-}: {
-  value: string;
-  placeholder?: string;
-  mono?: boolean;
-  validate?: (t: string) => boolean;
-  onCommit: (t: string) => void;
-}) {
-  const [text, setText] = useState(value);
-  const editing = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Follow outside changes (a reset, another window) unless you're mid-edit.
-  useEffect(() => {
-    if (!editing.current) setText(value);
-  }, [value]);
-  const valid = !validate || validate(text);
-  const commit = (t: string) => {
-    clearTimeout(timer.current);
-    if ((!validate || validate(t)) && t !== value) onCommit(t);
-  };
-  return (
-    <input
-      className={`sui-input ${mono ? "mono" : ""} ${valid ? "" : "invalid"}`}
-      value={text}
-      placeholder={placeholder}
-      spellCheck={false}
-      onFocus={() => (editing.current = true)}
-      onChange={(e) => {
-        const t = e.target.value;
-        setText(t);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(t), 700);
-      }}
-      onBlur={() => {
-        editing.current = false;
-        commit(text);
-        if (!valid) setText(value);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit(text);
-        if (e.key === "Escape") {
-          clearTimeout(timer.current);
-          setText(value);
-        }
-      }}
-    />
-  );
-}
-
-function NumberInput({ value, min, max, step = 1, onCommit }: { value: number; min: number; max: number; step?: number; onCommit: (n: number) => void }) {
-  const valid = (t: string) => t.trim() !== "" && Number.isFinite(Number(t)) && Number(t) >= min && Number(t) <= max;
-  const round = (n: number) => Math.round(n / step) * step;
-  const nudge = (d: number) => {
-    const n = Math.min(max, Math.max(min, round(value + d * step)));
-    if (n !== value) onCommit(Number(n.toFixed(4)));
-  };
-  return (
-    <span className="sui-number">
-      <button className="sui-step" onClick={() => nudge(-1)} disabled={value <= min} aria-label="Smaller">
-        −
-      </button>
-      <TextInput value={String(value)} validate={valid} onCommit={(t) => onCommit(Number(t))} />
-      <button className="sui-step" onClick={() => nudge(1)} disabled={value >= max} aria-label="Bigger">
-        +
-      </button>
-    </span>
   );
 }
 
@@ -563,6 +466,8 @@ interface ServerRowData {
   off: boolean;
   /** A server you defined yourself in settings.json (not a default, not from the catalog). */
   custom: boolean;
+  /** Its own configuration, when it is one. */
+  config?: LanguageServer;
   modified: boolean;
   installable: boolean;
 }
@@ -604,6 +509,7 @@ function serverRows(settings: Settings, catalog: ReturnType<typeof useCatalog>):
       tone,
       off,
       custom,
+      ...(custom && cfg ? { config: cfg } : {}),
       modified: !custom && !sameValue(cfg, defaults[name]),
       installable: !!entry && !entry.available && !entry.installedVersion,
     };
@@ -612,6 +518,7 @@ function serverRows(settings: Settings, catalog: ReturnType<typeof useCatalog>):
 
 function ServerRow({ row, fromProject }: { row: ServerRowData; fromProject: boolean }) {
   const path = ["languageServers", row.name];
+  const [editing, setEditing] = useState(false);
   const toggle = async (on: boolean) => {
     if (!on && row.custom) {
       const ok = await ask(`Turning off ${row.name} replaces its configuration in settings.json with null. Turn it off anyway?`, {
@@ -626,11 +533,12 @@ function ServerRow({ row, fromProject }: { row: ServerRowData; fromProject: bool
     await writeSetting(path, on ? undefined : null);
   };
   return (
-    <div className={`sui-row sui-item ${row.modified ? "modified" : ""}`}>
-      <div className="sui-item-main">
+    <div className="sui-row">
+      <div className="sui-text">
         <div className="sui-row-head">
-          <span className="sui-label">{row.label}</span>
-          <code className="sui-key">languageServers.{row.name}</code>
+          <span className="sui-label" title={`languageServers.${row.name} in settings.json`}>
+            {row.label}
+          </span>
           {row.custom && <span className="sui-tag">Custom</span>}
           {fromProject && (
             <span className="sui-tag project" title="Set by this folder's .perihelion/settings.json while it's open.">
@@ -647,7 +555,13 @@ function ServerRow({ row, fromProject }: { row: ServerRowData; fromProject: bool
               Install…
             </button>
           )}
+          {row.config && !fromProject && (
+            <button className="link" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+              {editing ? "Done" : "Edit"}
+            </button>
+          )}
         </div>
+        {row.config && editing && <ServerFields name={row.name} server={row.config} />}
       </div>
       <Switch on={!row.off} onChange={toggle} label={`${row.label} language server`} />
     </div>
@@ -715,7 +629,7 @@ function KeyboardList({ commands, all, settings }: { commands: Command[]; all: C
   }, [recording]);
 
   return (
-    <div className="sui-keys" role="table">
+    <div className="sui-card sui-keys" role="table">
       {commands.map((c) => {
         const key = keyFor(c.id);
         const overridden = c.id in settings.keybindings && settings.keybindings[c.id] !== defaultKey(c);
@@ -723,13 +637,12 @@ function KeyboardList({ commands, all, settings }: { commands: Command[]; all: C
         const isRec = recording === c.id;
         const isPending = pending?.id === c.id;
         return (
-          <div key={c.id} className={`sui-key-row ${overridden ? "modified" : ""}`} role="row">
+          <div key={c.id} className="sui-key-row" role="row">
             <div className="sui-key-cmd" role="cell">
-              <span className="sui-key-title">
+              <span className="sui-key-title" title={c.id}>
                 {c.category && <span className="muted">{c.category}: </span>}
                 {c.title}
               </span>
-              <code className="sui-key">{c.id}</code>
               {clash.length > 0 && !isPending && (
                 <span className="sui-warn" title={clash.map((x) => x.title).join(", ")}>
                   Same shortcut as {clash.map((x) => x.title).join(", ")}
@@ -804,22 +717,25 @@ function ModuleList({ modules, settings }: { modules: typeof registry.modules; s
           </button>
         </div>
       )}
-      {modules.map((m) => {
-        const locked = m.id === "core";
-        return (
-          <div key={m.id} className={`sui-row sui-item ${off.has(m.id) ? "modified" : ""}`}>
-            <div className="sui-item-main">
-              <div className="sui-row-head">
-                <span className="sui-label">{m.name}</span>
-                <code className="sui-key">{m.id}</code>
-                {locked && <span className="sui-tag">Required</span>}
+      <Card>
+        {modules.map((m) => {
+          const locked = m.id === "core";
+          return (
+            <div key={m.id} className="sui-row">
+              <div className="sui-text">
+                <div className="sui-row-head">
+                  <span className="sui-label" title={m.id}>
+                    {m.name}
+                  </span>
+                  {locked && <span className="sui-tag">Required</span>}
+                </div>
+                <div className="sui-desc">{m.description}</div>
               </div>
-              <div className="sui-desc">{m.description}</div>
+              <Switch on={!off.has(m.id)} onChange={(on) => toggle(m.id, on)} label={`${m.name} module`} disabled={locked} />
             </div>
-            <Switch on={!off.has(m.id)} onChange={(on) => toggle(m.id, on)} label={`${m.name} module`} disabled={locked} />
-          </div>
-        );
-      })}
+          );
+        })}
+      </Card>
     </>
   );
 }

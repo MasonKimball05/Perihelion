@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalize } from "../../keys";
 import { DEFAULT_SETTINGS, parseSettings, setSettingInText, SETTINGS_TEMPLATE } from "../../settings";
-import { getPath, isModified, matchesQuery, parseNumberList, sameBinding, SECTIONS, SETTINGS, settingMatches } from "./schema";
+import { byGroup, getPath, isModified, matchesQuery, parseNumberList, sameBinding, SECTIONS, SETTINGS, settingMatches } from "./schema";
 
 describe("settings screen schema", () => {
   it("every row points at a real setting in a real section", () => {
@@ -10,6 +10,13 @@ describe("settings screen schema", () => {
       expect(SECTIONS.some((s) => s.id === d.section)).toBe(true);
       expect(d.label[0], "sentence case").toBe(d.label[0].toUpperCase());
       expect(d.label.slice(1), `${d.label} is sentence case`).toBe(d.label.slice(1).toLowerCase());
+    }
+  });
+
+  it("keeps each group's settings together, so none is split over two cards", () => {
+    for (const { id } of SECTIONS) {
+      const titles = byGroup(SETTINGS.filter((d) => d.section === id)).map((g) => g.title);
+      expect(new Set(titles).size, `${id}: ${titles.join(", ")}`).toBe(titles.length);
     }
   });
 
@@ -33,7 +40,7 @@ describe("settings screen schema", () => {
     expect(find("rulers")).toEqual(["rulers"]);
     expect(find("terminal font")).toEqual(["terminal.fontSize"]);
     expect(find("FONT")).toEqual(expect.arrayContaining(["fontFamily", "fontSize", "uiFontSize", "terminal.fontSize"]));
-    expect(find("whitespace")).toEqual(["trimTrailingWhitespace"]);
+    expect(find("whitespace")).toEqual(["showWhitespace", "trimTrailingWhitespace"]);
     expect(find("zzz")).toEqual([]);
     expect(matchesQuery("go file", "Go to File…", "palette.files")).toBe(true);
   });

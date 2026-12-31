@@ -15,9 +15,9 @@ import type { SectionId } from "./schema";
 import "./settings-ui.css";
 import { displayBinding } from "../../keys";
 
-function openSettings(section?: SectionId, search?: string) {
+function openSettings(section?: SectionId, query?: string) {
   openView("settings", "Settings");
-  if (section) revealSection(section, search);
+  if (section) revealSection(section, query);
 }
 
 export const settingsUiModule: PerihelionModule = {
@@ -38,7 +38,7 @@ export const settingsUiModule: PerihelionModule = {
       id: "preferences.localAi",
       category: "Preferences",
       title: "Open Local AI Settings (what waits for Apply)",
-      run: () => openSettings("tools", "Local model:"),
+      run: () => openSettings("localAi"),
     });
     registerCommand({
       id: "preferences.languageServers",
@@ -46,6 +46,7 @@ export const settingsUiModule: PerihelionModule = {
       title: "Open Language Server Settings",
       run: () => openSettings("languages"),
     });
+    registerCommand({ id: "preferences.memory", category: "Preferences", title: "Open Memory Settings", run: () => openSettings("editor", "memory") });
     // Must be added before App installs the global key handler (it is: modules
     // activate first), so that while a shortcut is being recorded the key
     // reaches the recorder instead of running a command.

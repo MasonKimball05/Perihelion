@@ -44,5 +44,6 @@ export const ICONS = {
   newWindow: "M9 4h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM16 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h3",
   extensions: "M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 2.5l4.5 4.5-4.5 4.5-4.5-4.5z",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z",
+  pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6",
   trash: "M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3",
 };

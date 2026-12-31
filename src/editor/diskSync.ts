@@ -19,7 +19,8 @@ import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState, toast } from "../store";
-import { fromDisk, viewForPath } from "./registry";
+import { editors, fromDisk, viewForPath } from "./registry";
+import { forgetEditorConfigs, settleIndent } from "./fileIndent";
 import { minimalChange } from "./groups";
 import { isUntitled } from "./untitled";
 import { invalidateFileCache } from "../ui/Palette";
@@ -57,11 +58,21 @@ export async function watchWorkspace(root: string) {
     });
   }
   diskText.clear();
+  forgetEditorConfigs();
   watchedRoot = root;
   try {
     await api.watchStart(root);
   } catch (e) {
     console.warn(`Not watching ${root}: ${e}`);
+  }
+}
+
+/** Every open file works out its indentation again: an .editorconfig or the setting changed. */
+export function editorConfigChanged() {
+  forgetEditorConfigs();
+  for (const t of getState().tabs) {
+    const view = editors.get(t.id);
+    if (view && t.kind === "file") void settleIndent(view, t.path, () => editors.get(t.id) === view);
   }
 }
 
@@ -75,6 +86,7 @@ export function handleChanges(root: string, paths: string[]) {
   const files = paths.filter((p) => !p.startsWith(`${root}/.git/`));
   if (!files.length) return;
   invalidateFileCache();
+  if (files.some((p) => p.endsWith("/.editorconfig"))) editorConfigChanged();
   for (const f of fsListeners) f(files);
   const changed = new Set(files);
   const open = new Set(getState().tabs.flatMap((t) => (t.kind === "file" ? [t.path] : [])));

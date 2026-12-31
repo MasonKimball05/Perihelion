@@ -12,14 +12,17 @@ import { activeTab, getState, toast, update, useStore } from "../../store";
 import { activeTheme, setSettingInText } from "../../settings";
 import { allThemes } from "../../themes";
 import * as api from "../../api";
-import { activeEditor } from "../../editor/registry";
+import { activeEditor, editors } from "../../editor/registry";
+import { indentOf } from "../../editor/fileIndent";
 import { languageFor } from "../../editor/languages";
 import { goToDefinition } from "../../lsp/extension";
-import { lspManager } from "../../lsp/manager";
+import { lspManager, SNOOZED } from "../../lsp/manager";
+import { snoozeWindow } from "../../lsp/snooze";
 import { useCatalog } from "../../lsp/catalog";
 import {
-  closeAllTabs,
-  closeTab,
+  closeActiveTab,
+  closeUnpinned,
+  pinTab,
   cycleTab,
   keepTab,
   openFile,
@@ -82,9 +85,11 @@ export const coreModule: PerihelionModule = {
       { id: "workspace.openRemoteFolder", category: "File", title: "Open Folder on Another Machine…", run: () => void openRemoteFolder() },
       { id: "file.save", category: "File", title: "Save", key: "Mod-s", run: () => saveFocused() },
       { id: "file.saveAll", category: "File", title: "Save All", key: "Mod-Alt-s", run: saveAll },
-      { id: "tab.close", category: "View", title: "Close Tab", key: "Mod-w", run: () => void closeTab() },
+      { id: "tab.close", category: "View", title: "Close Tab", key: "Mod-w", run: () => void closeActiveTab() },
       { id: "tab.keep", category: "View", title: "Keep Preview Tab Open", key: "Mod-k Enter", run: () => keepTab() },
-      { id: "tab.closeAll", category: "View", title: "Close All Tabs", key: "Mod-Shift-w", run: () => void closeAllTabs() },
+      { id: "tab.closeAll", category: "View", title: "Close All Tabs", key: "Mod-Shift-w", run: () => void closeUnpinned() },
+      { id: "tab.pin", category: "View", title: "Pin or Unpin Tab", key: "Mod-k Shift-Enter", run: () => pinTab() },
+      { id: "view.whitespace", category: "View", title: "Toggle Spaces and Tabs", run: () => setSetting("showWhitespace", getState().settings.showWhitespace === "all" ? "selection" : "all") },
       { id: "tab.next", category: "View", title: "Next Tab", key: "Ctrl-Tab", run: () => cycleTab(1) },
       { id: "tab.prev", category: "View", title: "Previous Tab", key: "Ctrl-Shift-Tab", run: () => cycleTab(-1) },
       // Palette
@@ -178,6 +183,8 @@ export const coreModule: PerihelionModule = {
           if (v && p) goToDefinition(v, p);
         },
       },
+      { id: "view.lowMemory", category: "View", title: "Turn Low Memory Mode On or Off", run: toggleLowMemory },
+      { id: "window.snooze", category: "View", title: "Snooze This Window", run: snoozeWindow },
       { id: "lsp.restart", category: "Language Server", title: "Restart Language Servers", run: () => lspManager.restart() },
       // Preferences
       // The Settings module (settings-ui) replaces this with its screen; without it, ⌘, opens the file.
@@ -230,6 +237,7 @@ export const coreModule: PerihelionModule = {
     registerStatusItem({ id: "problems", align: "left", order: 10, component: ProblemsStatus });
     registerStatusItem({ id: "chord", align: "left", order: 20, component: ChordStatus });
     registerStatusItem({ id: "lsp", align: "right", order: 0, component: LspStatus });
+    registerStatusItem({ id: "lowMemory", align: "right", order: 2, component: LowMemoryStatus });
     registerStatusItem({ id: "cursor", align: "right", order: 10, component: CursorStatus });
     registerStatusItem({ id: "encoding", align: "right", order: 15, component: EncodingStatus });
     registerStatusItem({ id: "language", align: "right", order: 20, component: LanguageStatus });
@@ -366,14 +374,29 @@ function LspStatus() {
         return (
           <span
             key={c.name}
-            className={`status-item ${ok ? "" : status === "starting" ? "muted" : "error-text"}`}
+            className={`status-item ${ok ? "" : status === "starting" || status === SNOOZED ? "muted" : "error-text"}`}
             title={`${c.label} language server: ${status}`}
           >
-            {ok ? "●" : status === "starting" ? "◌" : "✕"} {c.label}
+            {ok ? "●" : status === "starting" ? "◌" : status === SNOOZED ? "☾" : "✕"} {c.label}
           </span>
         );
       })}
     </>
+  );
+}
+
+async function toggleLowMemory() {
+  const on = !getState().settings.lowMemory;
+  await setSetting("lowMemory", on);
+  toast(on ? "Low memory mode is on. Settings lists what it does without." : "Low memory mode is off.");
+}
+
+function LowMemoryStatus() {
+  if (!useStore((s) => s.settings.lowMemory)) return null;
+  return (
+    <button className="status-item" title="Low memory mode is on: see what it does without" onClick={() => runCommand("preferences.memory")}>
+      Low memory
+    </button>
   );
 }
 
@@ -405,11 +428,14 @@ function EncodingStatus() {
 
 function LanguageStatus() {
   const tab = useStore((s) => activeTab(s));
-  const tabSize = useStore((s) => s.settings.tabSize);
+  useStore((s) => s.cursor); // it moves once the file's editor is there
+  const settings = useStore((s) => s.settings);
   if (tab?.kind !== "file") return null;
+  const view = editors.get(tab.id);
+  const { insertSpaces, tabSize } = view ? indentOf(view.state, settings) : settings;
   return (
     <span className="status-item">
-      Spaces: {tabSize} &nbsp; {languageFor(tab.path).name}
+      {insertSpaces ? "Spaces" : "Tabs"}: {tabSize} &nbsp; {languageFor(tab.path).name}
     </span>
   );
 }

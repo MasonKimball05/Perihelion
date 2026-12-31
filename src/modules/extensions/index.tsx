@@ -57,11 +57,12 @@ export const extensionsModule: PerihelionModule = {
     // Language servers: re-wire open files when the catalog or settings change.
     onCatalogChange(() => lspManager.refresh().catch(console.error));
     let servers = getState().settings.languageServers;
+    let { lowMemory } = getState().settings;
     let lastFile: string | null = null;
     subscribe(() => {
       const s = getState();
-      if (s.settings.languageServers !== servers) {
-        servers = s.settings.languageServers;
+      if (s.settings.languageServers !== servers || s.settings.lowMemory !== lowMemory) {
+        ({ languageServers: servers, lowMemory } = s.settings);
         lspManager.refresh().catch(console.error);
       }
       // Suggest a server the first time you open a file in a language without one.

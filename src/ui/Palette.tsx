@@ -12,9 +12,11 @@ import { displayBinding } from "../keys";
 import { fuzzyFilter } from "../fuzzy";
 import * as api from "../api";
 import { getState, update, useStore } from "../store";
+import { isRemote } from "../remote";
 import { openFile } from "../workspace";
 import { activeEditor } from "../editor/registry";
 import { revealPosition } from "../editor/registry";
+import { recentFiles } from "../recentFiles";
 import { FileIcon } from "./FileIcon";
 
 export interface PickItem {
@@ -67,6 +69,7 @@ export function Palette() {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
   const [found, setFound] = useState<PickItem[]>([]);
   const [asking, setAsking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -83,6 +86,11 @@ export function Palette() {
         fileCache = { root, files: f };
         setFiles(f);
       });
+      // Where you were before, unless it's gone since (one in .gitignore isn't in the list above).
+      const seen = recentFiles().filter((p) => p.startsWith(root + "/"));
+      const names = (paths: string[]) => paths.map((p) => p.slice(root.length + 1));
+      setRecent(names(seen));
+      if (!isRemote(root)) void Promise.all(seen.map((p) => api.pathKind(p))).then((kinds) => setRecent(names(seen.filter((_, i) => kinds[i] === "file"))));
     }
   }, [palette, root]);
 
@@ -149,14 +157,18 @@ export function Palette() {
       ];
     }
     if (!root) return [{ key: "none", label: withKey("Open a folder first", "workspace.openFolder"), run: () => runCommand("workspace.openFolder") }];
-    return fuzzyFilter(query, files, (f) => f, 100).map(({ item, match }) => ({
+    // Nothing typed: the files you were in, newest first, then the rest.
+    const old = new Set(recent);
+    const listed = query.trim() ? files : [...recent, ...files.filter((f) => !old.has(f))];
+    return fuzzyFilter(query, listed, (f) => f, 100).map(({ item, match }, i) => ({
       key: item,
+      detail: !query.trim() && old.has(item) && i === 0 ? "recently opened" : undefined,
       label: item,
       icon: item,
       indices: match.indices,
       run: () => openFile(`${root}/${item}`),
     }));
-  }, [palette, query, files, found, root]);
+  }, [palette, query, files, recent, found, root]);
 
   // Typing a filter resets the highlight to the top (but not on open, so a
   // picker can start on the current choice).

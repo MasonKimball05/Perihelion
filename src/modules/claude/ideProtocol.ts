@@ -43,7 +43,8 @@ export interface IdeEditor {
   root(): string | null;
   selection(): Selection | null;
   openEditors(): { path: string; active: boolean; dirty: boolean; language: string }[];
-  diagnostics(): EditorDiagnostic[];
+  /** Waits for language servers that were snoozing. */
+  diagnostics(): EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
   openFile(path: string, startText?: string, endText?: string): Promise<void>;
   save(path: string): Promise<boolean>;
   /** Shows a proposed edit; resolves with the text to keep, or null if rejected. "closed": closed by Claude. */
@@ -117,7 +118,7 @@ export async function callTool(editor: IdeEditor, name: string, args: Json, late
     case "closeAllDiffTabs":
       return text(`CLOSED_${editor.closeAllDiffs()}_DIFF_TABS`);
     case "getDiagnostics":
-      return json(toClaudeDiagnostics(editor.diagnostics(), s("uri") ? uriPath(s("uri")) : undefined));
+      return json(toClaudeDiagnostics(await editor.diagnostics(), s("uri") ? uriPath(s("uri")) : undefined));
     case "openFile":
       await editor.openFile(s("filePath"), s("startText") || undefined, s("endText") || undefined);
       return text(`Opened file: ${s("filePath")}`);

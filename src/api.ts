@@ -65,6 +65,8 @@ export const search = (root: string, query: string, regex: boolean, caseSensitiv
   isRemote(root)
     ? remote.remoteSearch(root, query, regex, caseSensitive)
     : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive, everyMatch, files });
+/** What a path on this computer is, or null when nothing's there. */
+export const pathKind = (path: string) => invoke<"folder" | "file" | null>("path_kind", { path });
 export const paths = () => invoke<Paths>("paths");
 /** Opens another Perihelion window (on a folder, or on the welcome screen). */
 export const openWindow = (folder: string | null = null) => invoke<void>("open_window", { folder });
@@ -83,9 +85,9 @@ export const localAiLoad = (folder: string) => invoke<string | null>("local_ai_l
 export const localAiSave = (folder: string, data: string) => invoke<void>("local_ai_save", { folder, data });
 
 export const pty = {
-  open: async (cwd: string, cols: number, rows: number, env?: Record<string, string>) => {
+  open: async (cwd: string, cols: number, rows: number, env?: Record<string, string>, shell = "") => {
     // A remote folder: a shell here (in your home folder) that ssh's into it.
-    if (!isRemote(cwd)) return invoke<number>("pty_open", { cwd, cols, rows, env });
+    if (!isRemote(cwd)) return invoke<number>("pty_open", { cwd, cols, rows, env, shell });
     const ssh = await remote.sshTerminal(cwd);
     const id = await invoke<number>("pty_open", { cwd: (await paths()).home, cols, rows, env });
     await invoke<void>("pty_write", { id, data: ssh + "\r" });

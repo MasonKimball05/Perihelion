@@ -13,6 +13,7 @@
 import type { EditorView } from "@codemirror/view";
 import { getState, toast } from "../store";
 import { languageSetting } from "../settings";
+import { indentOf } from "../editor/fileIndent";
 import { languageFor } from "../editor/languages";
 import { formatWithPrettier, prettierParser } from "../editor/prettier";
 import { lspManager } from "./manager";
@@ -21,12 +22,11 @@ import { applyEditsToView } from "./apply";
 import type { TextEdit } from "./edits";
 import { keyText } from "../commands";
 
-/** FormattingOptions from settings, honouring "[python]": { "tabSize": … } blocks. */
-function options(languageId: string) {
+/** FormattingOptions: the indentation in effect in this editor. */
+function options(view: EditorView) {
   const s = getState().settings;
   return {
-    tabSize: languageSetting(s, languageId, "tabSize"),
-    insertSpaces: languageSetting(s, languageId, "insertSpaces"),
+    ...indentOf(view.state, s),
     trimTrailingWhitespace: s.trimTrailingWhitespace,
   };
 }
@@ -74,7 +74,7 @@ export async function formatDocument(view: EditorView, path: string, o: FormatOp
     return false;
   }
   const before = view.state.doc;
-  const params: Record<string, unknown> = { options: options(lang.id) };
+  const params: Record<string, unknown> = { options: options(view) };
   if (o.range) params.range = { start: toLsp(before, o.range.from), end: toLsp(before, o.range.to) };
   const edits = await server.request<TextEdit[] | null>(
     o.range ? "textDocument/rangeFormatting" : "textDocument/formatting",

@@ -711,7 +711,7 @@ export class Conversation {
         }
         const limit = toolCallLimit(this.settings().maxToolCalls);
         if (calls >= limit) {
-          this.add({ kind: "note", text: `Paused after ${limit} tool calls (the limit per message, in Settings → Git & AI). Send "continue" to let it carry on.` });
+          this.add({ kind: "note", text: `Paused after ${limit} tool calls (the limit per message, in Settings → Local AI). Send "continue" to let it carry on.` });
           return;
         }
         calls++;
@@ -763,7 +763,7 @@ export class Conversation {
   /** run_tests: the project's test command, after you've said yes (once per conversation if you like). */
   private async runTests(itemId: number, tester: Tester, fail: (e: string) => string, args: Record<string, unknown>): Promise<string> {
     const base = await tester.command();
-    if (!base) return fail("this project has no test command (set one in Settings → Git & AI)");
+    if (!base) return fail("this project has no test command (set one in Settings → Local AI)");
     const target = testTarget(args.target);
     if (target === null) return fail("target must be test files or module names (letters, digits, . / _ : -), space-separated");
     const command = target ? `${base} ${target}` : base;

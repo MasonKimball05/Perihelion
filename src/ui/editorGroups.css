@@ -19,6 +19,12 @@
 /* A preview: the next file you click takes its place. */
 .tab.preview .tab-title { font-style: italic; }
 
+/* Pinned: its close button is a pin that stays in sight (click it to unpin). */
+.tab.pinned:not(:hover):not(.active) .tab-close { visibility: visible; }
+.tab.pinned .tab-close svg { opacity: 1; display: block; color: var(--accent); }
+.tab.pinned .tab-close .dot { display: none; }
+.tab.pinned .tab-close.dirty { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+
 /* A file deleted on disk keeps its tab, struck through. */
 .tab.deleted .tab-title { text-decoration: line-through; opacity: 0.75; }
 

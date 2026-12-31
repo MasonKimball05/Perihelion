@@ -63,6 +63,9 @@ interface Doc {
 /** What a server can ask to be asked about again. */
 export type Refresh = "semanticTokens" | "inlayHint";
 
+/** A server's status while it's stopped to save memory. */
+export const SNOOZED = "snoozing to save memory";
+
 const SEVERITY = { 1: "error", 2: "warning", 3: "info", 4: "hint" } as const;
 const signature = (c: ServerConfig) => JSON.stringify([c.command, c.args, c.languages, c.initializationOptions, c.settings]);
 
@@ -82,6 +85,59 @@ class LspManager {
     return () => void this.refreshListeners[kind].delete(f);
   }
 
+  /** All stopped to save memory (snooze.ts), with what they said kept. */
+  private asleep = false;
+  /** Snoozed servers on their way back. */
+  private waking = new Set<string>();
+  private woken: Promise<unknown> = Promise.resolve();
+  /** When each server was first seen with none of its files open. */
+  private unusedSince = new Map<string, number>();
+
+  /** Servers can't answer now but will soon, so what they said before is worth keeping. */
+  get resting() {
+    return this.asleep || this.waking.size > 0;
+  }
+
+  /** Stops every server until wake(). Their problems and colors stay on screen. */
+  async snooze() {
+    if (this.asleep || !this.servers.size) return;
+    this.asleep = true;
+    await Promise.all(
+      [...this.servers].map(async ([name, s]) => {
+        await s.ready;
+        if (this.asleep && this.servers.get(name) === s) await this.stop(name, true);
+      }),
+    );
+  }
+
+  /** Starts what snooze() stopped. Resolves once the open files are back in their servers. */
+  async wake() {
+    if (!this.asleep) return this.woken;
+    this.asleep = false;
+    const slept = new Set(Object.keys(getState().lsp).filter((n) => getState().lsp[n] === SNOOZED));
+    // A file that isn't open may have been put right since: its servers say so again if not.
+    for (const [path, byServer] of this.diags)
+      if (!this.docs.has(path) && [...slept].filter((n) => [n, pulledKey(n)].filter((k) => byServer.delete(k)).length).length) this.render(path);
+    for (const d of this.docs.values()) for (const c of this.configsFor(d.languageId)) if (slept.has(c.name)) this.waking.add(c.name);
+    update((s) => ({ lsp: Object.fromEntries(Object.entries(s.lsp).flatMap(([n, v]) => (v !== SNOOZED ? [[n, v]] : this.waking.has(n) ? [[n, "starting"]] : []))) }));
+    const back = Promise.all([...this.docs.keys()].map((p) => this.attach(p))).finally(() => this.waking.clear());
+    this.woken = Promise.race([back, new Promise((r) => setTimeout(r, 15_000))]);
+    return this.woken;
+  }
+
+  /** Stops servers that have had none of their files open for `ms`. */
+  async stopUnused(ms: number, now = Date.now()) {
+    const used = new Set([...this.docs.values()].flatMap((d) => [...d.servers]));
+    for (const [name, s] of [...this.servers]) {
+      if (used.has(name) || s.id === null) this.unusedSince.delete(name);
+      else if (!this.unusedSince.has(name)) this.unusedSince.set(name, now);
+      else if (now - this.unusedSince.get(name)! >= ms) {
+        this.unusedSince.delete(name);
+        await this.stop(name);
+      }
+    }
+  }
+
   private listen() {
     if (this.listening) return;
     this.listening = true;
@@ -99,6 +155,7 @@ class LspManager {
   }
 
   private setStatus(name: string, status: string) {
+    if (status !== "starting") this.waking.delete(name);
     update((s) => ({ lsp: { ...s.lsp, [name]: status } }));
   }
 
@@ -310,7 +367,7 @@ class LspManager {
   /** Opens the document in every configured server it isn't open in yet. */
   private async attach(path: string) {
     const d = this.docs.get(path);
-    if (!d) return;
+    if (!d || this.asleep) return;
     for (const config of this.configsFor(d.languageId)) {
       if (d.servers.has(config.name)) continue;
       d.servers.add(config.name); // claim it now so a second attach doesn't double-open
@@ -405,7 +462,8 @@ class LspManager {
   /** The servers a document is open in that advertise `capability` (e.g. "hoverProvider"). */
   private async capable(path: string, capability: string): Promise<Server[]> {
     const d = this.docs.get(path);
-    if (!d) return [];
+    if (!d || this.asleep) return [];
+    if (this.waking.size) await this.woken;
     await this.flush(path);
     const out: Server[] = [];
     for (const s of this.openIn(d)) if ((await s.ready) && s.capabilities[capability]) out.push(s);
@@ -492,15 +550,21 @@ class LspManager {
     await Promise.all([...this.docs.keys()].map((p) => this.attach(p)));
   }
 
-  /** Stops one server and forgets which documents were open in it. */
-  private async stop(name: string) {
+  /** Stops one server and forgets which documents were open in it. Snoozing keeps what it said about them. */
+  private async stop(name: string, snooze = false) {
     const s = this.servers.get(name);
     if (!s) return;
-    this.forget(name);
-    update((st) => {
-      const { [name]: _gone, ...rest } = st.lsp;
-      return { lsp: rest };
-    });
+    if (snooze) {
+      this.servers.delete(name);
+      for (const d of this.docs.values()) d.servers.delete(name);
+      this.setStatus(name, SNOOZED);
+    } else {
+      this.forget(name);
+      update((st) => {
+        const { [name]: _gone, ...rest } = st.lsp;
+        return { lsp: rest };
+      });
+    }
     if (s.id === null) return;
     try {
       await s.client.request("shutdown", null, 1500);
@@ -522,6 +586,7 @@ class LspManager {
 
   /** Restarts every server, keeping the open documents. */
   async restart() {
+    this.asleep = false;
     await Promise.all([...this.servers.keys()].map((n) => this.stop(n)));
     await Promise.all([...this.docs.keys()].map((p) => this.attach(p)));
   }
@@ -529,6 +594,8 @@ class LspManager {
   /** Stops everything, for switching folders. */
   async stopAll() {
     const names = [...this.servers.keys()];
+    this.asleep = false;
+    this.waking.clear();
     this.docs.clear();
     this.diags.clear();
     await Promise.all(names.map((n) => this.stop(n)));

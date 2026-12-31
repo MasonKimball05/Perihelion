@@ -19,8 +19,8 @@ export interface Position {
 }
 
 export type SavedTab =
-  | ({ kind: "file"; path: string; preview?: true } & Partial<Position>)
-  | { kind: "view"; view: string; title: string; props: Record<string, string> };
+  | ({ kind: "file"; path: string; preview?: true; pinned?: true } & Partial<Position>)
+  | { kind: "view"; view: string; title: string; props: Record<string, string>; pinned?: true };
 
 export interface SavedGroup {
   tabs: SavedTab[];
@@ -73,7 +73,8 @@ export function serializeSession(
       // An unsaved new file comes back from its crash backup, or not at all.
       if (!t || (t.kind === "file" && isUntitled(t.path))) continue;
       if (id === g.active) active = tabs.length;
-      tabs.push(t.kind === "file" ? { kind: "file", path: t.path, ...(t.preview ? { preview: true as const } : {}), ...positionOf(id) } : { kind: "view", view: t.view, title: t.title, props: t.props });
+      const pinned = t.pinned ? { pinned: true as const } : {};
+      tabs.push(t.kind === "file" ? { kind: "file", path: t.path, ...pinned, ...(t.preview ? { preview: true as const } : {}), ...positionOf(id) } : { kind: "view", view: t.view, title: t.title, props: t.props, ...pinned });
     }
     if (!tabs.length) continue;
     if (g.id === s.activeGroup) activeGroup = groups.length;
@@ -105,13 +106,14 @@ function parseTab(v: unknown): SavedTab | null {
   if (v.kind === "file" && typeof v.path === "string" && isLocalPath(v.path)) {
     const t: SavedTab = { kind: "file", path: v.path };
     if (v.preview === true) t.preview = true;
+    if (v.pinned === true) t.pinned = true;
     for (const k of ["anchor", "head", "top"] as const) if (typeof v[k] === "number" && v[k] >= 0) t[k] = Math.floor(v[k] as number);
     return t;
   }
   if (v.kind === "view" && typeof v.view === "string") {
     const props: Record<string, string> = {};
     if (isObj(v.props)) for (const [k, p] of Object.entries(v.props)) if (typeof p === "string") props[k] = p;
-    return { kind: "view", view: v.view, title: str(v.title, v.view), props };
+    return { kind: "view", view: v.view, title: str(v.title, v.view), props, ...(v.pinned === true ? { pinned: true } : {}) };
   }
   return null;
 }
@@ -178,10 +180,10 @@ export function sessionToState(
       if (!keep(t)) return;
       const id = newTabId();
       if (t.kind === "file") {
-        tabs.push({ id, kind: "file", path: t.path, title: basename(t.path), dirty: false, readOnly: false, ...(t.preview ? { preview: true } : {}) });
+        tabs.push({ id, kind: "file", path: t.path, title: basename(t.path), dirty: false, readOnly: false, ...(t.preview ? { preview: true } : {}), ...(t.pinned ? { pinned: true } : {}) });
         const { anchor, head, top } = t;
         positions.set(id, { anchor, head, top });
-      } else tabs.push({ id, kind: "view", view: t.view, title: t.title, props: t.props });
+      } else tabs.push({ id, kind: "view", view: t.view, title: t.title, props: t.props, ...(t.pinned ? { pinned: true } : {}) });
       ids.push(id);
       if (ti === g.active || active === null) active = id;
     });

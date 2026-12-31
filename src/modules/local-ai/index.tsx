@@ -11,6 +11,7 @@
 //
 // Settings: "localAi": { "host", "model", "contextLength", "approve", "askFor", "skipFor" }.
 
+import { stayAwakeWhile } from "../../lsp/snooze";
 import { registerCommand } from "../../commands";
 import { registerSidePane, registerSidebarView, type PerihelionModule } from "../../moduleApi";
 import { ActivityWindow, showActivity } from "./activity";
@@ -69,6 +70,7 @@ export const localAiModule: PerihelionModule = {
   activate() {
     // Each folder's conversation is saved and comes back when the folder opens again.
     installSaving();
+    stayAwakeWhile(() => conversation.busy); // it reads the problems after each edit
     registerSidebarView({ id: "local-ai", title: "Local AI", icon: LOCAL_AI_ICON, order: 26, component: LocalAiView, badge: WaitingBadge });
     // The full activity window: always mounted, so it survives switching the sidebar.
     registerSidePane({ id: "local-ai-activity", order: 999, component: ActivityWindow });

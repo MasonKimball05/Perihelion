@@ -6,8 +6,10 @@
 import { historyField } from "@codemirror/commands";
 import { EditorState, type EditorStateConfig } from "@codemirror/state";
 import { basename, renamePath } from "../api";
+import { repathBookmarks } from "../bookmarks";
 import { repathBreakpoints } from "../debug/breakpoints";
 import { getState, update, type Tab } from "../store";
+import { repathRecent } from "../recentFiles";
 import { bumpFs, newTabId, repathClosed } from "../workspace";
 import { invalidateFileCache } from "../ui/Palette";
 import { keepPosition } from "../session";
@@ -70,7 +72,9 @@ export async function followMove(from: string, to: string) {
     if (disk !== undefined) rememberDiskText(movedPath(t.path, from, to), disk);
   }
   repathBreakpoints((p) => movedPath(p, from, to));
+  repathBookmarks((p) => movedPath(p, from, to));
   movePlaces((p) => movedPath(p, from, to));
+  repathRecent((p) => movedPath(p, from, to));
   repathClosed((p) => movedPath(p, from, to));
   update((s) => ({ diagnostics: Object.fromEntries(Object.entries(s.diagnostics).filter(([p]) => movedPath(p, from, to) === p)) }));
   await swapTabs(tabs.map((t) => ({ id: t.id, path: movedPath(t.path, from, to) })));

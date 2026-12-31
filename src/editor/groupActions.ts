@@ -14,7 +14,7 @@ export function splitEditor() {
   const s = getState();
   const t = activeTab(s);
   if (!t) return;
-  const copy: Tab = t.kind === "file" ? { ...t, id: newTabId(), changedOnDisk: false, preview: false } : { ...t, id: newTabId() };
+  const copy: Tab = t.kind === "file" ? { ...t, id: newTabId(), changedOnDisk: false, preview: false, pinned: false } : { ...t, id: newTabId(), pinned: false };
   // The copy starts where you were in the original, not at the top.
   const view = editors.get(t.id);
   if (view) {

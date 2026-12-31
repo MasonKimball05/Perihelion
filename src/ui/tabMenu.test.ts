@@ -14,4 +14,10 @@ describe("the tab menu's Close items", () => {
     expect(tabsToClose(order, "b", "all", dirty)).toEqual(order);
     expect(tabsToClose(order, "zz", "right", dirty)).toEqual([]);
   });
+  it("leaves pinned tabs", () => {
+    const pinned = (id: string) => id === "a";
+    expect(tabsToClose(order, "b", "others", dirty, pinned)).toEqual(["c", "d"]);
+    expect(tabsToClose(order, "b", "left", dirty, pinned)).toEqual([]);
+    expect(tabsToClose(order, "b", "all", dirty, pinned)).toEqual(["b", "c", "d"]);
+  });
 });

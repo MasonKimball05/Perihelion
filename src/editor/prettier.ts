@@ -11,6 +11,8 @@
 // never does, so they're skipped with a note. With no config, Prettier's
 // defaults apply, the same as running `npx prettier` there.
 
+import type { FileStyle } from "./editorconfig";
+import { styleOf } from "./fileIndent";
 import type { EditorView } from "@codemirror/view";
 import type { Options, Plugin } from "prettier";
 import * as api from "../api";
@@ -143,6 +145,14 @@ export function minimalChange(a: string, b: string): { from: number; to: number;
 
 let prettier: Promise<typeof import("prettier/standalone")> | null = null;
 
+/** What an .editorconfig says, as Prettier options. A Prettier config comes before it, as with Prettier itself. */
+export function fromEditorConfig(style: FileStyle): Options {
+  return {
+    ...(style.insertSpaces === undefined ? {} : { useTabs: !style.insertSpaces }),
+    ...(style.tabSize === undefined ? {} : { tabWidth: style.tabSize }),
+  };
+}
+
 /** Runs Prettier on `text`. The project's options apply, but Perihelion picks the parser. */
 export async function formatText(text: string, path: string, parser: string, options: Options, cursor: number, range?: { from: number; to: number }) {
   prettier ??= import("prettier/standalone");
@@ -171,7 +181,7 @@ export async function formatWithPrettier(view: EditorView, path: string, languag
   );
   const before = view.state.doc;
   const text = before.toString();
-  const res = await formatText(text, path, parser, config.options, view.state.selection.main.head, range);
+  const res = await formatText(text, path, parser, { ...fromEditorConfig(await styleOf(path)), ...config.options }, view.state.selection.main.head, range);
   // Typing while it worked makes the result stale; drop it.
   if (view.state.doc !== before) return { changed: false, config };
   const change = minimalChange(text, res.formatted);

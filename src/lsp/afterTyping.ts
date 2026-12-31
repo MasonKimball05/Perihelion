@@ -20,6 +20,7 @@ export function afterTyping(kind: Refresh, setting: (s: Settings) => unknown, lo
     const soon = (ms: number) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
+        if (lspManager.resting) return; // keep what's there: a server that's back asks for this again
         const id = ++asked;
         const doc = view.state.doc;
         load(view, () => !gone && id === asked && view.state.doc === doc).catch(() => {});

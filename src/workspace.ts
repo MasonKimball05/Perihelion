@@ -10,7 +10,7 @@ import { toWebPath } from "./platform";
 import { activeTab, getState, toast, update, type Tab } from "./store";
 import type { EditorView } from "@codemirror/view";
 import { editors, revealPosition } from "./editor/registry";
-import { replaceTab } from "./editor/groups";
+import { minimalChange, replaceTab } from "./editor/groups";
 import { isImage } from "./editor/imageFiles";
 import { applySettingsToCss, parseSettings, SETTINGS_TEMPLATE, type Settings } from "./settings";
 import {
@@ -24,7 +24,9 @@ import {
 } from "./projectSettings";
 import { lspManager } from "./lsp/manager";
 import { editorText, withLineEndings } from "./backupText";
-import { diskTextOf, forgetDiskText, rememberDiskText } from "./editor/diskSync";
+import { styleOf } from "./editor/fileIndent";
+import { asProjectWants } from "./editor/editorconfig";
+import { diskTextOf, editorConfigChanged, forgetDiskText, rememberDiskText } from "./editor/diskSync";
 import { swapTabs } from "./editor/follow";
 import { isUntitled, untitledPath } from "./editor/untitled";
 import { recordVersions } from "./history";
@@ -260,6 +262,12 @@ export interface Reveal {
   length?: number;
 }
 
+/** Pins a tab (its group then keeps it in front, and closing the others leaves it), or unpins it. */
+export function pinTab(id = getState().active) {
+  keepTab(id);
+  update((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, pinned: !t.pinned } : t)) }));
+}
+
 /** Makes a preview tab an ordinary one. */
 export function keepTab(id = getState().active) {
   const t = getState().tabs.find((x) => x.id === id);
@@ -301,6 +309,11 @@ export function openView(view: string, title: string, props: Record<string, stri
   if (existing) return update({ active: existing.id });
   const tab: Tab = { id: newTabId(), kind: "view", view, title, props };
   update((s) => ({ tabs: [...s.tabs, tab], active: tab.id }));
+}
+
+/** Gives an open view tab another title and other props. */
+export function setViewProps(id: string, title: string, props: Record<string, string>) {
+  update((s) => ({ tabs: s.tabs.map((t) => (t.id === id && t.kind === "view" ? { ...t, title, props } : t)) }));
 }
 
 export function setTab(id: string, patch: Partial<Extract<Tab, { kind: "file" }>>) {
@@ -347,17 +360,16 @@ export async function saveTab(id = getState().active, { utf8 = false } = {}): Pr
   if (isUntitled(tab.path)) return saveAs(tab.id);
   if (tab.readOnly) return toast("This file is read-only in Perihelion.", "error");
   for (const hook of beforeSave.values()) await hook(tab.path, view).catch((e) => console.warn("before-save hook failed:", e));
+  const style = await styleOf(tab.path);
   let text = view.state.doc.toString();
-  if (getState().settings.trimTrailingWhitespace) {
-    const trimmed = text.replace(/[ \t]+$/gm, "");
-    if (trimmed !== text) {
-      // Apply the trim inside the editor too, so undo works and the view matches the file.
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: trimmed } });
-      text = trimmed;
-    }
-  }
+  const tidy = asProjectWants(text, style, getState().settings.trimTrailingWhitespace);
+  // Inside the editor too, so undo works and the view matches the file. Only
+  // what differs, so the cursor stays where it is.
+  const change = minimalChange(text, tidy);
+  if (change) view.dispatch({ changes: change });
+  text = tidy;
   const before = diskTextOf(tab.path);
-  text = withLineEndings(text, before);
+  text = style.lineEnding ? text.replace(/\n/g, style.lineEnding) : withLineEndings(text, before);
   // Remembered first: the file watcher will report this write, and that's not news.
   rememberDiskText(tab.path, text);
   try {
@@ -377,6 +389,7 @@ export async function saveTab(id = getState().active, { utf8 = false } = {}): Pr
     // Typed while it was being written: that's still unsaved.
     setPathTabs(tab.path, { dirty: view.state.doc.toString() !== editorText(text), changedOnDisk: false, deleted: false });
     lspManager.didSave(tab.path, text);
+    if (basename(tab.path) === ".editorconfig") editorConfigChanged();
     if (tab.path === settingsPath() || isProjectSettings(tab.path)) await broadcastSettingsChanged();
     if (tab.path === userCssPath()) await loadUserCss();
     refreshGit();
@@ -478,6 +491,18 @@ export async function closeTab(id = getState().active): Promise<boolean> {
 export async function closeAllTabs(): Promise<boolean> {
   for (const t of [...getState().tabs]) if (!(await closeTab(t.id))) return false;
   return true;
+}
+
+/** ⇧⌘W: every tab but the pinned ones. */
+export async function closeUnpinned() {
+  for (const t of [...getState().tabs]) if (!t.pinned && !(await closeTab(t.id))) return;
+}
+
+/** ⌘W: a pinned tab stays until you say so. */
+export async function closeActiveTab() {
+  const t = activeTab();
+  if (t?.pinned) return toast(`${t.title} is pinned.`, "info", { label: "Unpin and Close", run: () => void (pinTab(t.id), closeTab(t.id)) });
+  await closeTab();
 }
 
 export function cycleTab(step: 1 | -1) {

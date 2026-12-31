@@ -66,6 +66,7 @@ struct PtyData {
 }
 
 impl Terminals {
+    #[allow(clippy::too_many_arguments)]
     pub fn open(
         &self,
         app: AppHandle,
@@ -74,12 +75,13 @@ impl Terminals {
         cols: u16,
         rows: u16,
         env: &HashMap<String, String>,
+        shell: &str,
     ) -> Result<u32, String> {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
-        // macOS: a login shell, so your ~/.zprofile and PATH apply. Windows: PowerShell.
-        let (shell, args) = crate::platform::default_shell();
+        // macOS: a login shell, so your ~/.zprofile and PATH apply. Windows: PowerShell. Or the terminal.shell setting.
+        let (shell, args) = crate::platform::shell(shell);
         let mut cmd = CommandBuilder::new(&shell);
         cmd.args(&args);
         cmd.cwd(cwd);

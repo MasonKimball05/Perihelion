@@ -127,8 +127,47 @@ unnamed file back after `kill -9`, and saved from the question at quitting; F2
 and ⌘⌫ in the explorer. Not tried: dragging with a real mouse (only simulated),
 a mouse's side buttons, and any of it on Windows.
 
+The editing extras: Emmet in HTML, TSX and CSS, and Tab left alone in a sentence
+and in code; bookmarks through typing, a change on disk, a deleted line and a
+restart with unsaved edits; every kind of comparison, following edits, with a
+stand-in for the clipboard (its text wasn't in the session file); Peek
+Implementation with TypeScript. Not tried: the real clipboard.
+
 Seen on the way: a program that prints much faster than the terminal can draw
 (`yes`) loses some of its output, as there's no flow control in `pty.rs`.
+
+### Added after that (settings, everyday gaps and start-up)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| `.editorconfig`, a file's own indentation | Open a file; the status bar says "Tabs: 4" or "Spaces: 2" | `src/editor/editorconfig.ts`, `fileIndent.ts` |
+| Tags renamed together | Change a tag's name in HTML or JSX | `src/editor/linkedTags.ts` |
+| Spaces and tabs | Select text, or ⌘⇧P → Toggle Spaces and Tabs | `src/editor/whitespace.ts` |
+| Pinned tabs | ⌘K ⇧Return, or the tab's menu | `src/editor/groups.ts`, `src/ui/EditorGroups.tsx` |
+| Recent files | ⌘P with nothing typed | `src/recentFiles.ts` |
+| Colors, fonts, models, your own servers | Settings | `src/modules/settings-ui/pickers.tsx`, `CustomServer.tsx` |
+| Snoozing language servers | Leave the window for 15 minutes, or ⌘⇧P → Snooze This Window | `src/lsp/snooze.ts`, `snooze` and `wake` in `manager.ts` |
+| Low memory mode | Settings → Editor, or ⌘⇧P | `src/lowMemory.ts` |
+| Memory by process | `node tools/memory/memory.ts` (`--low`) | `tools/memory/memory.ts` |
+| Bookmarks | ⌥⌘K, ⌥⌘L, ⌥⌘J, or Go → Bookmarks | `src/bookmarks.ts`, `src/editor/bookmarkMarks.ts`, `src/modules/bookmarks` |
+| Compare | File → Compare, a file's or tab's menu, ⌘K C, ⌘K D | `src/modules/compare`, `src/modules/scm/diffView.tsx` |
+| Emmet | `ul>li*3` and Tab in HTML, JSX or CSS | `src/editor/emmet.ts` |
+| Peek Implementation | ⇧⌘F12, or right-click | `src/lsp/peek.ts` |
+| Faster start-up | Nothing to do | `find_system` in `language_servers.rs` |
+
+Verified in the app: tabs and spaces told apart in five files, and an
+`.editorconfig` followed, changed on disk, changed in Perihelion and emptied; a
+save with its line endings; both halves of a tag; a pinned tab that ⌘W and Close
+All leave alone; recent files; a font, a color and a server of your own changed
+in Settings; the model list, against a stand-in for Ollama. The first file is on
+screen 0.23 s after the page starts, down from 1.41 s (medians of 8 starts).
+Snoozing: by itself in the background, by command, and for a server with no open
+files; problems and colors stayed, and Go to Definition pressed while asleep
+woke TypeScript and arrived in 0.3 s (a two-file project). Not tried: snoozing
+servers other than TypeScript, or with a big project, or while Claude works;
+low memory mode with ESLint, Ruff or a real Ollama (what it does with them is only
+in the unit tests); the system's color window (its value was set by a script), a real Ollama,
+and any of it on Windows.
 
 ## How it was built
 
@@ -228,7 +267,7 @@ Each takes under a minute. If one misbehaves, tell me which step.
   `README 2.md`…). All 36 were identical to your last commit; they're in the
   Trash under `loom-icloud-duplicate-copies-*`, recoverable. Fixed on
   2026-10-26: the repos moved to `~/projects/GitHub`, which iCloud doesn't
-  sync. The Repos folder is now a setting (Settings → Git & AI → Repos
+  sync. The Repos folder is now a setting (Settings → Git & Repos → Repos
   folder, or `"repos": { "root": "…" }`).
 - **Night Owl theme**: the theme-import session's test installed it into
   your real `~/.perihelion/extensions`. Keep it or remove it under Extensions →

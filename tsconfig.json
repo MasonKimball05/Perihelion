@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    // The package has types but its "exports" leaves them out.
+    "paths": { "emmet": ["./node_modules/emmet/dist/index.d.ts"] },
     "target": "ES2020",
     "useDefineForClassFields": true,
     "lib": ["ES2020", "DOM"],

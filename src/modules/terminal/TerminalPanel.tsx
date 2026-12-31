@@ -2,6 +2,7 @@
 // Several terminals can be open; each is a row in the list beside them, and
 // split ones share the width (panes.ts).
 
+import { scrollback } from "../../lowMemory";
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -338,7 +339,7 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
       cursorBlink: true,
       allowProposedApi: true,
       macOptionIsMeta: true,
-      scrollback: 10_000,
+      scrollback: scrollback(s),
       theme: xtermTheme(),
     });
     const fit = new FitAddon();
@@ -386,7 +387,7 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
     });
 
     api.pty
-      .open(session.cwd, term.cols, term.rows, session.env)
+      .open(session.cwd, term.cols, term.rows, session.env, getState().settings.terminal.shell)
       .then((pid) => {
         if (disposed) return void api.pty.close(pid);
         id = pid;
@@ -414,6 +415,8 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
     const unsub = subscribe(() => {
       term.options.theme = xtermTheme();
       const { fontFamily, terminal } = getState().settings;
+      const lines = scrollback(getState().settings);
+      if (term.options.scrollback !== lines) term.options.scrollback = lines;
       if (term.options.fontSize !== terminal.fontSize || term.options.fontFamily !== fontFamily) {
         term.options.fontSize = terminal.fontSize;
         term.options.fontFamily = fontFamily;

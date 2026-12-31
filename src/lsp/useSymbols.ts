@@ -1,6 +1,7 @@
 // A file's symbols, kept up as you type and as its server starts. The outline
 // and the path above the editor show the same file: they share one request.
 
+import { lspManager } from "./manager";
 import { useEffect, useState } from "react";
 import { onDocChanged, viewForPath } from "../editor/registry";
 import type { CodeSymbol } from "../editor/symbols";
@@ -20,6 +21,7 @@ function start(path: string): Watch {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let asked = 0;
   const load = async (tries = 0) => {
+    if (lspManager.resting && w.symbols) return; // keep the list until its server is back
     const id = ++asked;
     const symbols = viewForPath(path) ? await symbolsOf(path) : null;
     if (gone || id !== asked) return;

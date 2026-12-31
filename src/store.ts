@@ -28,8 +28,9 @@ export type Tab =
       preview?: boolean;
       /** It changed on disk while this tab had unsaved edits: ask which to keep. */
       changedOnDisk?: boolean;
+      pinned?: boolean;
     }
-  | { id: string; kind: "view"; view: string; title: string; props: Record<string, string> };
+  | { id: string; kind: "view"; view: string; title: string; props: Record<string, string>; pinned?: boolean };
 
 export interface Diagnostic {
   path: string;

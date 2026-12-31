@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { relativePath } from "../api";
 import { isWindows } from "../platform";
+import { compareItems } from "../modules/compare/open";
 import { tabsToClose, type CloseWhich } from "./tabMenu";
 import { registry } from "../moduleApi";
 import { toast, update, useStore, type Tab } from "../store";
@@ -17,9 +18,9 @@ import { ImageView } from "../editor/ImageView";
 import { isImage } from "../editor/imageFiles";
 import { FileEditor } from "../editor/FileEditor";
 import { moveTabTo, moveTabToNewGroup } from "../editor/groupActions";
-import { closeTab, keepTab } from "../workspace";
+import { closeTab, keepTab, pinTab } from "../workspace";
 import { Boundary } from "./Boundary";
-import { Icon } from "./Icon";
+import { Icon, ICONS } from "./Icon";
 import { FileIcon } from "./FileIcon";
 import { Breadcrumbs } from "./Breadcrumbs";
 import "./editorGroups.css";
@@ -103,10 +104,10 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
             role="tab"
             data-tab-id={t.id}
             aria-selected={t.id === group.active}
-            className={`tab ${t.id === group.active ? "active" : ""} ${errs ? "has-errors" : ""} ${deleted ? "deleted" : ""} ${preview ? "preview" : ""}`}
+            className={`tab ${t.id === group.active ? "active" : ""} ${errs ? "has-errors" : ""} ${deleted ? "deleted" : ""} ${preview ? "preview" : ""} ${t.pinned ? "pinned" : ""}`}
             title={t.kind === "file" ? (isUntitled(t.path) ? `${t.title} (not saved yet)` : deleted ? `${t.path} (deleted on disk)` : t.path) : t.title}
             onMouseDown={(e) => {
-              if (e.button === 1) closeTab(t.id); // middle-click closes, like a browser
+              if (e.button === 1) void (!t.pinned && closeTab(t.id)); // middle-click closes, like a browser
               else if (e.button === 0) update({ active: t.id });
             }}
             onDoubleClick={() => keepTab(t.id)}
@@ -120,13 +121,13 @@ function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
             <span className="tab-title">{t.title}</span>
             <button
               className={`tab-close ${t.kind === "file" && t.dirty ? "dirty" : ""}`}
-              title={withKey("Close", "tab.close")}
+              title={t.pinned ? withKey("Unpin", "tab.pin") : withKey("Close", "tab.close")}
               onMouseDown={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => closeTab(t.id)}
+              onClick={() => (t.pinned ? pinTab(t.id) : closeTab(t.id))}
             >
               <span className="dot" />
-              <Icon d="M7 7l10 10M17 7L7 17" />
+              <Icon d={t.pinned ? ICONS.pin : "M7 7l10 10M17 7L7 17"} />
             </button>
           </div>
         );
@@ -165,21 +166,24 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
   const root = useStore((s) => s.root);
   const order = tabs.map((t) => t.id);
   const dirty = (id: string) => tabs.some((t) => t.id === id && t.kind === "file" && t.dirty);
+  const pinned = (id: string) => tabs.some((t) => t.id === id && t.pinned);
   const closeMany = async (which: CloseWhich) => {
     // One at a time: each may ask about unsaved changes, and Cancel stops the rest.
-    for (const id of tabsToClose(order, tab.id, which, dirty)) if (!(await closeTab(id))) return;
+    for (const id of tabsToClose(order, tab.id, which, dirty, pinned)) if (!(await closeTab(id))) return;
   };
-  const right = tabsToClose(order, tab.id, "right", dirty).length;
-  const left = tabsToClose(order, tab.id, "left", dirty).length;
+  const right = tabsToClose(order, tab.id, "right", dirty, pinned).length;
+  const others = tabsToClose(order, tab.id, "others", dirty, pinned).length;
+  const left = tabsToClose(order, tab.id, "left", dirty, pinned).length;
   const file = pathOnDisk(tab);
   type MenuItem = [string, () => unknown, boolean?] | "-";
   const items: MenuItem[] = [
     ...(tab.kind === "file" && tab.preview ? ([["Keep Open", () => keepTab(tab.id)]] as MenuItem[]) : []),
+    [tab.pinned ? "Unpin" : "Pin", () => pinTab(tab.id)],
     ["Close", () => closeTab(tab.id)],
-    ["Close Others", () => closeMany("others"), tabs.length > 1],
+    ["Close Others", () => closeMany("others"), others > 0],
     ["Close to the Left", () => closeMany("left"), left > 0],
     ["Close to the Right", () => closeMany("right"), right > 0],
-    ["Close Saved", () => closeMany("saved"), tabs.some((t) => !dirty(t.id))],
+    ["Close Saved", () => closeMany("saved"), tabs.some((t) => !dirty(t.id) && !t.pinned)],
     ["Close All", () => closeMany("all")],
     "-",
     ["Split Right", () => moveTabToNewGroup(tab.id, group.id), tabs.length > 1],
@@ -188,6 +192,7 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
           "-",
           ["Copy Path", () => navigator.clipboard.writeText(file)],
           ["Copy Relative Path", () => navigator.clipboard.writeText(relativePath(root, file))],
+          ...compareItems(file),
           [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(file)],
         ] as MenuItem[])
       : []),

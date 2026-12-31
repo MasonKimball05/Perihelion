@@ -4,7 +4,7 @@ The Local AI panel (the chip icon in the activity bar) talks to a model in
 Ollama, on this Mac or the desktop (through homebase:
 `http://my-pc:8090/ollama`). It can list, read and search the open folder,
 and edit files after you approve each change. Everything is in
-`src/modules/local-ai/`; the settings are under Settings → Git & AI, and the
+`src/modules/local-ai/`; the settings are under Settings → Local AI, and the
 menu bar's AI → Local AI has every command.
 
 ## Working with it
@@ -79,7 +79,7 @@ machine running Ollama:
 ollama pull nomic-embed-text
 ```
 
-Settings → "Local model: search by meaning" picks the model (or `off`).
+Settings → Local AI → Search by meaning picks the model (or `off`).
 (`src/modules/local-ai/semantic.ts`, `src-tauri/src/semantic.rs`)
 
 ## Local History
@@ -143,7 +143,7 @@ All through the Claude Code CLI and your subscription; never an API key.
 
 While you type, a small code model (`qwen2.5-coder:1.5b` by default) suggests
 the rest of the line as gray text: Tab accepts, Esc dismisses. Settings →
-"Local model: inline completions" picks the model or turns it off;
+Local AI → Inline completions picks the model or turns it off;
 AI → Local AI → Pause / Resume pauses it for now. (`inline.ts`)
 
 ## Trying it outside the app

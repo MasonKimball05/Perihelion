@@ -22,6 +22,7 @@ import { foldAll, foldCode, unfoldAll, unfoldCode } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import type { Command } from "../../commands";
 import { activeEditor } from "../../editor/registry";
+import { expandAbbreviation } from "../../editor/emmet";
 import { toast } from "../../store";
 
 type Run = (view: EditorView) => boolean;
@@ -59,6 +60,8 @@ export const EDIT_COMMANDS: Command[] = [
   C("edit.closeFind", "Close Find", closeSearchPanel),
   C("edit.toggleComment", "Toggle Line Comment", toggleComment, "Mod-/"),
   C("edit.toggleBlockComment", "Toggle Block Comment", toggleBlockComment, { mac: "Ctrl-Shift-a", other: "Alt-Shift-a" }),
+  // No key hint: in the Mac's menu bar Tab would become a shortcut for the whole app.
+  C("edit.expandAbbreviation", "Expand Abbreviation (Emmet)", expandAbbreviation),
   C("edit.expandSelection", "Expand Selection", selectParentSyntax, "Mod-i", "Selection"),
   C("edit.selectLine", "Select Line", selectLine, { mac: "Ctrl-l", other: "Alt-l" }, "Selection"),
   C("edit.copyLineUp", "Copy Line Up", copyLineUp, "Alt-Shift-ArrowUp", "Selection"),

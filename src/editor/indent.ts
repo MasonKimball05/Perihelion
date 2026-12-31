@@ -91,3 +91,17 @@ export function scopeLines(lineAt: (n: number) => string, count: number, n: numb
   }
   return out;
 }
+
+/** How a file is already indented, or null when too little of it is. */
+export function ownIndent(lineAt: (n: number) => string, count: number, tabSize: number): { insertSpaces: boolean; tabSize?: number } | null {
+  let tabs = 0;
+  let spaces = 0;
+  for (let n = 1; n <= Math.min(count, 500); n++) {
+    const text = lineAt(n);
+    if (text[0] === "\t") tabs++;
+    else if (/^ {2,}[^ *]/.test(text)) spaces++; // (" * …" is the middle of a comment)
+  }
+  if (tabs > spaces) return { insertSpaces: false };
+  const step = spaces ? indentStep(lineAt, count, tabSize, 0) : 0;
+  return step ? { insertSpaces: true, tabSize: step } : null;
+}

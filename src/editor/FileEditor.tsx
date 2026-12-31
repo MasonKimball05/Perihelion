@@ -12,8 +12,11 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as api from "../api";
 import { getState, update, type Tab } from "../store";
-import { cursorMoved, docChanged, editors, revealPosition, syncToOtherViews, viewForPath } from "./registry";
+import { cursorMoved, docChanged, editors, fromBackup, revealPosition, syncToOtherViews, viewForPath } from "./registry";
 import { baseExtensions, compartments, settingsExtensions } from "./setup";
+import { bookmarkMarks } from "./bookmarkMarks";
+import { emmetExtension } from "./emmet";
+import { fileIndentation, settleIndent } from "./fileIndent";
 import { canStick } from "./stickyScroll";
 import { signatureHelp } from "../lsp/signature";
 import { languageFor } from "./languages";
@@ -56,13 +59,15 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       const nowhere = isUntitled(tab.path); // no server, repository or debugger knows it yet
       return [
         baseExtensions(getState().settings, readOnly),
+        fileIndentation(tab.path),
         canStick(lang.id) ? compartments.sticky.of(settingsExtensions(getState().settings).sticky) : [],
         lang.support(),
         nowhere ? [] : [lspExtension(tab.path, lang.id), signatureHelp(tab.path)],
         snippetExtension(tab.path, lang.id),
         nowhere ? [] : [conflictResolver(tab.path), scmEditorExtensions(tab.path)],
         inlineCompletion(),
-        nowhere ? [] : [debugExtension(tab.path), testGutter(tab.path)],
+        emmetExtension(lang.id, () => getState().settings.emmet),
+        nowhere ? [] : [debugExtension(tab.path), testGutter(tab.path), bookmarkMarks(tab.path)],
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const loadedFromDisk = syncToOtherViews(u, tab.path);
@@ -96,10 +101,12 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
       if (cancelled || !host.current) return;
       view = new EditorView({ parent: host.current, state });
       editors.set(tab.id, view);
+      const mounted = view;
+      void settleIndent(mounted, tab.path, () => editors.get(tab.id) === mounted);
       if (readOnly) setTab(tab.id, { readOnly: true, note: note ?? undefined });
       // Edits from before a crash, as one change on top of the file, so undo goes back to the disk's text.
       const change = unsaved && minimalChange(view.state.doc.toString(), unsaved.text);
-      if (change) view.dispatch({ changes: change });
+      if (change) view.dispatch({ changes: change, annotations: fromBackup.of(true) });
       if (unsaved?.conflict) setPathTabs(tab.path, { changedOnDisk: true });
       const reveal = pendingReveal.get(tab.id);
       pendingReveal.delete(tab.id);

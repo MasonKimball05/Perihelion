@@ -6,6 +6,8 @@
 // The session lives here, not in a React component, so it survives the
 // sidebar switching views: the panel just lends it a DOM node to draw in.
 
+import { scrollback } from "../../lowMemory";
+import { stayAwakeWhile } from "../../lsp/snooze";
 import { useSyncExternalStore } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -69,7 +71,7 @@ function ensureTerminal(): Terminal {
     cursorBlink: true,
     allowProposedApi: true,
     macOptionIsMeta: true,
-    scrollback: 10_000,
+    scrollback: scrollback(s),
     theme: theme(),
   });
   fit = new FitAddon();
@@ -87,7 +89,10 @@ function ensureTerminal(): Terminal {
   // Leaving the Claude view is a good moment to pick up files it changed.
   term.textarea?.addEventListener("blur", () => refreshAfterClaude());
   subscribeStore(() => {
-    if (term) term.options.theme = theme();
+    if (!term) return;
+    term.options.theme = theme();
+    const lines = scrollback(getState().settings);
+    if (term.options.scrollback !== lines) term.options.scrollback = lines;
   });
   return term;
 }
@@ -164,6 +169,8 @@ function onOutput(data: string) {
     }, 2000);
   }
 }
+
+stayAwakeWhile(() => busy);
 
 function onExit() {
   detach?.();

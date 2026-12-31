@@ -43,15 +43,38 @@ and every shortcut can be changed in Settings (⌘,).
 - **Sticky scroll** and **indent guides**: the class, function or block you're
   inside of stays at the top as you scroll (click it to go there), and faint
   lines show the nesting. Both go by indentation, so they work in any language
+- **Indentation** follows the project's `.editorconfig` (also line endings,
+  trailing spaces and the last line), then what the file already uses, then your
+  settings. **Spaces and tabs** show in selected text, or everywhere
+- **Tags**: renaming an HTML or JSX tag renames its other half
+- **Pinned tabs** (⌘K ⇧Return) stay in front, and closing the others leaves them
+- **Bookmarks**: ⌥⌘K marks a line, ⌥⌘L and ⌥⌘J go to the next and previous one
+  in any file, and Go → Bookmarks lists them. They move with your edits and are
+  remembered with the folder
+- **Compare** (File → Compare, or a file's menu): two files, a file or what
+  you've selected with the clipboard (⌘K C), or your edits with the saved file
+  (⌘K D), side by side or inline. It keeps up as you type. The clipboard's text
+  is never saved
+- **Emmet**: `ul>li*3` and Tab in HTML and JSX, `m10` and Tab in CSS. A word in a
+  sentence, and code, are left alone. Settings → Emmet abbreviations turns it off
 - **File watching**: the explorer, git colours and ⌘P follow changes made
   outside Perihelion (another editor, `git checkout`, a formatter). An open file
   that changed on disk reloads in place (cursor and scroll kept); if you have
   unsaved edits, a bar asks "Reload (discard my edits)" or "Keep mine". A file
   deleted on disk keeps its tab, struck through
+- **Snoozing**: language servers use the most memory, so they stop after 15
+  minutes with the window in the background or none of their files open, and
+  start again when you come back. Settings → Snooze language servers changes the
+  time (0 is never); ⌘⇧P → Snooze This Window does it now. A ☾ in the status bar
+  says so, and it never happens while Claude or the local model is working
+- **Low memory mode** (Settings, or ⌘⇧P): servers snooze after 5 minutes, one
+  runs for each language, terminals keep 2,000 lines, and inline completions and
+  search by meaning are off if their models run on this computer. The switch
+  lists what it changes with your settings
 - **Session restore** per folder: tabs and groups, the active tab, each
   file's cursor and scroll position, sidebar and panel layout, and terminals
   (fresh shells in the folders they were in). Saved in `~/.perihelion/sessions/`
-- ⌘P quick open (fuzzy), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files,
+- ⌘P quick open (fuzzy; the files you were in first, before you type), ⌘⇧P command palette, ⌃G go to line, ⌘⇧F search in files,
   every match on a line, in only the files you choose (the … button: `*.ts, src/ui`)
 - **Replace in files** (the arrow beside the search box, or Edit → Replace in
   Files): every change is shown first and you untick the ones you don't want.
@@ -72,8 +95,8 @@ and every shortcut can be changed in Settings (⌘,).
   sidebar and panel (press again to bring them back). The status bar says
   "⌘K was pressed. Waiting for the second key…"; Esc cancels, and a chord
   nothing is bound to says so ("(⌘K, X) is not a command")
-- Right-click in the editor: Go to / Peek Definition, Find / Peek References,
-  Rename, Quick Fix, Format, the Claude actions, and Run to Cursor while
+- Right-click in the editor: Go to / Peek Definition, Peek Implementation,
+  Find / Peek References, bookmarks, Rename, Quick Fix, Format, the Claude actions, and Run to Cursor while
   debugging
 
 ### Code intelligence
@@ -98,7 +121,7 @@ and every shortcut can be changed in Settings (⌘,).
   `"inlayHints"` is `"all"`, `"names"` or `"off"`
 - **ESLint** (Extensions → Languages): the project's own rules, as you type.
   It runs in projects with an ESLint configuration and uses their ESLint
-- **Peek** (⌥F12 definition, ⇧⌥F12 references): the target opens inside the
+- **Peek** (⌥F12 definition, ⇧⌥F12 references, ⇧⌘F12 implementation): the target opens inside the
   editor, under the line you're on, in a small read-only editor with the list
   of results beside it. ↑/↓ walk the list, Enter opens the location for real,
   Esc closes. You can edit in a peek: if the file is open, your typing lands
@@ -194,7 +217,7 @@ and every shortcut can be changed in Settings (⌘,).
 
 ### Making it yours
 
-- **Settings screen** (⌘,): themes with previews, fonts, editor, terminal,
+- **Settings screen** (⌘,): themes with previews, your own colors, fonts, editor, terminal,
   git and Claude options, keyboard shortcuts (click to record, with clash
   warnings), language servers and modules, all searchable. It edits
   `~/.perihelion/settings.json` one key at a time and keeps your comments;
@@ -686,6 +709,7 @@ pyright with no UI, so you can watch the protocol.
 
 File icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme),
 MIT License, © Material Extensions.
+Abbreviations: [Emmet](https://github.com/emmetio/emmet), MIT License, © Sergey Chikuyonok.
 
 ## Reading order
 
@@ -702,7 +726,7 @@ MIT License, © Material Extensions.
 
 | You want to… | Do this |
 |---|---|
-| Change anything below | ⌘, opens the Settings screen; each row shows its settings.json key and a reset when it differs from the default |
+| Change anything below | ⌘, opens the Settings screen; hover a name (or search) for its settings.json key; Reset shows when it differs from the default |
 | Change theme | ⌘⇧P → "Color Theme" (↑↓ previews), or `"theme"` in settings |
 | Follow light/dark mode | `"autoTheme": true`, with `"lightTheme"` and `"darkTheme"` |
 | Tweak one colour | `"colors": { "accent": "#ff8800" }` |

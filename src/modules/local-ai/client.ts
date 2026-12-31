@@ -2,6 +2,7 @@
 // (src-tauri/src/ollama.rs) because the page may only talk to Perihelion itself;
 // these wrap those commands and turn the streamed lines back into objects.
 
+import { withoutSmallModels } from "../../lowMemory";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getState } from "../../store";
@@ -96,7 +97,7 @@ export const ollamaChat: ChatFn = (req: ChatRequest, onChunk: (c: ChatChunk) => 
     );
     // Stopped before the listeners were in place: take them down again, start nothing.
     if (finished) return cleanup();
-    id = await invoke<number>("ollama_chat", { host: localAiSettings().host, request: req });
+    id = await invoke<number>("ollama_chat", { host: localAiSettings().host, request: withoutSmallModels(getState().settings) ? { ...req, keep_alive: "1m" } : req });
     if (cancelled) invoke("ollama_cancel", { id }).catch(() => {});
     held.splice(0).filter((e) => e.id === id).forEach(deliver);
   })().catch((e) => finish(e instanceof Error ? e.message : String(e)));

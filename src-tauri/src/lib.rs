@@ -98,6 +98,12 @@ async fn real_path(path: String) -> Result<String, String> {
     blocking(move || workspace::real_path(Path::new(&path)).map(platform::web_path)).await
 }
 
+/// "folder", "file", or nothing when there's nothing there.
+#[tauri::command]
+async fn path_kind(path: String) -> Result<Option<&'static str>, String> {
+    blocking(move || Ok(std::fs::metadata(&path).ok().map(|m| if m.is_dir() { "folder" } else { "file" }))).await
+}
+
 #[tauri::command]
 async fn list_files(root: String) -> Result<Vec<String>, String> {
     blocking(move || Ok(workspace::list_files(Path::new(&root)))).await
@@ -204,6 +210,7 @@ fn paths() -> Paths {
 // Commands that need the caller's window take `tauri::Webview` (whose label
 // is the window's for Perihelion's own page), not `tauri::WebviewWindow`: once the
 // Preview adds a child webview to a window, that extractor refuses it.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn pty_open(
     app: tauri::AppHandle,
@@ -213,8 +220,9 @@ fn pty_open(
     cols: u16,
     rows: u16,
     env: Option<std::collections::HashMap<String, String>>,
+    shell: Option<String>,
 ) -> Result<u32, String> {
-    terms.open(app, window.label(), &cwd, cols, rows, &env.unwrap_or_default())
+    terms.open(app, window.label(), &cwd, cols, rows, &env.unwrap_or_default(), &shell.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -421,6 +429,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_dir,
             real_path,
+            path_kind,
             read_file,
             images::read_image,
             write_file,

@@ -16,6 +16,8 @@ export const editors = new Map<string, EditorView>();
 export const fromOtherView = Annotation.define<boolean>();
 /** Marks a transaction that loaded the file's text from disk (it doesn't make the tab dirty). */
 export const fromDisk = Annotation.define<boolean>();
+/** Marks the unsaved edits put back when a file opens. Bookmarks and breakpoints were saved with them, so they're where they belong. */
+export const fromBackup = Annotation.define<boolean>();
 
 /** Every live view showing `path` (one per editor group it's open in). */
 export function viewsForPath(path: string): EditorView[] {

@@ -85,7 +85,9 @@ fn options(id: &str) -> (Value, Value) {
             (settings.clone(), json!({ "gopls": settings }))
         }
         "typescript" => (
-            json!({ "preferences": {
+            // One tsserver rather than two: the second only answers while a big
+            // project is still loading, and uses as much memory as the first.
+            json!({ "tsserver": { "useSyntaxServer": "never" }, "preferences": {
                 "includeInlayParameterNameHints": "literals",
                 "includeInlayVariableTypeHints": true,
                 "includeInlayVariableTypeHintsWhenTypeMatchesName": false,
@@ -306,10 +308,11 @@ fn is_executable(p: &Path) -> bool {
 }
 
 /// clangd isn't on PATH on a Mac; it lives in the Xcode toolchain, which
-/// `xcrun --find` locates.
+/// `xcrun --find` locates. Only Apple's own: xcrun takes half a second to say no,
+/// and Perihelion asks as it starts and each time you come back to it.
 fn find_system(program: &str) -> Option<PathBuf> {
     which(program).or_else(|| {
-        if !cfg!(target_os = "macos") {
+        if !cfg!(target_os = "macos") || !["clangd", "sourcekit-lsp"].contains(&program) {
             return None;
         }
         let out = std::process::Command::new("xcrun").args(["--find", program]).output().ok()?;

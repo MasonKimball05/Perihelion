@@ -1,0 +1,3 @@
+/* A bookmarked line: its number in the accent colour, and a bar where it starts. */
+.cm-lineNumbers .cm-gutterElement.cm-bookmarked { color: var(--accent); font-weight: 600; }
+.cm-line.cm-bookmarked { box-shadow: inset 2px 0 0 var(--accent); }

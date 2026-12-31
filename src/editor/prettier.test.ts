@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findConfig, formatText, minimalChange, parseConfig, parseFlatYaml, prettierParser } from "./prettier";
+import { findConfig, formatText, fromEditorConfig, minimalChange, parseConfig, parseFlatYaml, prettierParser } from "./prettier";
 
 describe("prettierParser", () => {
   it("maps languages to parsers, and npm's own files to json-stringify", () => {
@@ -65,5 +65,14 @@ describe("formatText (real Prettier)", () => {
 
   it("rejects code with a syntax error, saying where", async () => {
     await expect(formatText("const = ;", "/p/a.ts", "typescript", {}, 0)).rejects.toThrow(/\(1:/);
+  });
+});
+
+describe("an .editorconfig", () => {
+  it("sets the width and tabs", async () => {
+    expect(fromEditorConfig({})).toEqual({});
+    const at = async (style: Parameters<typeof fromEditorConfig>[0]) => (await formatText("if (a) {b()}", "/w/a.js", "babel", fromEditorConfig(style), 0)).formatted;
+    expect(await at({ insertSpaces: true, tabSize: 4 })).toBe("if (a) {\n    b();\n}\n");
+    expect(await at({ insertSpaces: false })).toBe("if (a) {\n\tb();\n}\n");
   });
 });

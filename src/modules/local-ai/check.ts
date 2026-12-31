@@ -112,7 +112,7 @@ export function outcome(command: string, run: { code: number | null; output: str
   if (run.code === 0) return { ...base, status: "passed", relevant: [] };
   const relevant = relevantLines(run.output, changed);
   if (/command not found|is not recognized as|not found: |ENOENT|could not determine executable to run/i.test(run.output) && !relevant.length) {
-    return { ...base, status: "error", relevant: [], note: `Couldn't run it here. Install the tool, or set a different command in Settings → Git & AI.` };
+    return { ...base, status: "error", relevant: [], note: `Couldn't run it here. Install the tool, or set a different command in Settings → Local AI.` };
   }
   return {
     ...base,

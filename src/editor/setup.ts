@@ -31,7 +31,6 @@ import {
   foldKeymap,
   HighlightStyle,
   indentOnInput,
-  indentUnit,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { completionSources } from "./completion";
@@ -41,8 +40,11 @@ import { lintGutter, lintKeymap } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 import type { Settings } from "../settings";
 import { bracketColors } from "./bracketColors";
+import { indentation, reindent } from "./fileIndent";
 import { indentGuides } from "./indentGuides";
+import { linkedTags } from "./linkedTags";
 import { stickyScroll } from "./stickyScroll";
+import { whitespace } from "./whitespace";
 
 /** Syntax colours point at CSS variables, so themes swap without touching editors. */
 export const perihelionHighlight = HighlightStyle.define([
@@ -200,7 +202,6 @@ export function viewerExtensions(s: Settings): Extension[] {
 }
 
 export const compartments = {
-  indent: new Compartment(),
   wrap: new Compartment(),
   gutter: new Compartment(),
   rulers: new Compartment(),
@@ -208,19 +209,21 @@ export const compartments = {
   /** Only in file tabs (FileEditor.tsx): a diff or a peek is too small for it. */
   sticky: new Compartment(),
   brackets: new Compartment(),
+  whitespace: new Compartment(),
+  tags: new Compartment(),
   readOnly: new Compartment(),
 };
 
 export function settingsExtensions(s: Settings) {
-  const unit = s.insertSpaces ? " ".repeat(s.tabSize) : "\t";
   return {
-    indent: [EditorState.tabSize.of(s.tabSize), indentUnit.of(unit)],
     wrap: s.wordWrap ? EditorView.lineWrapping : [],
     gutter: s.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     rulers: rulers(s.rulers),
     guides: s.indentGuides ? indentGuides : [],
     sticky: s.stickyScroll ? stickyScroll : [],
     brackets: s.bracketColors ? bracketColors : [],
+    whitespace: whitespace(s.showWhitespace),
+    tags: s.linkedTags ? linkedTags : [],
   };
 }
 
@@ -230,13 +233,15 @@ export function reconfigureAll(views: Iterable<EditorView>, s: Settings) {
   for (const v of views) {
     v.dispatch({
       effects: [
-        compartments.indent.reconfigure(ext.indent),
+        reindent(v.state, s),
         compartments.wrap.reconfigure(ext.wrap),
         compartments.gutter.reconfigure(ext.gutter),
         compartments.rulers.reconfigure(ext.rulers),
         compartments.guides.reconfigure(ext.guides),
         compartments.sticky.reconfigure(ext.sticky),
         compartments.brackets.reconfigure(ext.brackets),
+        compartments.whitespace.reconfigure(ext.whitespace),
+        compartments.tags.reconfigure(ext.tags),
       ],
     });
   }
@@ -246,11 +251,13 @@ export function baseExtensions(s: Settings, readOnly: boolean): Extension[] {
   const ext = settingsExtensions(s);
   return [
     compartments.gutter.of(ext.gutter),
-    compartments.indent.of(ext.indent),
+    indentation(s),
     compartments.wrap.of(ext.wrap),
     compartments.rulers.of(ext.rulers),
     compartments.guides.of(ext.guides),
     compartments.brackets.of(ext.brackets),
+    compartments.whitespace.of(ext.whitespace),
+    compartments.tags.of(ext.tags),
     compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
     highlightSpecialChars(),
     history(),

@@ -39,6 +39,19 @@ describe("editor groups: reconcile", () => {
     expect(r.active).toBe("b");
   });
 
+  it("keeps pinned tabs in front, in their own order", () => {
+    const prev = slice(["a", "b", "c"], [g("g1", ["a", "b", "c"], "a")], "g1", "a");
+    const r = reconcile(prev, { ...prev, tabs: [{ id: "a" }, { id: "b", pinned: true }, { id: "c", pinned: true }] }, false);
+    expect(r.groups[0]).toMatchObject({ tabs: ["b", "c", "a"], active: "a" });
+  });
+
+  it("a pinned tab is pinned again when the folder opens", () => {
+    const s = { ...getState(), tabs: [{ ...file("a"), pinned: true }, file("b")] as Tab[], groups: [g("g1", ["a", "b"], "b")], activeGroup: "g1" };
+    const saved = parseSession(JSON.stringify(serializeSession(s, "/ws", () => undefined)), "/ws")!;
+    let n = 0;
+    expect(sessionToState(saved, () => `n${n++}`, () => "g9").patch.tabs?.map((t) => !!t.pinned)).toEqual([true, false]);
+  });
+
   it("removes an emptied group and focuses its neighbour", () => {
     const prev = slice(["a", "b", "c"], [g("g1", ["a"]), g("g2", ["b"]), g("g3", ["c"])], "g2", "b");
     const r = reconcile(prev, { ...prev, tabs: [{ id: "a" }, { id: "c" }] }, false);

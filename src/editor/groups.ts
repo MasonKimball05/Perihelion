@@ -21,7 +21,7 @@ export interface EditorGroup {
 }
 
 export interface GroupSlice {
-  tabs: { id: string }[];
+  tabs: { id: string; pinned?: boolean }[];
   active: string | null;
   groups: EditorGroup[];
   activeGroup: string;
@@ -46,6 +46,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
  */
 export function reconcile(prev: GroupSlice, next: GroupSlice, activeSet: boolean): Pick<GroupSlice, "groups" | "activeGroup" | "active"> {
   const ids = new Set(next.tabs.map((t) => t.id));
+  const pinned = new Set(next.tabs.filter((t) => t.pinned).map((t) => t.id));
   const placed = new Set<string>();
   let groups = next.groups.map((g) => {
     const tabs = g.tabs.filter((id) => ids.has(id) && !placed.has(id) && (placed.add(id), true));
@@ -68,6 +69,12 @@ export function reconcile(prev: GroupSlice, next: GroupSlice, activeSet: boolean
     const target = activeGroup ?? groups[0].id;
     groups = groups.map((g) => (g.id === target ? { ...g, tabs: [...g.tabs, ...orphans], active: g.active ?? orphans[orphans.length - 1] } : g));
   }
+
+  // Pinned tabs come first, whatever was dragged where.
+  groups = groups.map((g) => {
+    const tabs = [...g.tabs.filter((id) => pinned.has(id)), ...g.tabs.filter((id) => !pinned.has(id))];
+    return sameList(tabs, g.tabs) ? g : { ...g, tabs };
+  });
 
   // An emptied group closes (unless it's the last one); its neighbour takes focus.
   if (groups.length > 1 && groups.some((g) => !g.tabs.length)) {

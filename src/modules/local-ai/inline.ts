@@ -1,6 +1,6 @@
 // Inline completions: after a short pause in typing, a small local code
-// model (qwen2.5-coder:1.5b by default, Settings → "Local model: inline
-// completions") suggests what comes next. It shows as faint "ghost" text at
+// model (qwen2.5-coder:1.5b by default, Settings → Local AI → Inline
+// completions) suggests what comes next. It shows as faint "ghost" text at
 // the cursor; Tab accepts it, Esc or carrying on typing dismisses it. Free
 // and private: it's Ollama on your own machine, the same host as Local AI.
 //
@@ -8,6 +8,7 @@
 // never while the autocomplete list is open, and stale answers are dropped.
 // trimSuggestion and shouldSuggest are pure (local-ai.test.ts).
 
+import { withoutSmallModels } from "../../lowMemory";
 import { completionStatus } from "@codemirror/autocomplete";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
@@ -23,6 +24,7 @@ const MAX_LINES = 8;
 
 /** The model to use, or null when inline completions are off. */
 export function inlineModel(): string | null {
+  if (withoutSmallModels(getState().settings)) return null;
   const m = (getState().settings.localAi as { inlineModel?: string } | undefined)?.inlineModel;
   const model = (m === undefined ? DEFAULT_INLINE_MODEL : m).trim();
   return model && model.toLowerCase() !== "off" ? model : null;
@@ -145,7 +147,7 @@ export function inlineCompletion(): Extension {
             toast("Inline completions need a newer homebase on the PC (it has to pass /api/generate through). Update it, then restart Perihelion.");
           } else if (/not found|no such model|pull/i.test(msg)) {
             pausedForSession = true;
-            toast(`Inline completions need the ${model} model in Ollama (ollama pull ${model}), or turn them off in Settings → Git & AI.`);
+            toast(`Inline completions need the ${model} model in Ollama (ollama pull ${model}), or turn them off in Settings → Local AI.`);
           } else if (!warned) {
             warned = true;
             console.warn(`Inline completion failed: ${msg}`);

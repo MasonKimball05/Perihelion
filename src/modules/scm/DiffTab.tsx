@@ -10,8 +10,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EditorView, WidgetType, Decoration, type DecorationSet } from "@codemirror/view";
-import { EditorState, StateField, type Extension, type Text } from "@codemirror/state";
-import { MergeView, getChunks, getOriginalDoc, unifiedMergeView, type Chunk } from "@codemirror/merge";
+import { StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
+import { getChunks, getOriginalDoc, type Chunk } from "@codemirror/merge";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import type { ViewTab } from "../../moduleApi";
@@ -21,9 +21,8 @@ import { languageFor } from "../../editor/languages";
 import { openFile } from "../../workspace";
 import { Icon, ICONS } from "../../ui/Icon";
 import { applyLines, stage, unstage, useScm, versions } from "./state";
+import { LayoutSwitch, showDiff, useDiffLayout } from "./diffView";
 import { chunkSelection, fingerprint, hasRealSelection, selectedLines, type HunkAction, type LineSelection } from "./hunks";
-
-const MODE_KEY = "perihelion.diffMode";
 
 type Versions = { original: string; modified: string; note: string | null };
 
@@ -105,13 +104,7 @@ export function DiffTab({ tab }: { tab: ViewTab; active: boolean }) {
   const isCommit = !!sha;
   const host = useRef<HTMLDivElement>(null);
   const scm = useScm(); // changes whenever git status is re-read
-  const [mode, setMode] = useState<"split" | "inline">(() => {
-    try {
-      return localStorage.getItem(MODE_KEY) === "inline" ? "inline" : "split";
-    } catch {
-      return "split";
-    }
-  });
+  const [mode, setMode] = useDiffLayout();
   const [note, setNote] = useState<string | null>(null);
   const [stats, setStats] = useState<{ added: number; removed: number } | null>(null);
   // The live editors and what they show, for "… selected lines".
@@ -142,35 +135,10 @@ export function DiffTab({ tab }: { tab: ViewTab; active: boolean }) {
           runAction(path, action, chunkSelection(chunk, aDoc, view.state.doc), v, "this hunk");
         };
         const bars = actions.length ? [hunkBars(actions, onAction)] : [];
-        let scroller: HTMLElement;
-        if (mode === "split") {
-          const mv = new MergeView({
-            a: { doc: v.original, extensions: ext },
-            b: { doc: v.modified, extensions: [ext, bars] },
-            parent: host.current,
-            gutter: true,
-            highlightChanges: true,
-            collapseUnchanged: { margin: 3, minSize: 6 },
-          });
-          views.current = { a: mv.a, b: mv.b, v };
-          scroller = mv.dom;
-          cleanup = () => mv.destroy();
-        } else {
-          const view = new EditorView({
-            parent: host.current,
-            state: EditorState.create({
-              doc: v.modified,
-              extensions: [
-                ext,
-                unifiedMergeView({ original: v.original, mergeControls: false, highlightChanges: true, collapseUnchanged: { margin: 3, minSize: 6 } }),
-                bars,
-              ],
-            }),
-          });
-          views.current = { a: null, b: view, v };
-          scroller = view.scrollDOM;
-          cleanup = () => view.destroy();
-        }
+        const shown = showDiff(host.current, { ...v, layout: mode, a: ext, b: [ext, bars] });
+        const { scroller } = shown;
+        views.current = { a: shown.a, b: shown.b, v };
+        cleanup = shown.destroy;
         // Staging a hunk reloads the diff: stay where you were.
         if (scroll.current) {
           const s = scroll.current;
@@ -192,15 +160,6 @@ export function DiffTab({ tab }: { tab: ViewTab; active: boolean }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top, path, isStaged, sha, mode, isCommit ? null : scm]);
-
-  const setModeSaved = (m: "split" | "inline") => {
-    setMode(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-      /* not critical */
-    }
-  };
 
   /** Stage / unstage / discard the lines selected in either editor. */
   const onSelected = (action: HunkAction) => {
@@ -230,14 +189,7 @@ export function DiffTab({ tab }: { tab: ViewTab; active: boolean }) {
           </span>
         )}
         <span className="spacer" />
-        <div className="seg" role="group" aria-label="Diff layout">
-          <button className={mode === "split" ? "on" : ""} onClick={() => setModeSaved("split")}>
-            Side by side
-          </button>
-          <button className={mode === "inline" ? "on" : ""} onClick={() => setModeSaved("inline")}>
-            Inline
-          </button>
-        </div>
+        <LayoutSwitch layout={mode} onChange={setMode} />
         <button className="icon-btn" title="Open file" onClick={() => openFile(`${top}/${path}`)}>
           <Icon d={ICONS.files} size={15} />
         </button>

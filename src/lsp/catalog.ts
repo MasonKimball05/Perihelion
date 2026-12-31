@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
+import { leanServers } from "../lowMemory";
 import { getState } from "../store";
 import { effectiveServers, type CatalogEntry, type ServerConfig } from "./servers";
 
@@ -32,9 +33,13 @@ export async function initCatalog() {
   await loadCatalog().catch((e) => console.error("Couldn't load the language-server catalog", e));
 }
 
-/** Every server that should run right now, from settings and the catalog. */
+/** Every server there is, from settings and the catalog. */
+export const allServers = (): ServerConfig[] => effectiveServers(getState().settings.languageServers, catalog);
+
+/** The ones that should run right now. */
 export function currentServers(): ServerConfig[] {
-  return effectiveServers(getState().settings.languageServers, catalog);
+  const { lowMemory, languageServers } = getState().settings;
+  return lowMemory ? leanServers(allServers(), (name) => name in languageServers) : allServers();
 }
 
 export async function installServer(id: string) {

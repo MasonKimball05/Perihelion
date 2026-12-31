@@ -1,8 +1,9 @@
 // Search by meaning, the TypeScript side: the Search view's "Meaning" mode
 // and the local model's search_code tool both call these. The index and the
 // search are in src-tauri/src/semantic.rs; the embedding model runs in Ollama
-// on the Local AI host (Settings → "Local model: search by meaning").
+// on the Local AI host (Settings → Local AI → Search by meaning).
 
+import { withoutSmallModels } from "../../lowMemory";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getState } from "../../store";
@@ -30,6 +31,7 @@ export interface IndexStatus {
 
 /** The embedding model, or null when search by meaning is off. */
 export function embedModel(): string | null {
+  if (withoutSmallModels(getState().settings)) return null;
   const m = (getState().settings.localAi as { embedModel?: string } | undefined)?.embedModel;
   const model = (m === undefined ? DEFAULT_EMBED_MODEL : m).trim();
   return model && model.toLowerCase() !== "off" ? model : null;
@@ -40,7 +42,8 @@ function args() {
   const model = embedModel();
   if (!root) throw new Error("Open a folder first.");
   if (isRemote(root)) throw new Error("Search by meaning works on folders on this machine, not remote ones.");
-  if (!model) throw new Error("Search by meaning is off (Settings → Git & AI → Local model: search by meaning).");
+  if (withoutSmallModels(getState().settings)) throw new Error("Search by meaning is off in low memory mode (Settings → Editor → Low memory mode).");
+  if (!model) throw new Error("Search by meaning is off (Settings → Local AI → Search by meaning).");
   return { root, host: localAiSettings().host, model };
 }
 

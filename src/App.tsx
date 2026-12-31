@@ -13,11 +13,14 @@ import { loadUserModules, registerUserModuleCommands } from "./userModules";
 import { getState, subscribe, update } from "./store";
 import { applySettingsToCss } from "./settings";
 import { editors } from "./editor/registry";
+import { editorConfigChanged } from "./editor/diskSync";
 import { reconfigureAll } from "./editor/setup";
 import { loadSettings, openFile, openFolder, recentFolders } from "./workspace";
 import { folderBeforeReload, reloadWindow } from "./reload";
 import { installBackups, restoreBackups } from "./backup";
 import { installNavigation } from "./editor/navigation";
+import { installSnooze } from "./lsp/snooze";
+import { installRecentFiles } from "./recentFiles";
 import { Shell } from "./ui/Shell";
 
 let started = false;
@@ -48,8 +51,10 @@ async function start() {
   subscribe(() => {
     const { settings: s, themePreview } = getState();
     if (s !== last) {
+      const detect = s.detectIndentation !== last.detectIndentation;
       last = s;
       reconfigureAll(editors.values(), s);
+      if (detect) editorConfigChanged();
       repaint();
     }
     if (themePreview !== lastPreview) {
@@ -68,6 +73,8 @@ async function start() {
   installUmbra();
   installBackups();
   installNavigation();
+  installRecentFiles();
+  installSnooze();
   await openFirstFolder(paths);
   if (!getState().root) await restoreBackups("");
   await installLinks();

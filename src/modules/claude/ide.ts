@@ -4,6 +4,7 @@
 // src-tauri/src/claude_ide.rs is the socket; session.ts starts Claude Code
 // with --ide and this window's port, so it connects here.
 
+import { lspManager } from "../../lsp/manager";
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -109,7 +110,13 @@ const editor: IdeEditor = {
     const st = getState();
     return st.tabs.flatMap((t) => (pathOnDisk(t) && t.kind === "file" ? [{ path: t.path, active: t.id === st.active, dirty: t.dirty, language: languageFor(t.path).id }] : []));
   },
-  diagnostics: () => Object.values(getState().diagnostics).flat(),
+  diagnostics: async () => {
+    if (lspManager.resting) {
+      await lspManager.wake();
+      await new Promise((r) => setTimeout(r, 1500)); // they send what they found once they've read the files
+    }
+    return Object.values(getState().diagnostics).flat();
+  },
   openFile: async (path, startText, endText) => {
     await openFile(path);
     if (!startText) return;

@@ -38,6 +38,21 @@ pub fn default_shell() -> (String, Vec<String>) {
     }
 }
 
+/// The shell new terminals run: the `terminal.shell` setting, else yours.
+pub fn shell(setting: &str) -> (String, Vec<String>) {
+    let setting = setting.trim();
+    if setting.is_empty() {
+        return default_shell();
+    }
+    let name = setting.rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
+    let args: &[&str] = match name.strip_suffix(".exe").unwrap_or(&name) {
+        "pwsh" | "powershell" => &["-NoLogo"],
+        "cmd" => &[],
+        _ => &["-l"], // a login shell, as the default is
+    };
+    (program(setting), args.iter().map(|a| a.to_string()).collect())
+}
+
 /// The program to run for `name`. On Windows a bare name like
 /// `pyright-langserver` or `claude` may be an npm shim (`.cmd`), which
 /// `Command::new` won't find on its own (it only adds `.exe`), so look it up
@@ -62,6 +77,14 @@ pub fn which(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminals_run_the_shell_you_chose() {
+        assert_eq!(shell(" "), default_shell());
+        assert_eq!(shell("/bin/bash"), ("/bin/bash".into(), vec!["-l".into()]));
+        assert_eq!(shell(r"C:\Program Files\PowerShell\7\pwsh.exe").1, ["-NoLogo"]);
+        assert!(shell(r"C:\Windows\System32\cmd.exe").1.is_empty());
+    }
 
     #[test]
     fn web_paths_use_forward_slashes() {
