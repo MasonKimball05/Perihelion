@@ -5,13 +5,12 @@
 
 import { historyField } from "@codemirror/commands";
 import { EditorState, type EditorStateConfig } from "@codemirror/state";
-import { basename, renamePath } from "../api";
+import { basename } from "../api";
 import { repathBookmarks } from "../bookmarks";
 import { repathBreakpoints } from "../debug/breakpoints";
 import { getState, update, type Tab } from "../store";
 import { repathRecent } from "../recentFiles";
-import { bumpFs, newTabId, repathClosed } from "../workspace";
-import { invalidateFileCache } from "../ui/Palette";
+import { newTabId, repathClosed } from "../workspace";
 import { keepPosition } from "../session";
 import { diskTextOf, rememberDiskText } from "./diskSync";
 import { replaceTab } from "./groups";
@@ -54,14 +53,6 @@ export async function swapTabs(swaps: { id: string; path: string; patch?: Partia
     ...(s.active && next.has(s.active) ? { active: next.get(s.active)!.id } : {}),
   }));
   for (const end = Date.now() + 1000; Date.now() < end && waiting.some((id) => !editors.has(id)); ) await new Promise((r) => setTimeout(r, 10));
-}
-
-/** Renames or moves a file or folder, and everything open in it. */
-export async function moveFile(from: string, to: string) {
-  await renamePath(from, to);
-  await followMove(from, to);
-  invalidateFileCache();
-  bumpFs();
 }
 
 /** Call after `from` (a file or a folder) has become `to` on disk. */

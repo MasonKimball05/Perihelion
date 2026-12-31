@@ -133,7 +133,7 @@ const editor: IdeEditor = {
     const tab = getState().tabs.find((t) => t.kind === "file" && t.path === path);
     if (!tab) return false;
     await saveTab(tab.id);
-    return true;
+    return !getState().tabs.some((t) => t.id === tab.id && t.kind === "file" && t.dirty);
   },
   showDiff: (tabName, path, newText) =>
     new Promise((resolve) => {

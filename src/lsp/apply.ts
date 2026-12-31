@@ -88,7 +88,7 @@ const rel = (path: string) => relativePath(getState().root, path);
  * it targets a version of an open file that has changed since, or would
  * rename or delete a file with unsaved changes.
  */
-export async function applyWorkspaceEdit(edit: WorkspaceEdit | null): Promise<AppliedEdit> {
+export async function applyWorkspaceEdit(edit: WorkspaceEdit | null, { undoKey = true } = {}): Promise<AppliedEdit> {
   const ops = workspaceEditOps(edit);
   const { edits, files } = summarizeOps(ops);
 
@@ -137,8 +137,8 @@ export async function applyWorkspaceEdit(edit: WorkspaceEdit | null): Promise<Ap
       await settle(events.map((e) => ({ ...e })));
       return problems;
   };
-  // Remember it for ⌘Z when it spans files.
-  if (files > 1 && undos.length) {
+  // Remember it for ⌘Z when it spans files. (Not when it's half of something ⌘Z wouldn't undo: `undoKey`.)
+  if (undoKey && files > 1 && undos.length) {
     const after = new Map<string, Text>();
     for (const op of ops) {
       if (op.kind !== "edit") continue;

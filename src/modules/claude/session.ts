@@ -157,8 +157,9 @@ export function stop() {
   if (state.phase !== "idle") set({ phase: "idle" });
 }
 
-function onOutput(data: string) {
-  term?.write(data);
+function onOutput(data: string, done: () => void) {
+  if (term) term.write(data, done);
+  else done();
   lastOutput = Date.now();
   // When Claude goes quiet after working, it may have edited files.
   clearTimeout(idleTimer);

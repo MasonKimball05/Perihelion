@@ -90,7 +90,7 @@ export function FileEditor({ tab, active, focused = true }: { tab: FileTab; acti
           // With autoSave "onFocusChange", leaving the editor saves it.
           blur: () => {
             const t = getState().tabs.find((x) => x.id === tab.id);
-            if (getState().settings.autoSave === "onFocusChange" && !nowhere && t?.kind === "file" && t.dirty) saveTab(tab.id);
+            if (getState().settings.autoSave === "onFocusChange" && !nowhere && t?.kind === "file" && t.dirty) void saveTab(tab.id, { auto: true });
           },
           scroll: (_e, v) => recordScroll(tab.id, v),
         }),

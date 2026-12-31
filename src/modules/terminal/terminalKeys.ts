@@ -5,14 +5,13 @@
 import type { Terminal } from "@xterm/xterm";
 import { eventToBinding, terminalKey } from "../../keys";
 
-/** `more` is what else to do with a key, by its name ("Mod-f"). */
-export function usePerihelionKeys(term: Terminal, more: Record<string, () => void> = {}) {
+/** `more` is what else to do with a key, by its name ("Mod-f"). One that returns false leaves the key to the terminal. */
+export function usePerihelionKeys(term: Terminal, more: Record<string, () => unknown> = {}) {
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
     const stroke = eventToBinding(e);
-    if (more[stroke]) {
+    if (more[stroke] && more[stroke]() !== false) {
       e.preventDefault();
-      more[stroke]();
       return false;
     }
     const does = terminalKey(stroke, term.hasSelection());

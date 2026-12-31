@@ -4,7 +4,7 @@
 // split it. (Pointer events, not HTML drag-and-drop, which the webview
 // shares with dropping files from Finder.)
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { relativePath } from "../api";
 import { isWindows } from "../platform";
@@ -22,6 +22,7 @@ import { closeTab, keepTab, pinTab } from "../workspace";
 import { Boundary } from "./Boundary";
 import { Icon, ICONS } from "./Icon";
 import { FileIcon } from "./FileIcon";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { Breadcrumbs } from "./Breadcrumbs";
 import "./editorGroups.css";
 import { allCommands, keyText, runCommand, withKey } from "../commands";
@@ -77,19 +78,6 @@ function GroupView({ group, focused, multi }: { group: EditorGroup; focused: boo
 function TabBar({ group, tabs }: { group: EditorGroup; tabs: Tab[] }) {
   const diagnostics = useStore((s) => s.diagnostics);
   const [menu, setMenu] = useState<{ x: number; y: number; tab: Tab } | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", close);
-    };
-  }, [menu]);
   if (!tabs.length) return <div className="tabbar empty" />;
   return (
     <div className="tabbar" role="tablist" data-tabbar={group.id}>
@@ -175,7 +163,6 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
   const others = tabsToClose(order, tab.id, "others", dirty, pinned).length;
   const left = tabsToClose(order, tab.id, "left", dirty, pinned).length;
   const file = pathOnDisk(tab);
-  type MenuItem = [string, () => unknown, boolean?] | "-";
   const items: MenuItem[] = [
     ...(tab.kind === "file" && tab.preview ? ([["Keep Open", () => keepTab(tab.id)]] as MenuItem[]) : []),
     [tab.pinned ? "Unpin" : "Pin", () => pinTab(tab.id)],
@@ -197,29 +184,7 @@ function TabMenu({ x, y, tab, group, tabs, onClose }: { x: number; y: number; ta
         ] as MenuItem[])
       : []),
   ];
-  // Keep it on screen near the right and bottom edges.
-  const style = { left: Math.min(x, innerWidth - 230), top: Math.min(y, innerHeight - items.length * 30 - 20) };
-  return (
-    <div className="context-menu" role="menu" style={style} onMouseDown={(e) => e.stopPropagation()}>
-      {items.map((it, i) =>
-        it === "-" ? (
-          <div key={i} className="context-sep" role="separator" />
-        ) : (
-          <button
-            key={it[0]}
-            role="menuitem"
-            disabled={it[2] === false}
-            onClick={() => {
-              onClose();
-              void it[1]();
-            }}
-          >
-            {it[0]}
-          </button>
-        ),
-      )}
-    </div>
-  );
+  return <ContextMenu x={x} y={y} items={items} onClose={onClose} />;
 }
 
 type Drop = { kind: "tab"; group: string; index: number; el: Element } | { kind: "group"; group: string; el: Element } | { kind: "split"; group: string; el: Element };

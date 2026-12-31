@@ -74,7 +74,7 @@ describe("setJsoncValue: adding", () => {
   it("creates missing parent objects", () => {
     const out = setSettingInText(MINE, ["terminal", "fontSize"], 15);
     expect(out).toContain('"terminal": { "fontSize": 15 }');
-    expect(parseSettings(out).terminal).toEqual({ fontSize: 15, shell: "" }); // deep-merged with defaults
+    expect(parseSettings(out).terminal).toEqual({ fontSize: 15, shell: "", marks: true }); // deep-merged with defaults
   });
 
   it("turns a language server off with null, in the template, keeping the examples", () => {

@@ -41,6 +41,8 @@ export interface Settings {
   snoozeAfter: number;
   /** Renaming an HTML or JSX tag renames its other half. */
   linkedTags: boolean;
+  /** Renaming or moving a file updates the imports that name it. */
+  updateImports: boolean;
   /** Tab expands Emmet abbreviations: "ul>li*3" in HTML and JSX, "m10" in CSS. */
   emmet: boolean;
   wordWrap: boolean;
@@ -88,9 +90,10 @@ export interface Settings {
    * (⌘⇧X → Languages) are added automatically; `"ruff": null` turns one off.
    */
   languageServers: Record<string, LanguageServer | null>;
-  terminal: { fontSize: number; shell: string };
-  /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers; `reviewModel` reviews your changes. */
-  claude: { command: string; quickModel: string; reviewModel: string };
+  /** `marks`: each command gets a mark that says how it ended (zsh and bash; src-tauri/src/shell_marks.rs). */
+  terminal: { fontSize: number; shell: string; marks: boolean };
+  /** The Claude module: `command` is the Claude Code CLI; `quickModel` answers quick Explain popovers; `reviewModel` reviews your changes; `editModel` edits in place. */
+  claude: { command: string; quickModel: string; reviewModel: string; editModel: string };
   /**
    * The Local AI module: a model run by Ollama. `host` is where Ollama listens
    * (another machine works too, e.g. over Tailscale); `contextLength` is
@@ -125,6 +128,7 @@ export const DEFAULT_SETTINGS: Settings = {
   detectIndentation: true,
   showWhitespace: "selection",
   linkedTags: true,
+  updateImports: true,
   emmet: true,
   lowMemory: false,
   snoozeAfter: 15,
@@ -152,8 +156,8 @@ export const DEFAULT_SETTINGS: Settings = {
     // Installing basedpyright from ⌘⇧X → Languages replaces it.
     python: { command: "pyright-langserver", args: ["--stdio"] },
   },
-  terminal: { fontSize: 13, shell: "" },
-  claude: { command: "claude", quickModel: "haiku", reviewModel: "sonnet" },
+  terminal: { fontSize: 13, shell: "", marks: true },
+  claude: { command: "claude", quickModel: "haiku", reviewModel: "sonnet", editModel: "sonnet" },
   localAi: { host: "http://localhost:11434", model: "qwen3-coder:30b", contextLength: 0, approve: "ask", askFor: "", skipFor: "", maxToolCalls: 30, checkCommand: "", testCommand: "", inlineModel: "qwen2.5-coder:1.5b", embedModel: "nomic-embed-text" },
   repos: { root: "" },
   updates: { check: true, installOnQuit: false },

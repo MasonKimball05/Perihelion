@@ -21,6 +21,11 @@ and every shortcut can be changed in Settings (⌘,).
 - File explorer with git colours and each language's own icon: inline new,
   rename (F2), duplicate, drag to another folder (with Undo), move to Trash
   (⌘⌫). Open tabs follow a file that moves, unsaved edits and undo included
+- **Several files at once**: ⌘-click or ⇧-click (⇧↑ / ⇧↓ from the keyboard), then
+  drag, copy, cut, paste or trash them together
+- **Imports follow** a file or folder renamed or moved in the explorer, for
+  language servers that offer it (TypeScript's does; Go's and Python's don't) while
+  one is running, which it is when one of the project's files is open
 - **New file** (⌘N) without a name until you save it, **Save As** (⇧⌘S), and
   **reopen a closed tab** (⇧⌘T)
 - **Go Back / Go Forward** (⌃- and ⌃⇧-, or a mouse's side buttons) through the
@@ -46,6 +51,9 @@ and every shortcut can be changed in Settings (⌘,).
 - **Indentation** follows the project's `.editorconfig` (also line endings,
   trailing spaces and the last line), then what the file already uses, then your
   settings. **Spaces and tabs** show in selected text, or everywhere
+- **Edit in place** (⌥⌘I): pick lines, say what should change, and accept or
+  reject the new version right there, from Claude or the local model (see Claude
+  below)
 - **Tags**: renaming an HTML or JSX tag renames its other half
 - **Pinned tabs** (⌘K ⇧Return) stay in front, and closing the others leaves them
 - **Bookmarks**: ⌥⌘K marks a line, ⌥⌘L and ⌥⌘J go to the next and previous one
@@ -213,7 +221,10 @@ and every shortcut can be changed in Settings (⌘,).
   listed. Saving reloads the page (after Django's runserver restarts on a .py
   save); a saved .css file swaps in without a reload
 - Integrated terminal (your real login shell, several at once, side by side with
-  ⌃⇧5). ⌘F finds text in one: Return goes to older matches, ⇧Return to newer
+  ⌃⇧5). ⌘F finds text in one: Return goes to older matches, ⇧Return to newer.
+  In zsh and bash, a dot beside each command says how it ended and how long
+  it took, ⌘↑ / ⌘↓ step between commands, and the list shows which terminals are
+  busy (`src-tauri/src/shell_marks.rs`; your own startup files all still run)
 
 ### Making it yours
 
@@ -519,10 +530,16 @@ exits, Perihelion re-reads the explorer and git status (so Source Control lists
 what it changed) and reloads open tabs that changed on disk and have no
 unsaved edits.
 
+**Edit in place** (⌥⌘I, or the editor menu; `src/modules/edit-here/`) runs
+Claude with the same read-only tools and `editModel`, or asks the local model.
+The answer is only text: the lines that would go are shown red and the new ones
+green below them, and nothing changes in the file until you accept, as one step
+⌘Z takes back.
+
 Settings:
 
 ```jsonc
-"claude": { "command": "claude", "quickModel": "haiku" }
+"claude": { "command": "claude", "quickModel": "haiku", "editModel": "sonnet" }
 ```
 
 If `claude` isn't found or isn't logged in (`claude auth status`), the view

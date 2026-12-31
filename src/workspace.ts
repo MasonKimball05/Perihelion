@@ -26,7 +26,8 @@ import { lspManager } from "./lsp/manager";
 import { editorText, withLineEndings } from "./backupText";
 import { styleOf } from "./editor/fileIndent";
 import { asProjectWants } from "./editor/editorconfig";
-import { diskTextOf, editorConfigChanged, forgetDiskText, rememberDiskText } from "./editor/diskSync";
+import { diskTextOf, editorConfigChanged, forgetDiskText, inTurn, lookAtDisk, rememberDiskText } from "./editor/diskSync";
+import { maySave } from "./editor/saveGuard";
 import { swapTabs } from "./editor/follow";
 import { isUntitled, untitledPath } from "./editor/untitled";
 import { recordVersions } from "./history";
@@ -353,12 +354,30 @@ export async function saveFocused() {
   await saveTab();
 }
 
-export async function saveTab(id = getState().active, { utf8 = false } = {}): Promise<void> {
+/** `auto` is a save you didn't ask for (auto save): it never replaces or brings back anything. */
+export async function saveTab(id = getState().active, how: { utf8?: boolean; auto?: boolean } = {}): Promise<void> {
   const tab = getState().tabs.find((t) => t.id === id);
-  const view = id ? editors.get(id) : undefined;
-  if (!tab || tab.kind !== "file" || !view) return;
+  if (!tab || tab.kind !== "file" || !editors.has(tab.id)) return;
   if (isUntitled(tab.path)) return saveAs(tab.id);
   if (tab.readOnly) return toast("This file is read-only in Perihelion.", "error");
+  await inTurn(tab.path, () => writeTab(tab.id, how));
+}
+
+async function writeTab(id: string, { utf8 = false, auto = false }): Promise<void> {
+  const find = () => getState().tabs.find((t) => t.id === id);
+  // What's there may be newer than what was opened, and nobody may have said so:
+  // only the open folder is watched.
+  const opened = find();
+  if (opened?.kind === "file" && diskTextOf(opened.path) !== undefined) await lookAtDisk(opened.path);
+  const tab = find();
+  const view = editors.get(id);
+  if (tab?.kind !== "file" || !view) return;
+  const may = maySave(tab, auto);
+  if (may === "ask") {
+    update({ active: tab.id });
+    return toast(`${tab.title} wasn't saved: it changed on disk. Choose which version to keep, above the text.`, "error");
+  }
+  if (may === "wait") return;
   for (const hook of beforeSave.values()) await hook(tab.path, view).catch((e) => console.warn("before-save hook failed:", e));
   const style = await styleOf(tab.path);
   let text = view.state.doc.toString();

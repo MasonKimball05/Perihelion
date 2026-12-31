@@ -42,10 +42,14 @@ now, or what no longer goes wrong. Tests check the format.
 + **Emmet:** type `ul>li*3` and press Tab in HTML or JSX, or `m10` in CSS. *Settings → Emmet abbreviations* turns it off.
 + **Bookmarks:** ⌥⌘K marks a line, ⌥⌘L and ⌥⌘J step through them in every file, and *Go → Bookmarks* lists them. They're
   there again when you reopen the folder.
++ **Edit in place:** pick some lines, press ⌥⌘I and say what should change. The new version shows right there, for you to
+  accept or reject. Claude writes it, or your local model.
 ! Quitting, closing a window or reloading it with unsaved files asks first.
 ! A file with Windows line endings keeps them when you save.
 ! Renaming a file or folder keeps its open tabs, with their unsaved edits and undo history.
 ! If a save fails, the file still counts as unsaved.
+! Saving never replaces a version of the file you haven't seen. If another program changed it, Perihelion asks which to
+  keep, also for files outside the open folder. Auto save leaves such a file alone, and doesn't bring back a deleted one.
 ! Saving a file that's a link changes the file it points to, instead of replacing the link.
 
 ## Files & Search
@@ -53,11 +57,16 @@ now, or what no longer goes wrong. Tests check the format.
 + **Choose which files to search:** the … button in the search box takes patterns such as `*.ts` or `src/ui`, to look only
   there or to leave them out. It works for Replace too.
 + **In the explorer,** drag files and folders to move them, F2 to rename, ⌘⌫ to move to the Trash, and *Duplicate* in the menu.
++ **Several files at once:** ⌘-click or ⇧-click to pick them, then drag them, move them to the Trash, or copy, cut and paste
+  them into another folder.
++ **Imports follow a file you rename or move** in the explorer, in JavaScript and TypeScript. One Undo puts it all back.
+  *Settings → Update imports when a file moves* turns it off.
 + **Recent files:** ⌘P with nothing typed lists the files you were in, newest first.
 + **Compare** two files, a file or a selection with the clipboard (⌘K C), or your edits with the saved file (⌘K D). It's in
   the File menu, and the menu of a file or tab.
 ~ Search shows every match on a line, not just the first.
 ! A file's name can be changed from `Readme` to `README`.
+! Menus stay inside the window, and close when you click elsewhere or press Escape.
 + **Home screen:** *File → Close Folder* shows your recent folders with their branch, changes and last commit. *Settings →
   At startup* makes Perihelion start there.
 + **Go to Symbol:** ⇧⌘O for this file and ⌘T for the whole project, or type `@` or `#` in Go to File. Moving through this
@@ -69,16 +78,22 @@ now, or what no longer goes wrong. Tests check the format.
 ## Code Intelligence
 + **ESLint:** the project's own rules, marked as you type, with its fixes. Install it from *Extensions → Languages*; it uses
   the ESLint in your project.
+! Go and other languages notice when a file you don't have open changes, such as after switching branches.
 + **Peek Implementation** (⇧⌘F12) shows what implements an interface or method without leaving the file.
 
 ## Git
 + **Review changes:** Claude reads what you're about to commit and lists the problems it finds. Click one to go to it.
+! Committing in a terminal updates the colors in the explorer when the folder is inside a bigger repository, or a worktree.
 
 ## Terminal
++ **See how each command went:** a dot beside it is green if it worked and red if it didn't, and says how long it took.
+  ⌘↑ and ⌘↓ step from command to command, and the list of terminals shows which are busy. It works in zsh and bash;
+  *Settings → Terminal → Mark commands* turns it off.
 + **Find in the terminal** with ⌘F: every match is marked, starting from the newest.
 + **Terminals side by side:** ⌃⇧5, or the split button beside the list, opens another in the same folder.
 + **Open in Umbra** opens a folder in the Umbra terminal: from the Terminal menu, a folder's menu in the explorer, or
   beside the terminal tabs. It shows when Umbra is installed.
+! A program that prints very fast no longer loses part of its output, and Ctrl-C stops it at once.
 ! Pasting a lot into a program that's busy no longer freezes Perihelion.
 ! *Settings → Terminal → Shell* is the shell new terminals run. It was saved, but not used.
 

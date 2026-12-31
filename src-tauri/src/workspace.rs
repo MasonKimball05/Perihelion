@@ -125,6 +125,12 @@ pub fn create(path: &Path, dir: bool) -> Result<(), String> {
 
 /// Copies a file, or a folder and everything in it. Links stay links.
 pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    // Into a folder of its own, it would keep finding more to copy.
+    if let (Ok(from), Some(Ok(parent))) = (fs::canonicalize(from), to.parent().map(fs::canonicalize)) {
+        if parent.starts_with(&from) {
+            return Err("a folder can't be copied into itself".into());
+        }
+    }
     if fs::symlink_metadata(to).is_ok() {
         return Err(format!("{} already exists", to.display()));
     }
@@ -497,6 +503,9 @@ mod tests {
         #[cfg(unix)]
         assert!(fs::symlink_metadata(p("a copy/link")).unwrap().file_type().is_symlink());
         assert!(copy(&p("a/b/c.txt"), &p("a copy/b/c.txt")).is_err());
+        assert!(copy(&p("a"), &p("a/b/a")).is_err());
+        assert!(copy(&p("a"), &p("a/a")).is_err());
+        assert_eq!(fs::read_dir(p("a/b")).unwrap().count(), 1);
     }
 
     #[test]

@@ -2,7 +2,7 @@ import { history, undo } from "@codemirror/commands";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
 import { EditorState, type Extension } from "@codemirror/state";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { linkedTags } from "./linkedTags";
 
 /** An editor's state with the cursor at the "|", and what typing does to it. */
@@ -30,6 +30,10 @@ function at(text: string, language: Extension, more: Extension = []) {
 
 describe("renaming a tag", () => {
   const jsx = javascript({ jsx: true, typescript: true });
+  // An editor gives parsing 20 ms at a time, and a parser's first run on a busy computer can take longer.
+  beforeAll(() => {
+    for (let i = 0; i < 20; i++) for (const l of [html(), jsx]) l.language.parser.parse("const a = <Foo x={1}><b>y</b></Foo>;");
+  });
   it("renames its other half, from either end", () => {
     expect(at("<div|><p>x</p></div>", html()).type("s").text()).toBe("<divs><p>x</p></divs>");
     expect(at("<ul><li>x</li|></ul>", html()).back(2).type("p").text()).toBe("<ul><p>x</p></ul>");

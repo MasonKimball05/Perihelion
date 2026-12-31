@@ -1,8 +1,8 @@
-// Dragging a file or folder in the tree onto another folder. Pointer events
+// Dragging files or folders in the tree onto another folder. Pointer events
 // rather than HTML drag and drop, as with tabs (ui/EditorGroups.tsx).
 
 import { dirname } from "../../api";
-import { canMoveInto } from "../../editor/movedPath";
+import { movesInto } from "./selection";
 
 const OPEN_AFTER_MS = 700;
 
@@ -26,7 +26,7 @@ function folderAt(x: number, y: number, root: string): { dir: string; el: Elemen
   return { dir, el: tree.querySelector(`[data-path="${CSS.escape(dir)}"]`) ?? tree };
 }
 
-export function startTreeDrag(e: React.PointerEvent, path: string, name: string, { root, onDrop, onHover }: Handlers) {
+export function startTreeDrag(e: React.PointerEvent, paths: string[], name: string, { root, onDrop, onHover }: Handlers) {
   if (e.button !== 0) return;
   const { clientX: x0, clientY: y0 } = e;
   let ghost: HTMLDivElement | null = null;
@@ -35,7 +35,7 @@ export function startTreeDrag(e: React.PointerEvent, path: string, name: string,
   let timer: ReturnType<typeof setTimeout> | undefined;
   const target = (ev: PointerEvent) => {
     const f = folderAt(ev.clientX, ev.clientY, root);
-    return f && canMoveInto(path, f.dir) ? f : null;
+    return f && movesInto(paths, f.dir) ? f : null;
   };
   const move = (ev: PointerEvent) => {
     if (!ghost) {

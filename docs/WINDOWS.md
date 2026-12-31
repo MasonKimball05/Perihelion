@@ -47,6 +47,7 @@ about 20 seconds. Remove `CARGO_TARGET_DIR` again with
 | `src-tauri/src/platform.rs` (new) | `web_path()`: paths handed to the webview use `/`, without the `\\?\` prefix; `default_shell()`; `program()` | The frontend joins and compares paths with `/` everywhere. Windows accepts `/` in paths, so they still work when they come back |
 | `workspace.rs`, `watcher.rs`, `scm.rs`, `repos/mod.rs`, `lib.rs` (`paths`) | Paths go through `web_path` | Explorer, search hits, file-watch events, git status and the start-up folder |
 | `pty.rs` | Terminals start PowerShell 7 (`pwsh`) if installed, else Windows PowerShell, with `-NoLogo` | There's no `$SHELL` or `zsh -l` on Windows |
+| `shell_marks.rs` | Does nothing on Windows, so commands there have no dots, and Ctrl+↑ / Ctrl+↓ go to the shell | It's written for zsh and bash; PowerShell needs its own |
 | `shell_env.rs` | On Windows, skip asking a login shell for PATH; just add `node_modules/.bin` (with `;`) | Windows apps already get the full PATH |
 | `sessions.rs` (`pty_cwd`) | Returns nothing on Windows | It uses `lsof`. A restored terminal opens in the folder it started in instead of where you `cd`'d |
 | `hunks.rs` (`work_mode`) | On Windows, uses git's recorded mode instead of the executable bit | Windows has no executable bit |

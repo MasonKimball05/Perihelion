@@ -47,6 +47,28 @@ pub fn should_report(root: &Path, path: &Path) -> bool {
     }
 }
 
+/// What just happened to `path`, in a language server's numbers: 1 created, 2
+/// changed, 3 deleted. The events themselves can't say: macOS merges them, and
+/// a save that renames a new file into place looks like both.
+pub fn change_kind(path: &Path) -> u8 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return 3 };
+    let new = meta.created().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(5));
+    if new { 1 } else { 2 }
+}
+
+/// The repository's own folder when it isn't `root/.git` (`root` is a folder
+/// inside a repository, or a linked worktree): it needs watching too, for commits.
+fn git_dir_elsewhere(root: &Path) -> Option<PathBuf> {
+    let git = root.ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+    if git.is_dir() {
+        return (git.parent() != Some(root)).then_some(git);
+    }
+    // A worktree's .git is a file that says where: "gitdir: /repo/.git/worktrees/x".
+    let text = std::fs::read_to_string(&git).ok()?;
+    let dir = git.parent()?.join(text.strip_prefix("gitdir:")?.trim());
+    std::fs::canonicalize(dir).ok()
+}
+
 #[derive(Clone, Serialize)]
 struct FsChanged {
     root: String,
@@ -90,6 +112,10 @@ impl Watchers {
         })
         .map_err(|e| e.to_string())?;
         watcher.watch(&real, RecursiveMode::Recursive).map_err(|e| e.to_string())?;
+        let git = git_dir_elsewhere(&real);
+        if let Some(g) = &git {
+            let _ = watcher.watch(g, RecursiveMode::NonRecursive);
+        }
 
         let target = owner.to_string();
         let root_s = root.to_string();
@@ -107,8 +133,14 @@ impl Watchers {
                         Err(mpsc::RecvTimeoutError::Disconnected) => return,
                     }
                 }
+                // A commit in a repository kept elsewhere is reported as if it were in root/.git.
+                let as_ours = |p: PathBuf| match &git {
+                    Some(g) if p.parent() == Some(g) => real.join(".git").join(p.file_name().unwrap_or_default()),
+                    _ => p,
+                };
                 let paths: Vec<String> = batch
                     .into_iter()
+                    .map(as_ours)
                     .filter(|p| should_report(&real, p))
                     .map(|p| crate::platform::web_path(shown.join(p.strip_prefix(&real).unwrap_or(&p))).trim_end_matches('/').to_string())
                     .collect();
@@ -178,6 +210,29 @@ mod tests {
         // A nested repo's HEAD is still a HEAD; one in node_modules isn't.
         assert!(ok("/ws/vendor/lib/.git/HEAD"));
         assert!(!ok("/ws/node_modules/x/.git/HEAD"));
+    }
+
+    #[test]
+    fn finds_a_repository_kept_elsewhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir_all(repo.join(".git/worktrees/w")).unwrap();
+        std::fs::create_dir_all(repo.join("app/web")).unwrap();
+        std::fs::create_dir_all(repo.join("tree/src")).unwrap();
+        std::fs::write(repo.join("tree/.git"), "gitdir: ../.git/worktrees/w\n").unwrap();
+        assert_eq!(git_dir_elsewhere(&repo), None); // watched with the folder
+        assert_eq!(git_dir_elsewhere(&repo.join("app/web")), Some(repo.join(".git")));
+        assert_eq!(git_dir_elsewhere(&repo.join("tree")), Some(repo.join(".git/worktrees/w")));
+        assert_eq!(git_dir_elsewhere(&repo.join("tree/src")), Some(repo.join(".git/worktrees/w")));
+    }
+
+    #[test]
+    fn says_what_happened_to_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        assert_eq!(change_kind(&file), 3);
+        std::fs::write(&file, "a").unwrap();
+        assert_eq!(change_kind(&file), 1);
     }
 
     #[test]

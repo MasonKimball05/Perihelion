@@ -208,6 +208,12 @@ html[data-os="windows"] .titlebar { padding-left: 10px; }
 .terminal-item.beside { box-shadow: inset 2px 0 0 var(--border); }
 .terminal-title { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-title svg { color: var(--accent); flex-shrink: 0; fill: currentColor; }
+.terminal-dot { flex-shrink: 0; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+.terminal-dot.failed { background: var(--error); }
+/* Beside the command, in the space left of the text. */
+.command-mark::before { content: ""; position: absolute; left: -10px; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--added); }
+.command-mark.failed::before { background: var(--error); }
+.command-mark.stopped::before { background: var(--muted); }
 .terminal-item .icon-btn { visibility: hidden; min-width: 22px; height: 22px; }
 .terminal-item:hover .icon-btn, .terminal-item:focus-within .icon-btn { visibility: visible; }
 .new-term { align-self: flex-start; margin: 2px 0 0 4px; }
@@ -243,7 +249,9 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 .tree { flex: 1; overflow: auto; padding: 0 6px 20px; }
 .tree-row { display: flex; align-items: center; gap: 4px; height: 26px; padding-right: 8px; border-radius: var(--r-row); cursor: pointer; white-space: nowrap; user-select: none; font-size: 13px; }
 .tree-row:hover { background: var(--hover); }
+.tree-row.cut { opacity: 0.5; }
 .tree-row.selected { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--text); }
+.tree-row.picked { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .twisty { width: 14px; display: grid; place-items: center; color: var(--muted); transition: transform 0.12s ease-out; flex-shrink: 0; }
 .twisty.open { transform: rotate(90deg); }
@@ -256,6 +264,7 @@ button.status-item:hover { background: var(--hover); color: var(--text); }
 .git-dir > .tree-name::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 7px; border-radius: 50%; background: var(--modified); }
 .tree-row.editing input { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 0; box-shadow: 0 0 0 1.5px var(--accent); background: var(--bg); border-radius: 5px; outline: none; }
 .context-menu {
+  max-height: calc(100vh - 8px); overflow-y: auto;
   position: fixed; z-index: 50; min-width: 200px; padding: 5px; background: var(--raised); border-radius: 10px;
   box-shadow: var(--shadow-pop); display: flex; flex-direction: column;
 }

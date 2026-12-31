@@ -8,6 +8,7 @@ import { timeAgo } from "../repos/flags";
 import type { ScmStatus } from "./state";
 import { openRebaseEditor } from "./RebaseEditor";
 import { pressable } from "../../ui/pressable";
+import { ContextMenu } from "../../ui/ContextMenu";
 import {
   abortOp,
   applyStash,
@@ -204,24 +205,12 @@ function BranchRow({ b, busy }: { b: Branch; busy: boolean }) {
         </span>
       </div>
       {menu && (
-        <>
-          <div className="git-menu-catch" onClick={() => setMenu(null)} />
-          <div className="context-menu" style={{ left: menu.x, top: menu.y }}>
-            {actions.map(([label, run, disabled]) => (
-              <button
-                key={label}
-                disabled={disabled || busy}
-                className={label.startsWith("Delete") ? "danger" : ""}
-                onClick={() => {
-                  setMenu(null);
-                  run();
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </>
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={actions.map(([label, run, disabled]) => [label, run, !disabled && !busy, label.startsWith("Delete")])}
+          onClose={() => setMenu(null)}
+        />
       )}
     </>
   );

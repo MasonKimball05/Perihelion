@@ -22,13 +22,18 @@ import { Outline } from "../symbols/Outline";
 import { pressable } from "../../ui/pressable";
 import { eventToBinding, isMac } from "../../keys";
 import { copyName, movedPath } from "../../editor/movedPath";
-import { moveFile } from "../../editor/follow";
+import { moveFiles, type Move } from "../../editor/moveFiles";
+import { ContextMenu, type MenuItem } from "../../ui/ContextMenu";
+import { between, copyInto, movesInto, nameOf, topMost } from "./selection";
 import { startTreeDrag } from "./drag";
 import "./explorer.css";
 
 /** Keys a row in the tree handles itself (see ownsKey in commands.ts). */
 const TRASH_KEY = isMac ? "Mod-Backspace" : "Delete";
-const ROW_KEYS = `F2 ${TRASH_KEY}`;
+const ROW_KEYS = `F2 ${TRASH_KEY} Mod-c Mod-x Mod-v Shift-ArrowDown Shift-ArrowUp`;
+
+/** Files copied or cut in the explorer, for its own Paste. The system's clipboard isn't touched. */
+let held: { paths: string[]; cut: boolean } | null = null;
 
 type Editing = { kind: "file" | "folder"; parent: string } | { kind: "rename"; path: string };
 
@@ -47,6 +52,10 @@ export function Explorer() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entry: Entry } | null>(null);
+  /** Rows picked with ⌘ or Shift, to act on together. */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  const [cut, setCut] = useState<readonly string[]>(held?.cut ? held.paths : []);
 
   // The row to focus once the tree shows it, so the keyboard keeps its place.
   const focusNext = useRef<string | null>(null);
@@ -69,6 +78,7 @@ export function Explorer() {
     }
     setExpanded(new Set([root, ...saved]));
     setChildren(new Map());
+    setPicked(new Set());
   }, [root]);
 
   // (Re)load every expanded folder whenever the file system may have changed.
@@ -161,24 +171,104 @@ export function Explorer() {
     );
   }
 
-  /** Renames or moves it. Its open tabs and open folders come along. */
-  const relocate = async (from: string, to: string) => {
-    await moveFile(from, to);
-    setExpanded((old) => new Set([...old].map((d) => movedPath(d, from, to))));
+  /** Renames or moves them. Their open tabs, open folders and the imports that name them come along. */
+  const relocate = async (moves: Move[]) => {
+    const follow = (back: boolean) => (paths: ReadonlySet<string>) =>
+      new Set([...paths].map((p) => moves.reduce((at, m) => (back ? movedPath(at, m.to, m.from) : movedPath(at, m.from, m.to)), p)));
+    const moved = await moveFiles(moves);
+    setExpanded(follow(false));
+    setPicked(follow(false));
+    const undo = async () => {
+      const problems = await moved.undo();
+      setExpanded(follow(true));
+      setPicked(follow(true));
+      if (problems.length) toast(`Put back, except: ${problems.join("; ")}`, "error");
+    };
+    return { also: moved.also, undo: { label: "Undo", run: () => void undo() } };
   };
 
-  const moveInto = async (entry: Entry, dir: string) => {
-    const to = joinPath(dir, entry.name);
+  const moveInto = async (paths: string[], dir: string) => {
+    const moves = movesInto(paths, dir);
+    if (!moves) return;
     try {
-      await relocate(entry.path, to);
+      const { also, undo } = await relocate(moves);
       setExpanded((old) => new Set(old).add(dir));
-      toast(`Moved ${entry.name} to ${dir === root ? basename(root) : api.relativePath(root, dir)}`, "info", {
-        label: "Undo",
-        run: () => relocate(to, entry.path).catch((err) => toast(String(err), "error")),
-      });
+      toast(`Moved ${nameOf(moves.map((m) => m.from))} to ${dir === root ? basename(root) : api.relativePath(root, dir)}${also}`, "info", undo);
     } catch (err) {
-      toast(String(err), "error");
+      toast(`Nothing was moved: ${err instanceof Error ? err.message : err}`, "error");
     }
+  };
+
+  // ---------------- several at once ----------------
+
+  /** The rows on screen, top to bottom. */
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".explorer .tree [data-path]")].map((r) => r.dataset.path!);
+  /** What an action on this row is about: everything picked, if it's one of them. */
+  const targets = (path: string): string[] => {
+    if (!picked.has(path)) return [path];
+    return topMost(rows().filter((r) => picked.has(r))); // not what a closed folder hides
+  };
+  const pickRow = (path: string) => (anchor.current = path, setPicked(new Set([path])));
+
+  const click = (ev: React.MouseEvent, e: Entry) => {
+    if (ev.shiftKey) return setPicked(new Set(between(rows(), anchor.current, e.path)));
+    if (isMac ? ev.metaKey : ev.ctrlKey) {
+      anchor.current = e.path;
+      return setPicked((old) => {
+        const next = new Set(old);
+        if (!next.delete(e.path)) next.add(e.path);
+        return next;
+      });
+    }
+    pickRow(e.path);
+    if (e.isDir) toggle(e.path);
+    else void openFile(e.path, undefined, { preview: true });
+  };
+
+  const extend = (row: HTMLElement, step: 1 | -1) => {
+    const all = rows();
+    const next = all[all.indexOf(row.dataset.path!) + step];
+    if (!next) return;
+    if (anchor.current === null || !picked.has(row.dataset.path!)) anchor.current = row.dataset.path!;
+    setPicked(new Set(between(all, anchor.current, next)));
+    document.querySelector<HTMLElement>(`.explorer [data-path="${CSS.escape(next)}"]`)?.focus();
+  };
+
+  const hold = (paths: string[], cutting: boolean) => {
+    if (paths.some(isRemote)) return toast("Copying files works in folders on this computer.");
+    held = { paths, cut: cutting };
+    setCut(cutting ? paths : []);
+    toast(`${cutting ? "Cut" : "Copied"} ${nameOf(paths)}. Paste in a folder here.`);
+  };
+
+  const paste = async (onto: string) => {
+    if (!held || isRemote(onto)) return;
+    const { paths, cut: cutting } = held;
+    if (cutting) {
+      held = null;
+      setCut([]);
+      return moveInto(paths, onto);
+    }
+    const dir = copyInto(paths, onto);
+    if (dir === null) return toast("A folder can't be copied into itself.");
+    const made: string[] = [];
+    try {
+      const taken = new Set((await api.listDir(dir)).map((e) => e.name));
+      for (const from of paths) {
+        const isDir = (await api.pathKind(from)) === "folder";
+        const name = [...taken].some((t) => t.toLowerCase() === basename(from).toLowerCase()) ? copyName(basename(from), isDir, taken) : basename(from);
+        await api.copyPath(from, joinPath(dir, name));
+        taken.add(name);
+        made.push(joinPath(dir, name));
+      }
+    } catch (err) {
+      toast(`${made.length ? `Copied ${made.length} of ${paths.length}, then stopped` : "Nothing was copied"}: ${err}`, "error");
+    }
+    if (!made.length) return;
+    setExpanded((old) => new Set(old).add(dir));
+    setPicked(new Set(made));
+    invalidateFileCache();
+    bumpFs();
   };
 
   const duplicate = async (entry: Entry) => {
@@ -203,8 +293,9 @@ export function Explorer() {
       if (e.kind === "rename") {
         const to = joinPath(dirname(e.path), name);
         if (to === e.path) return;
-        await relocate(e.path, to);
+        const { also, undo } = await relocate([{ from: e.path, to }]);
         focusNext.current = to;
+        if (also) toast(`Renamed ${basename(e.path)}${also}`, "info", undo);
         return;
       } else {
         const path = joinPath(e.parent, name);
@@ -226,20 +317,62 @@ export function Explorer() {
     setEditing({ kind, parent });
   };
 
-  const remove = async (entry: Entry) => {
-    const ok = await ask(`Move "${entry.name}" to the Trash?`, { title: "Delete", kind: "warning", okLabel: "Move to Trash", cancelLabel: "Cancel" });
-    if (!ok) return;
-    const rows = [...document.querySelectorAll<HTMLElement>(".explorer .tree [data-path]")].map((r) => r.dataset.path!);
-    const at = rows.indexOf(entry.path);
+  const remove = async (paths: string[]) => {
+    const names = paths.slice(0, 8).map((p) => basename(p));
+    if (paths.length > 8) names.push(`and ${paths.length - 8} more`);
+    const question = paths.length === 1 ? `Move "${names[0]}" to the Trash?` : `Move these ${paths.length} items to the Trash?\n\n${names.join("\n")}`;
+    if (!(await ask(question, { title: "Delete", kind: "warning", okLabel: "Move to Trash", cancelLabel: "Cancel" }))) return;
+    const all = rows();
+    const gone = (p: string) => paths.some((d) => movedPath(p, d, "") !== p);
+    const at = all.findIndex(gone);
     try {
-      await api.trashPath(entry.path);
-      focusNext.current = rows.slice(at).find((p) => movedPath(p, entry.path, "") === p) ?? rows[at - 1] ?? null;
-      for (const t of getState().tabs) if (t.kind === "file" && (t.path === entry.path || t.path.startsWith(entry.path + "/"))) await closeTab(t.id);
-      invalidateFileCache();
-      bumpFs();
+      for (const path of paths) {
+        await api.trashPath(path);
+        for (const t of getState().tabs) if (t.kind === "file" && movedPath(t.path, path, "") !== t.path) await closeTab(t.id);
+      }
+      focusNext.current = all.slice(Math.max(0, at)).find((p) => !gone(p)) ?? all[at - 1] ?? null;
+      setPicked(new Set());
     } catch (err) {
       toast(String(err), "error");
     }
+    invalidateFileCache();
+    bumpFs();
+  };
+
+  const menuItems = (e: Entry): MenuItem[] => {
+    const paths = targets(e.path);
+    const here = !isRemote(e.path);
+    const dir = e.isDir ? e.path : dirname(e.path);
+    const add = (kind: "file" | "folder") => () => (setExpanded((o) => new Set(o).add(dir)), setEditing({ kind, parent: dir }));
+    const copyPaths = (of: (p: string) => string) => () => navigator.clipboard.writeText(paths.map(of).join("\n"));
+    const moving: MenuItem[] = here
+      ? [
+          ["Cut", () => hold(paths, true)],
+          ["Copy", () => hold(paths, false)],
+          ["Paste", () => paste(dir), !!held],
+        ]
+      : [];
+    if (paths.length > 1)
+      return [
+        ...moving,
+        "-",
+        ["Copy Paths", copyPaths((p) => p)],
+        ["Copy Relative Paths", copyPaths((p) => api.relativePath(root, p))],
+        "-",
+        [`Move ${paths.length} Items to Trash`, () => remove(paths), true, true],
+      ];
+    return [
+      ["New File…", add("file")],
+      ["New Folder…", add("folder")],
+      ["Rename…", () => setEditing({ kind: "rename", path: e.path })],
+      ...(here ? ([["Duplicate", () => duplicate(e)], "-", ...moving, "-"] as MenuItem[]) : []),
+      [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(e.path)],
+      ...(e.isDir && umbra && here ? ([["Open in Umbra", () => openInUmbra(e.path)]] as MenuItem[]) : []),
+      ...(e.isDir ? [] : ([["Show Local History", () => openFileHistory(e.path)], ...compareItems(e.path)] as MenuItem[])),
+      ["Copy Path", copyPaths((p) => p)],
+      ["Copy Relative Path", copyPaths((p) => api.relativePath(root, p))],
+      ["Move to Trash", () => remove(paths), true, true],
+    ];
   };
 
   const renderDir = (dir: string, depth: number): React.ReactNode => {
@@ -255,31 +388,43 @@ export function Explorer() {
           }
           const open = expanded.has(e.path);
           const code = changes[e.path];
-          const row = pressable(() => (e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true })), { expanded: e.isDir ? open : undefined, selected: active === e.path });
+          const row = pressable(() => (pickRow(e.path), e.isDir ? toggle(e.path) : openFile(e.path, undefined, { preview: true })), { expanded: e.isDir ? open : undefined, selected: active === e.path });
           return (
             <div key={e.path}>
               <div
-                className={`tree-row ${active === e.path ? "selected" : ""} ${code ? `git-${code}` : ""} ${dirtyDirs.has(e.path) ? "git-dir" : ""}`}
+                className={`tree-row ${active === e.path ? "selected" : ""} ${picked.size > 1 && picked.has(e.path) ? "picked" : ""} ${cut.includes(e.path) ? "cut" : ""} ${code ? `git-${code}` : ""} ${dirtyDirs.has(e.path) ? "git-dir" : ""}`}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 title={e.path}
                 data-path={e.path}
                 data-dir={e.isDir ? "" : undefined}
                 data-keys={ROW_KEYS}
                 {...row}
+                {...(picked.size > 1 && picked.has(e.path) ? { "aria-pressed": true } : {})}
+                onClick={(ev) => click(ev, e)}
                 onKeyDown={(ev) => {
                   const key = eventToBinding(ev);
                   if (key === "F2") setEditing({ kind: "rename", path: e.path });
-                  else if (key === TRASH_KEY) void remove(e);
-                  else return row.onKeyDown(ev);
+                  else if (key === TRASH_KEY) void remove(targets(e.path));
+                  else if (key === "Mod-c") hold(targets(e.path), false);
+                  else if (key === "Mod-x") hold(targets(e.path), true);
+                  else if (key === "Mod-v") void paste(e.isDir ? e.path : dirname(e.path));
+                  else if (key === "Shift-ArrowDown") extend(ev.currentTarget, 1);
+                  else if (key === "Shift-ArrowUp") extend(ev.currentTarget, -1);
+                  else if (key === "Escape" && (picked.size > 1 || cut.length)) {
+                    setPicked(new Set());
+                    if (cut.length) held = null;
+                    setCut([]);
+                  } else return row.onKeyDown(ev);
                   ev.preventDefault();
                   ev.stopPropagation();
                 }}
                 onPointerDown={(ev) =>
-                  startTreeDrag(ev, e.path, e.name, { root, onDrop: (dir) => void moveInto(e, dir), onHover: (dir) => setExpanded((old) => (old.has(dir) ? old : new Set(old).add(dir))) })
+                  startTreeDrag(ev, targets(e.path), nameOf(targets(e.path)), { root, onDrop: (dir) => void moveInto(targets(e.path), dir), onHover: (dir) => setExpanded((old) => (old.has(dir) ? old : new Set(old).add(dir))) })
                 }
-                onDoubleClick={() => !e.isDir && openFile(e.path)}
+                onDoubleClick={(ev) => !e.isDir && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && openFile(e.path)}
                 onContextMenu={(ev) => {
                   ev.preventDefault();
+                  if (!picked.has(e.path)) pickRow(e.path);
                   setMenu({ x: ev.clientX, y: ev.clientY, entry: e });
                 }}
               >
@@ -299,7 +444,7 @@ export function Explorer() {
   };
 
   return (
-    <div className="explorer" onClick={() => setMenu(null)}>
+    <div className="explorer">
       <div className="sidebar-toolbar">
         <span className="root-name" title={root}>
           {basename(root)}
@@ -319,35 +464,7 @@ export function Explorer() {
       </div>
       <div className="tree">{renderDir(root, 0)}</div>
       <Outline />
-      {menu && (
-        <div className="context-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
-          {(
-            [
-              ["New File…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "file", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
-              ["New Folder…", () => (setExpanded((o) => new Set(o).add(menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path))), setEditing({ kind: "folder", parent: menu.entry.isDir ? menu.entry.path : dirname(menu.entry.path) }))],
-              ["Rename…", () => setEditing({ kind: "rename", path: menu.entry.path })],
-              ...(isRemote(menu.entry.path) ? [] : ([["Duplicate", () => duplicate(menu.entry)]] as [string, () => void][])),
-              [isWindows ? "Reveal in File Explorer" : "Reveal in Finder", () => revealItemInDir(menu.entry.path)],
-              ...(menu.entry.isDir && umbra && !isRemote(menu.entry.path) ? ([["Open in Umbra", () => openInUmbra(menu.entry.path)]] as [string, () => void][]) : []),
-              ...(menu.entry.isDir ? [] : ([["Show Local History", () => openFileHistory(menu.entry.path)], ...compareItems(menu.entry.path)] as [string, () => void][])),
-              ["Copy Path", () => navigator.clipboard.writeText(menu.entry.path)],
-              ["Copy Relative Path", () => navigator.clipboard.writeText(api.relativePath(root, menu.entry.path))],
-              ["Move to Trash", () => remove(menu.entry)],
-            ] as [string, () => void][]
-          ).map(([label, run]) => (
-            <button
-              key={label}
-              className={label === "Move to Trash" ? "danger" : ""}
-              onClick={() => {
-                setMenu(null);
-                run();
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.entry)} onClose={() => setMenu(null)} />}
     </div>
   );
 }

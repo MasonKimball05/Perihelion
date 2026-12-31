@@ -268,6 +268,8 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
   ];
 
   const ai: Entry[] = [
+    { command: "editHere.start", label: "Edit in Place…" },
+    "-",
     { submenu: "Claude", items: [
       { command: "claude.focus", label: "Show Claude" },
       { command: "claude.new", label: "New Conversation" },
@@ -305,7 +307,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     ] },
   ];
 
-  const terminal: Entry[] = ["terminal.new", "terminal.split", "terminal.toggle", "terminal.find", "terminal.openInUmbra", "-", "run.run", "run.stop"];
+  const terminal: Entry[] = ["terminal.new", "terminal.split", "terminal.toggle", "terminal.find", "terminal.previousCommand", "terminal.nextCommand", "terminal.openInUmbra", "-", "run.run", "run.stop"];
 
   const window: Entry[] = [
     { role: "minimize" },

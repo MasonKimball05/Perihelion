@@ -18,6 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import * as api from "../api";
+import { isRemote } from "../remote";
 import { getState, toast } from "../store";
 import { editors, fromDisk, viewForPath } from "./registry";
 import { forgetEditorConfigs, settleIndent } from "./fileIndent";
@@ -53,6 +54,12 @@ let watchedRoot: string | null = null;
 export async function watchWorkspace(root: string) {
   if (!listening) {
     listening = true;
+    // The watcher only sees the open folder, so look at the other files on coming back.
+    window.addEventListener("focus", () => {
+      const inside = `${getState().root}/`;
+      for (const p of new Set(getState().tabs.flatMap((t) => (t.kind === "file" ? [t.path] : []))))
+        if (!p.startsWith(inside) && !isUntitled(p) && !isRemote(p) && diskText.has(p)) void checkFile(p);
+    });
     await listen<{ root: string; paths: string[] }>("fs-changed", (e) => {
       if (e.payload.root === getState().root) handleChanges(e.payload.root, e.payload.paths);
     });
@@ -96,8 +103,22 @@ export function handleChanges(root: string, paths: string[]) {
   }
 }
 
+const turns = new Map<string, Promise<unknown>>();
+/** One thing at a time per file: a save, or a look at what's on disk (half-way through a save it would seem changed). */
+export function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
+  const before = turns.get(path) ?? Promise.resolve();
+  const mine = before.then(run, run);
+  turns.set(path, mine);
+  const done = () => void (turns.get(path) === mine && turns.delete(path));
+  mine.then(done, done);
+  return mine;
+}
+
 /** Compares an open file with the disk and reloads, flags or strikes its tab. */
-export async function checkFile(path: string) {
+export const checkFile = (path: string) => inTurn(path, () => lookAtDisk(path));
+
+/** The same, for a caller that has its turn already. */
+export async function lookAtDisk(path: string) {
   let file: api.OpenedFile;
   try {
     file = await api.readFile(path);

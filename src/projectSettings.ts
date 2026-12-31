@@ -31,6 +31,7 @@ const SAFE_KEYS: (keyof Settings)[] = [
   "detectIndentation",
   "showWhitespace",
   "linkedTags",
+  "updateImports",
   "emmet",
   "lowMemory",
   "snoozeAfter",

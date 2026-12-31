@@ -66,6 +66,8 @@ export const search = (root: string, query: string, regex: boolean, caseSensitiv
     ? remote.remoteSearch(root, query, regex, caseSensitive)
     : invoke<{ hits: SearchHit[]; truncated: boolean }>("search", { root, query, regex, caseSensitive, everyMatch, files });
 /** What a path on this computer is, or null when nothing's there. */
+/** What happened to each of these paths, as language servers count it: 1 created, 2 changed, 3 deleted. */
+export const changeKinds = (paths: string[]) => invoke<number[]>("change_kinds", { paths });
 export const pathKind = (path: string) => invoke<"folder" | "file" | null>("path_kind", { path });
 export const paths = () => invoke<Paths>("paths");
 /** Opens another Perihelion window (on a folder, or on the welcome screen). */
@@ -85,15 +87,17 @@ export const localAiLoad = (folder: string) => invoke<string | null>("local_ai_l
 export const localAiSave = (folder: string, data: string) => invoke<void>("local_ai_save", { folder, data });
 
 export const pty = {
-  open: async (cwd: string, cols: number, rows: number, env?: Record<string, string>, shell = "") => {
+  open: async (cwd: string, cols: number, rows: number, env?: Record<string, string>, shell = "", marks = false) => {
     // A remote folder: a shell here (in your home folder) that ssh's into it.
-    if (!isRemote(cwd)) return invoke<number>("pty_open", { cwd, cols, rows, env, shell });
+    if (!isRemote(cwd)) return invoke<number>("pty_open", { cwd, cols, rows, env, shell, marks });
     const ssh = await remote.sshTerminal(cwd);
     const id = await invoke<number>("pty_open", { cwd: (await paths()).home, cols, rows, env });
     await invoke<void>("pty_write", { id, data: ssh + "\r" });
     return id;
   },
   write: (id: number, data: string) => invoke<void>("pty_write", { id, data }),
+  /** Says how much of the output has been drawn (src-tauri/src/flow.rs). */
+  drawn: (id: number, n: number) => invoke<void>("pty_drawn", { id, n }),
   resize: (id: number, cols: number, rows: number) => invoke<void>("pty_resize", { id, cols, rows }),
   close: (id: number) => invoke<void>("pty_close", { id }),
   /** The shell's current folder (after any `cd`), or null if it has exited. */

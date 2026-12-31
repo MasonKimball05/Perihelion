@@ -16,7 +16,7 @@ export interface ClaudeStatus {
   error: string | null;
 }
 
-export const claudeSettings = () => getState().settings.claude ?? { command: "claude", quickModel: "haiku", reviewModel: "sonnet" };
+export const claudeSettings = () => getState().settings.claude ?? { command: "claude", quickModel: "haiku", reviewModel: "sonnet", editModel: "sonnet" };
 export const claudeCommand = () => claudeSettings().command || "claude";
 
 // The last status check, shared by the panel and the commands.

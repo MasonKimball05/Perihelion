@@ -19,6 +19,7 @@
 // opens the location for real and ↑/↓ move through the list. Typing in the
 // outer file closes it, since the line it hangs under may be gone.
 
+import { ask } from "@tauri-apps/plugin-dialog";
 import { Annotation, EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 import * as api from "../api";
@@ -194,6 +195,8 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
   let shownPath: string | null = null;
   /** Edits to files that aren't open anywhere, until saved: path → text. */
   const unsaved = new Map<string, string>();
+  /** What each closed file said when the peek read it. */
+  const read = new Map<string, string>();
 
   const showWhere = () => {
     if (!shownPath) return;
@@ -230,8 +233,15 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
     const text = unsaved.get(path);
     if (text === undefined) return false;
     try {
+      const now = await api.readFile(path).then((f) => f.text, () => null);
+      if (read.has(path) && now !== read.get(path)) {
+        read.delete(path); // asked once: saving again is your answer
+        toast(`${api.basename(path)} changed on disk since the peek opened. Save again to replace it with yours.`, "error");
+        return true;
+      }
       await api.writeFile(path, text);
       rememberDiskText(path, text);
+      read.set(path, text);
       unsaved.delete(path);
       showWhere();
       toast(`Saved ${api.basename(path)}`);
@@ -252,6 +262,9 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
       label: "Save",
       run: async () => {
         for (const [p, text] of pending) {
+          const now = await api.readFile(p).then((f) => f.text, () => null);
+          const newer = read.has(p) && now !== read.get(p);
+          if (newer && !(await ask(`${api.basename(p)} changed on disk since the peek opened. Replace it with your version?`, { title: "Save", kind: "warning", okLabel: "Replace" }))) continue;
           await api.writeFile(p, text).catch((e) => toast(`Couldn't save ${api.basename(p)}: ${e}`, "error"));
           rememberDiskText(p, text);
         }
@@ -269,7 +282,7 @@ function build(host: EditorView, results: RefResults, origin: Peek["from"]): HTM
       const text =
         unsaved.get(path) ??
         viewForPath(path)?.state.doc.toString() ??
-        (await api.readFile(path).then((f) => f.text).catch((e) => `Couldn't read ${path}: ${e}`));
+        (await api.readFile(path).then((f) => (read.set(path, f.text), f.text)).catch((e) => `Couldn't read ${path}: ${e}`));
       if (flat[at].path !== path) return; // another pick came in meanwhile
       shownPath = path;
       view.setState(

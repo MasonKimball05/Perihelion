@@ -1,0 +1,14 @@
+/* Edit in place: the box above the lines, and the version it proposes. */
+.edit-here { max-width: 620px; margin: 4px 8px 6px 4px; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-row); background: var(--panel); font-family: var(--ui-font, inherit); white-space: normal; }
+.edit-here:focus-within { border-color: var(--accent); }
+.edit-here textarea { display: block; width: 100%; box-sizing: border-box; resize: none; border: 0; padding: 2px 4px 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; outline: none; }
+.edit-here textarea:read-only { color: var(--muted); }
+.edit-here-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.edit-here-says { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; max-height: 5em; overflow: auto; }
+.edit-here-says.bad { color: var(--error); }
+.cm-editor .cm-line.edit-here-old { background: color-mix(in srgb, var(--error) 14%, transparent) !important; }
+.edit-here-new { background: color-mix(in srgb, var(--added) 14%, transparent); }
+.edit-here .edit-here-foot button { padding: 4px 11px; border-radius: 6px; font-size: 12px; }
+.edit-here-foot button:not(.primary) { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.edit-here-foot select { height: 25px; border: 0; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font: inherit; }
+.edit-here button:focus-visible, .edit-here select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

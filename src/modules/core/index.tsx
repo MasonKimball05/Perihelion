@@ -168,6 +168,8 @@ export const coreModule: PerihelionModule = {
           setTimeout(() => terminalControl.find(), 0);
         },
       },
+      { id: "terminal.previousCommand", category: "Terminal", title: "Go to Previous Command", hint: "Mod-ArrowUp", run: () => terminalControl.jump(-1) },
+      { id: "terminal.nextCommand", category: "Terminal", title: "Go to Next Command", hint: "Mod-ArrowDown", run: () => terminalControl.jump(1) },
       { id: "terminal.focusNext", category: "Terminal", title: "Focus Next Side-by-Side Terminal", run: () => terminalControl.focusNext() },
       { id: "view.problems", category: "View", title: "Show Problems", key: "Mod-Shift-m", run: () => showPanel("problems") },
       { id: "view.nextListedError", category: "Go", title: "Go to Next Error in List", key: "F4", run: () => stepError(1) },

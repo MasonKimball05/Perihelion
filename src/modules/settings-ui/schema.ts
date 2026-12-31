@@ -251,6 +251,14 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "numberList", placeholder: "e.g. 80, 100" },
   },
   {
+    path: ["updateImports"],
+    section: "editor",
+    group: "Layout",
+    label: "Update imports when a file moves",
+    description: "Renaming or moving a file in the explorer changes the imports that name it. Works in JavaScript and TypeScript while one of the project's files is open.",
+    control: { kind: "bool" },
+  },
+  {
     path: ["linkedTags"],
     section: "editor",
     group: "Layout",
@@ -374,6 +382,13 @@ export const SETTINGS: SettingDef[] = [
     control: { kind: "path", pick: "file", placeholder: "/bin/zsh" },
   },
   {
+    path: ["terminal", "marks"],
+    section: "terminal",
+    label: "Mark commands",
+    description: "A mark beside each command says whether it worked, and the list of terminals shows which are busy. For zsh and bash, in new terminals.",
+    control: { kind: "bool" },
+  },
+  {
     path: ["gitLineBlame"],
     section: "git",
     label: "Current line blame",
@@ -413,6 +428,20 @@ export const SETTINGS: SettingDef[] = [
     section: "claude",
     label: "Review model",
     description: "The model for Review Changes in Source Control. A larger one finds more and uses more of your subscription.",
+    control: {
+      kind: "select",
+      options: [
+        ["haiku", "Haiku (fastest)"],
+        ["sonnet", "Sonnet"],
+        ["opus", "Opus (most capable)"],
+      ],
+    },
+  },
+  {
+    path: ["claude", "editModel"],
+    section: "claude",
+    label: "Edit in place model",
+    description: `The model that rewrites the lines you picked (${displayBinding("Mod-Alt-i")}).`,
     control: {
       kind: "select",
       options: [

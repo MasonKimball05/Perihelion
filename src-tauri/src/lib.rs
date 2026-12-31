@@ -25,6 +25,7 @@ pub mod dap;
 mod encoding;
 pub mod user_modules;
 pub mod extensions;
+mod flow;
 pub mod language_servers;
 pub mod lsp;
 mod preview;
@@ -32,6 +33,7 @@ mod pty;
 mod repos;
 mod scm;
 mod sessions;
+mod shell_marks;
 mod git_ops;
 mod blame;
 mod hunks;
@@ -102,6 +104,11 @@ async fn real_path(path: String) -> Result<String, String> {
 #[tauri::command]
 async fn path_kind(path: String) -> Result<Option<&'static str>, String> {
     blocking(move || Ok(std::fs::metadata(&path).ok().map(|m| if m.is_dir() { "folder" } else { "file" }))).await
+}
+
+#[tauri::command]
+async fn change_kinds(paths: Vec<String>) -> Result<Vec<u8>, String> {
+    blocking(move || Ok(paths.iter().map(|p| watcher::change_kind(Path::new(p))).collect())).await
 }
 
 #[tauri::command]
@@ -221,13 +228,19 @@ fn pty_open(
     rows: u16,
     env: Option<std::collections::HashMap<String, String>>,
     shell: Option<String>,
+    marks: Option<bool>,
 ) -> Result<u32, String> {
-    terms.open(app, window.label(), &cwd, cols, rows, &env.unwrap_or_default(), &shell.unwrap_or_default())
+    terms.open(app, window.label(), &cwd, cols, rows, &env.unwrap_or_default(), &shell.unwrap_or_default(), marks.unwrap_or(false))
 }
 
 #[tauri::command]
 fn pty_write(terms: State<pty::Terminals>, id: u32, data: String) -> Result<(), String> {
     terms.write(id, &data)
+}
+
+#[tauri::command]
+fn pty_drawn(terms: State<pty::Terminals>, id: u32, n: usize) {
+    terms.drawn(id, n)
 }
 
 #[tauri::command]
@@ -430,6 +443,7 @@ pub fn run() {
             list_dir,
             real_path,
             path_kind,
+            change_kinds,
             read_file,
             images::read_image,
             write_file,
@@ -443,6 +457,7 @@ pub fn run() {
             paths,
             pty_open,
             pty_write,
+            pty_drawn,
             pty_resize,
             pty_close,
             lsp_start,

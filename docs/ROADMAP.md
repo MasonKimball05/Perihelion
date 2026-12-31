@@ -19,13 +19,13 @@ take from the next.
       it's a 27 and the heading in RELEASE_NOTES.md changes with it.
 - [ ] **S** Minor updates to CodeMirror, Tauri, Vite and Vitest. TypeScript 7
       and the version 6 fonts are separate, later steps.
-- [ ] **M** Terminal output that can't outrun the drawing: `yes` loses some of
-      what it prints, as `pty.rs` never tells a program to wait.
+- [x] **M** Terminal output that can't outrun the drawing (`src-tauri/src/flow.rs`):
+      `yes` lost some of what it printed, and Ctrl-C took seconds to show.
 - [x] **M** Faster start-up. The 3.8 MB script wasn't the cause: it loads and
       runs in about 0.1 s. Asking macOS's `xcrun` for language servers that
       aren't there took over a second. A file is on screen 0.23 s after the page
       starts, down from 1.41 s, so nothing needs loading later.
-- [ ] **M** Renaming or moving a file updates the imports that name it
+- [x] **M** Renaming or moving a file updates the imports that name it
       (`workspace/willRenameFiles`, for servers that offer it).
 
 **What people expect and Perihelion doesn't have.** The rule: something you'd
@@ -42,7 +42,7 @@ keys included. Anything rarer waits until it's missed.
       once, with a list of what came along and what didn't.
 - [ ] **M** VS Code and JetBrains key sets to choose from. Vim keys too, which
       need a new dependency (`@replit/codemirror-vim`): ask first.
-- [ ] **M** An edit asked for in place: select code, say what to change, and
+- [x] **M** An edit asked for in place: select code, say what to change, and
       take or leave the diff right there, from Claude or the local model.
 - Later, if missed: code lenses, a type hierarchy, colors picked in CSS, a list
   of TODO comments, search by code shape, dev containers, settings kept the
@@ -101,9 +101,9 @@ while snoozing.
       the folder's session, as breakpoints are.
 - [ ] **M** Who calls this, and what it calls (`textDocument/prepareCallHierarchy`).
 - [ ] **S** A `"formatter"` setting for when two servers format one language.
-- [ ] **M** Several files selected in the explorer: move, copy or trash them
+- [x] **M** Several files selected in the explorer: move, copy or trash them
       together, and copy and paste between folders.
-- [ ] **M** Know when a command in the terminal has finished and whether it
+- [x] **M** Know when a command in the terminal has finished and whether it
       failed (OSC 133 marks from the shell): a mark beside each command, a
       running dot on the tab, and jumping between commands.
 - [ ] **S** Run configurations that start several others together (a server
@@ -256,8 +256,8 @@ JavaScript. Each tier reuses the same download-and-extract path in
   real shared document (one `Text` for both views) if replaying edits ever
   shows its limits.
 - **Run configurations: next steps.** Done: run.json, detection, ⌘R,
-  restart, stop, clickable errors. Next: a "running" indicator (shell
-  integration via OSC 133 marks tells Perihelion when a command finishes),
+  restart, stop, clickable errors, and marks that say how each command ended
+  (OSC 133, `src-tauri/src/shell_marks.rs`). Next: the same marks in PowerShell,
   compound configurations (start the server and a worker together).
 
 - **Preview: next steps.** Done: docked dev-server preview, element → template

@@ -85,6 +85,35 @@ others loaded.
 Tests: 204 frontend (Vitest) and 112 Rust, all passing, `cargo clippy` clean.
 The installed `/Applications/Perihelion.app` is a release build of all of it.
 
+### Added on December 31, 2026 (bugs, then features)
+
+| Feature | How to use it | Where the code is |
+|---|---|---|
+| Saving never replaces a newer file | Change a file you have open from another program, then save | `writeTab` in `src/workspace.ts`, `src/editor/saveGuard.ts`, `inTurn` in `diskSync.ts` |
+| Imports follow a moved file | Rename or drag a .ts file with a file of the project open | `src/editor/moveFiles.ts`, `src/lsp/fileOperations.ts`, `beforeMove` in `manager.ts` |
+| Several files at once | ⌘-click and ⇧-click in the explorer; ⌘C, ⌘X, ⌘V | `src/modules/explorer/selection.ts`, `Explorer.tsx` |
+| Command marks in terminals | Dots beside commands; ⌘↑ and ⌘↓ | `src-tauri/src/shell_marks.rs`, `src/modules/terminal/marks.ts`, `showMarks.ts` |
+| Edit in place | ⌥⌘I | `src/modules/edit-here/` |
+| Output can't outrun the drawing | `yes`, then Ctrl-C | `src-tauri/src/flow.rs`, `show` in `TerminalPanel.tsx` |
+
+Fixed besides: Git colors in a folder inside a repository (`watcher.rs`), menus
+that stayed open or ran off the window (`src/ui/ContextMenu.tsx`), and language
+servers that weren't told about files changed on disk (`filesChanged` in
+`manager.ts`).
+
+Verified in the app: each of those bugs, before and after; a file and a folder
+renamed with TypeScript's imports in open and closed files, and undone; moving,
+copying and pasting; marks in zsh; an edit accepted, undone, rejected, and closed
+because its lines changed; 166 MB printed at once with none of it dropped, and
+Ctrl-C during `yes` answered in 0.1 s (3.3 s before); 40 MB with the window
+hidden, in 4 s. bash's marks are tested with a real bash, not in the
+app. Not tried: edit in place with the real Claude or a real Ollama (stand-ins
+answered); the explorer's ⌘C, ⌘X and ⌘V and the terminal's ⌘↑ and ⌘↓ pressed on a
+keyboard (scripts sent them); dragging several files, or moving them to the
+Trash; a branch's menu in Source Control; saving from a peek after its file
+changed; fish; and anything on Windows, where terminals have no marks yet. Imports in a
+file that's open change there unsaved, as with Rename Symbol.
+
 ### Added on December 30, 2026 (the "problems and features" round)
 
 | Feature | How to use it | Where the code is |

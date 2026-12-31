@@ -6,9 +6,11 @@
 //! portable-pty opens a PTY pair, runs your login shell on one side, and gives
 //! us the other side to read from and write to.
 //!
-//! Bytes the shell prints → `pty-data` events → xterm.write().
+//! Bytes the shell prints → `pty-data` events → xterm.write(), which says when
+//! it has drawn them (`pty_drawn`), so a program can't outrun it (flow.rs).
 //! Keys you type → xterm.onData → `pty_write` command → the shell.
 
+use crate::flow::Flow;
 use crate::outbox::Outbox;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
@@ -50,6 +52,7 @@ struct Term {
     owner: String,
     master: Box<dyn MasterPty + Send>,
     keys: Outbox,
+    flow: Flow,
     child: Box<dyn Child + Send + Sync>,
 }
 
@@ -76,12 +79,21 @@ impl Terminals {
         rows: u16,
         env: &HashMap<String, String>,
         shell: &str,
+        marks: bool,
     ) -> Result<u32, String> {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
         // macOS: a login shell, so your ~/.zprofile and PATH apply. Windows: PowerShell. Or the terminal.shell setting.
-        let (shell, args) = crate::platform::shell(shell);
+        let (shell, mut args) = crate::platform::shell(shell);
+        let mut marked = vec![];
+        if marks {
+            let zdotdir = env.get("ZDOTDIR").cloned().or_else(|| std::env::var("ZDOTDIR").ok());
+            // Without them it's still a terminal.
+            if let Ok(Some(m)) = crate::shell_marks::prepare(&shell, &args, &crate::old_name::data_dir().join("shell"), zdotdir.as_deref()) {
+                (args, marked) = (m.args, m.env);
+            }
+        }
         let mut cmd = CommandBuilder::new(&shell);
         cmd.args(&args);
         cmd.cwd(cwd);
@@ -92,6 +104,9 @@ impl Terminals {
         for (k, v) in env {
             cmd.env(k, v);
         }
+        for (k, v) in &marked {
+            cmd.env(k, v);
+        }
         let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
         drop(pair.slave); // the child holds its own copy; ours would keep the PTY open after exit
 
@@ -99,6 +114,8 @@ impl Terminals {
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         let target = owner.to_string();
+        let flow = Flow::default();
+        let output = flow.clone();
         std::thread::spawn(move || {
             let mut chunker = Utf8Chunker::default();
             let mut buf = [0u8; 8192];
@@ -106,20 +123,33 @@ impl Terminals {
                 if n == 0 {
                     break;
                 }
-                let data = chunker.push(&buf[..n]);
-                if !data.is_empty() {
-                    let _ = app.emit_to(target.as_str(), "pty-data", PtyData { id, data });
+                if !output.push(&chunker.push(&buf[..n])) {
+                    break;
                 }
+            }
+            output.end();
+        });
+        let output = flow.clone();
+        std::thread::spawn(move || {
+            while let Some(data) = output.next() {
+                let _ = app.emit_to(target.as_str(), "pty-data", PtyData { id, data });
             }
             let _ = app.emit_to(target.as_str(), "pty-exit", id);
         });
-        self.open.lock().unwrap().insert(id, Term { owner: owner.to_string(), master: pair.master, keys: Outbox::new(writer), child });
+        self.open.lock().unwrap().insert(id, Term { owner: owner.to_string(), master: pair.master, keys: Outbox::new(writer), flow, child });
         Ok(id)
     }
 
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
         let open = self.open.lock().unwrap();
         open.get(&id).ok_or("terminal is closed")?.keys.send(data.as_bytes().to_vec())
+    }
+
+    /// The page has drawn this much of what it was sent.
+    pub fn drawn(&self, id: u32, n: usize) {
+        if let Some(t) = self.open.lock().unwrap().get(&id) {
+            t.flow.drawn(n);
+        }
     }
 
     /// Tells the shell the window changed size (it gets SIGWINCH), so
@@ -139,6 +169,7 @@ impl Terminals {
         // Not while holding the lock: ending a shell can take a moment.
         let gone = self.open.lock().unwrap().remove(&id);
         if let Some(mut t) = gone {
+            t.flow.close();
             let _ = t.child.kill();
         }
     }

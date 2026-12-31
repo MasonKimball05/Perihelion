@@ -28,12 +28,16 @@ import { fromLsp, pathToUri, uriToPath } from "./positions";
 import { mergeDiagnostics, pulledKey, type DiagnosticProvider, type DiagnosticReport, type LspDiagnostic } from "./pulled";
 import { hasRootMarker, section, serversFor, swiftPackageOwns, type ServerConfig } from "./servers";
 import { currentServers } from "./catalog";
+import { fileOperation, wantsFile } from "./fileOperations";
+import type { WorkspaceEdit } from "./edits";
 
 interface Server {
   config: ServerConfig;
   /** The config it was started with, to notice when settings change it. */
   signature: string;
   id: number | null;
+  /** It has said hello: before that it must hear nothing about documents. */
+  up: boolean;
   client: LspClient;
   ready: Promise<boolean>;
   capabilities: Record<string, unknown>;
@@ -141,7 +145,7 @@ class LspManager {
   private listen() {
     if (this.listening) return;
     this.listening = true;
-    onFsChange((paths) => this.filesChanged(paths));
+    onFsChange((paths) => void this.filesChanged(paths));
     on.lspMessage(({ id, message }) => this.byProcess.get(id)?.client.handle(message));
     on.lspLog(({ message }) => console.debug("[lsp]", message));
     on.lspExit((id) => {
@@ -183,7 +187,7 @@ class LspManager {
     let id: number | null = null;
     // Messages sent before the process is up wait in a queue.
     const client = new LspClient((json) => (id === null ? void queue.push(json) : api.lsp.send(id, json)));
-    const server: Server = { config, signature: signature(config), id: null, client, capabilities: {}, ready: Promise.resolve(false) };
+    const server: Server = { config, signature: signature(config), id: null, up: false, client, capabilities: {}, ready: Promise.resolve(false) };
     this.answerServerRequests(client, config, root);
     client.onNotification("textDocument/publishDiagnostics", (p) => this.publishDiagnostics(config, p as never));
     client.onNotification("window/logMessage", (p) => console.debug(`[${config.name}]`, (p as { message: string }).message));
@@ -214,6 +218,7 @@ class LspManager {
         );
         server.capabilities = res.capabilities ?? {};
         await client.notify("initialized", {});
+        server.up = true;
         await client.notify("workspace/didChangeConfiguration", { settings: {} });
         this.setStatus(config.name, "ready");
         return true;
@@ -313,12 +318,22 @@ class LspManager {
       for (const s of this.openIn(d)) if (path !== except && (!only || s.config.name === only)) void this.pull(path, s);
   }
 
-  /** Files changed on disk: a server whose configuration is among them (.eslintrc.json) reads it again. */
-  private filesChanged(paths: string[]) {
+  /**
+   * Files changed on disk. Servers only know the open ones from us, so they
+   * hear about the rest here (a branch switched, a file made in the terminal).
+   */
+  private async filesChanged(paths: string[]) {
+    if (![...this.servers.values()].some((s) => s.up)) return;
+    const kinds = await api.changeKinds(paths).catch(() => paths.map(() => 2));
+    const changes = paths.map((p, i) => ({ uri: pathToUri(p), type: kinds[i], name: basename(p) }));
     for (const s of this.servers.values()) {
-      const mine = paths.filter((p) => s.config.rootMarkers?.includes(basename(p)));
-      if (s.id === null || !mine.length || !s.capabilities.diagnosticProvider) continue;
-      void s.client.notify("workspace/didChangeWatchedFiles", { changes: mine.map((p) => ({ uri: pathToUri(p), type: 2 })) }).then(() => this.pullAll(s.config.name));
+      if (!s.up) continue;
+      const pulls = !!s.capabilities.diagnosticProvider;
+      // ESLint starts over whatever changed, so it only hears of its own configuration (.eslintrc.json).
+      const markers = pulls ? s.config.rootMarkers : undefined;
+      const mine = changes.filter((c) => !markers || markers.includes(c.name)).map(({ uri, type }) => ({ uri, type }));
+      if (!mine.length) continue;
+      void s.client.notify("workspace/didChangeWatchedFiles", { changes: mine }).then(() => pulls && this.pullAll(s.config.name));
     }
   }
 
@@ -424,8 +439,9 @@ class LspManager {
     d.version++;
     // Sending the whole text (no `range`) is the simplest valid change event.
     const change = { textDocument: { uri: pathToUri(path), version: d.version }, contentChanges: [{ text: d.text() }] };
-    await Promise.all(this.openIn(d).map((s) => s.client.notify("textDocument/didChange", change)));
-    for (const s of this.openIn(d)) {
+    const heard = this.openIn(d).filter((s) => s.up); // one that's still starting gets the text as it is when it's ready
+    await Promise.all(heard.map((s) => s.client.notify("textDocument/didChange", change)));
+    for (const s of heard) {
       void this.pull(path, s);
       if ((s.capabilities.diagnosticProvider as DiagnosticProvider | undefined)?.interFileDependencies) this.pullAll(s.config.name, path);
     }
@@ -443,7 +459,7 @@ class LspManager {
   didSave(path: string, text: string) {
     const d = this.docs.get(path);
     if (!d) return;
-    for (const s of this.openIn(d)) s.client.notify("textDocument/didSave", { textDocument: { uri: pathToUri(path) }, text });
+    for (const s of this.openIn(d)) if (s.up) s.client.notify("textDocument/didSave", { textDocument: { uri: pathToUri(path) }, text });
   }
 
   close(path: string) {
@@ -451,7 +467,7 @@ class LspManager {
     if (!d || --d.refs > 0) return;
     clearTimeout(d.timer);
     this.docs.delete(path);
-    for (const s of this.openIn(d)) s.client.notify("textDocument/didClose", { textDocument: { uri: pathToUri(path) } });
+    for (const s of this.openIn(d)) if (s.up) s.client.notify("textDocument/didClose", { textDocument: { uri: pathToUri(path) } });
     this.diags.delete(path);
     update((s) => {
       const { [path]: _gone, ...rest } = s.diagnostics;
@@ -515,7 +531,6 @@ class LspManager {
     return (await Promise.allSettled(asked)).flatMap((r) => (r.status === "fulfilled" && r.value != null ? [r.value] : []));
   }
 
-  /** The version servers last heard for an open document (null if it isn't open). */
   /**
    * One server's latest diagnostics for a file that touch lines
    * [fromLine, toLine] (0-based), exactly as it sent them (with `code` and
@@ -527,8 +542,33 @@ class LspManager {
     return list.filter((d) => d.range.start.line <= toLine && d.range.end.line >= fromLine);
   }
 
+  /** The version servers last heard for an open document (null if it isn't open). */
   versionOf(path: string): number | null {
     return this.docs.get(path)?.version ?? null;
+  }
+
+  /** The edits servers want made because these files are about to move: the imports that name them. */
+  async beforeMove(moves: { from: string; to: string; isDir: boolean }[]): Promise<WorkspaceEdit[]> {
+    if (this.resting) await this.wake();
+    await this.flushAll();
+    const out: WorkspaceEdit[] = [];
+    for (const s of this.servers.values()) {
+      const filters = fileOperation(s.capabilities, "willRename");
+      const files = s.up ? moves.filter((m) => wantsFile(filters, m.from, m.isDir)).map((m) => ({ oldUri: pathToUri(m.from), newUri: pathToUri(m.to) })) : [];
+      if (!files.length) continue;
+      const edit = await s.client.request<WorkspaceEdit | null>("workspace/willRenameFiles", { files }, 10_000);
+      if (edit) out.push(edit);
+    }
+    return out;
+  }
+
+  /** They have moved. */
+  async afterMove(moves: { from: string; to: string; isDir: boolean }[]) {
+    for (const s of this.servers.values()) {
+      const filters = fileOperation(s.capabilities, "didRename");
+      const files = s.up ? moves.filter((m) => wantsFile(filters, m.from, m.isDir)).map((m) => ({ oldUri: pathToUri(m.from), newUri: pathToUri(m.to) })) : [];
+      if (files.length) await s.client.notify("workspace/didRenameFiles", { files });
+    }
   }
 
   /** Tells every running server something, e.g. that files changed on disk. */
@@ -641,6 +681,7 @@ const CLIENT_CAPABILITIES = {
     // Edits are applied file by file and stop at the first failure (no rollback).
     workspaceEdit: { documentChanges: true, resourceOperations: ["create", "rename", "delete"], failureHandling: "abort" },
     applyEdit: true,
+    fileOperations: { dynamicRegistration: false, willRename: true, didRename: true },
     executeCommand: {},
     symbol: {},
     semanticTokens: { refreshSupport: true },

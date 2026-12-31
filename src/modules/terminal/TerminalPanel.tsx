@@ -15,6 +15,7 @@ import { openInUmbra } from "../../umbra";
 import { usePerihelionKeys } from "./terminalKeys";
 import { findFileLinks } from "./links";
 import { FindBar } from "./FindBar";
+import { showMarks, type CommandState } from "./showMarks";
 import { addBeside, afterClosing, besides, groupsFrom, type Pane } from "./panes";
 import { pressable } from "../../ui/pressable";
 import { withKey } from "../../commands";
@@ -37,39 +38,53 @@ let nextKey = 1;
 // One global listener routes output to the right terminal. The shell can print
 // its first prompt before pty_open has even returned the id to us, so output
 // for an id nobody has claimed yet is held until its terminal claims it.
-const handlers = new Map<number, (data: string) => void>();
+/** Shows some output, and calls `done` once it's drawn: a program that prints a lot waits for that. */
+type Show = (data: string, done: () => void) => void;
+const handlers = new Map<number, Show>();
 const exitHandlers = new Map<number, () => void>();
 const early = new Map<number, string[]>();
 let listening = false;
+/** Drawn since the program last heard of it. Saying so for every line would be most of the work. */
+const drawn = new Map<number, number>();
+const DRAWN = 50_000;
+function show(id: number, onData: Show, data: string) {
+  onData(data, () => {
+    const n = (drawn.get(id) ?? 0) + data.length;
+    drawn.set(id, n < DRAWN ? n : 0);
+    if (n >= DRAWN) api.pty.drawn(id, n).catch(() => {});
+  });
+}
 /** Starts routing PTY output; call before pty.open so early output is kept. */
 export function listenOnce() {
   if (listening) return;
   listening = true;
   api.on.ptyData(({ id, data }) => {
     const h = handlers.get(id);
-    if (h) h(data);
+    if (h) show(id, h, data);
     else early.set(id, [...(early.get(id) ?? []), data]);
   });
   api.on.ptyExit((id) => exitHandlers.get(id)?.());
 }
 /**
  * Routes one PTY's output to `onData` and its exit to `onExit`, including
- * anything it printed before this was called. For modules that host their
+ * anything it printed before this was called. `onData` must call `done` once it
+ * has dealt with the data, or the program ends up waiting for good. For modules that host their
  * own terminal outside this panel (the Claude view). Returns a detach function.
  */
-export function attachPty(id: number, onData: (data: string) => void, onExit: () => void): () => void {
+export function attachPty(id: number, onData: Show, onExit: () => void): () => void {
   listenOnce();
   handlers.set(id, onData);
   exitHandlers.set(id, onExit);
-  for (const d of early.get(id) ?? []) onData(d);
+  for (const d of early.get(id) ?? []) show(id, onData, d);
   early.delete(id);
   return () => {
     handlers.delete(id);
     exitHandlers.delete(id);
+    drawn.delete(id);
   };
 }
 /** What the panel can ask of each terminal on screen. */
-const views = new Map<number, { focus(): void; find(): void }>();
+const views = new Map<number, { focus(): void; find(): void; jump(step: 1 | -1): void }>();
 /** Each session's PTY id once its shell has started. */
 const ptyOf = new Map<number, number>();
 const ctrlC = "\x03";
@@ -80,6 +95,8 @@ export const terminalControl = {
   split: async () => {},
   /** Opens find in the current terminal. */
   find: () => {},
+  /** Scrolls the current terminal to the command before or after what's shown. */
+  jump: (_step: 1 | -1) => {},
   /** Moves to the next terminal beside this one. */
   focusNext: () => {},
   /** Sends Ctrl-C to a run's tab; false if no such tab is open. */
@@ -107,6 +124,8 @@ export function TerminalPanel() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [current, setCurrent] = useState<number | null>(null);
   const umbra = useStore((s) => s.umbra);
+  /** What each terminal's last command is doing, for the ones that say (marks.ts). */
+  const [states, setStates] = useState<Record<number, CommandState>>({});
 
   useEffect(() => {
     api.paths().then((p) => (home.current = p.home));
@@ -164,6 +183,7 @@ export function TerminalPanel() {
       put(addBeside(sessionsRef.current, { key, group: key, title: api.basename(cwd) || "~", cwd }, beside.key), key);
     };
     terminalControl.find = () => void (currentRef.current !== null && views.get(currentRef.current)?.find());
+    terminalControl.jump = (step) => void (currentRef.current !== null && views.get(currentRef.current)?.jump(step));
     terminalControl.focusNext = () => {
       const now = sessionsRef.current.find((x) => x.key === currentRef.current);
       const group = sessionsRef.current.filter((x) => x.group === now?.group);
@@ -253,6 +273,7 @@ export function TerminalPanel() {
             beside={i > 0 && sessions[i - 1].group === s.group}
             onFocus={() => currentRef.current !== s.key && put(sessionsRef.current, s.key)}
             onExit={() => close(s.key)}
+            onState={(state) => setStates((old) => ({ ...old, [s.key]: state }))}
           />
         ))}
       </div>
@@ -267,6 +288,9 @@ export function TerminalPanel() {
               {s.runKey && <Icon d={ICONS.play} size={11} />}
               {s.title}
             </span>
+            {(states[s.key] === "running" || states[s.key] === "failed") && (
+              <span className={`terminal-dot ${states[s.key]}`} title={states[s.key] === "running" ? "Running" : "The last command failed"} />
+            )}
             <button className="icon-btn" title="Kill terminal" onClick={(e) => (e.stopPropagation(), close(s.key))}>
               <Icon d={ICONS.trash} size={13} />
             </button>
@@ -322,9 +346,10 @@ interface ViewProps {
   beside: boolean;
   onFocus: () => void;
   onExit: () => void;
+  onState: (s: CommandState) => void;
 }
 
-function TerminalView({ session, visible, active, beside, onFocus, onExit }: ViewProps) {
+function TerminalView({ session, visible, active, beside, onFocus, onExit, onState }: ViewProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState<{ term: Terminal; asked: number } | null>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -351,6 +376,7 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
 
     let id: number | null = null;
     let disposed = false;
+    let detach = () => {};
     listenOnce();
     // Make file:line references in the output clickable (errors, tracebacks).
     // Long paths wrap onto several rows, so search the whole logical line
@@ -386,16 +412,14 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
       },
     });
 
+    const marks = showMarks(term, onState);
     api.pty
-      .open(session.cwd, term.cols, term.rows, session.env, getState().settings.terminal.shell)
+      .open(session.cwd, term.cols, term.rows, session.env, s.terminal.shell, s.terminal.marks !== false)
       .then((pid) => {
         if (disposed) return void api.pty.close(pid);
         id = pid;
         ptyOf.set(session.key, pid);
-        handlers.set(pid, (d) => term.write(d));
-        exitHandlers.set(pid, onExit);
-        for (const d of early.get(pid) ?? []) term.write(d);
-        early.delete(pid);
+        detach = attachPty(pid, (d, done) => term.write(d, done), onExit);
         if (session.command) api.pty.write(pid, session.command + "\r");
       })
       .catch((e) => term.write(`\r\nCouldn't start a shell: ${e}\r\n`));
@@ -404,8 +428,8 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
     const resize = term.onResize(({ cols, rows }) => id !== null && api.pty.resize(id, cols, rows));
     // Let ⌘-shortcuts (palette, save...) reach Perihelion instead of the shell.
     const find = () => setFinding((f) => ({ term, asked: (f?.asked ?? 0) + 1 }));
-    usePerihelionKeys(term, { "Mod-f": find });
-    views.set(session.key, { focus: () => term.focus(), find });
+    usePerihelionKeys(term, { "Mod-f": find, "Mod-ArrowUp": () => marks.seen() && marks.jump(-1), "Mod-ArrowDown": () => marks.seen() && marks.jump(1) });
+    views.set(session.key, { focus: () => term.focus(), find, jump: marks.jump });
 
     const ro = new ResizeObserver(() => {
       if (host.current?.offsetParent) fit.fit();
@@ -431,11 +455,11 @@ function TerminalView({ session, visible, active, beside, onFocus, onExit }: Vie
       input.dispose();
       resize.dispose();
       links.dispose();
+      marks.dispose();
       ptyOf.delete(session.key);
       views.delete(session.key);
       if (id !== null) {
-        handlers.delete(id);
-        exitHandlers.delete(id);
+        detach();
         api.pty.close(id);
       }
       term.dispose();
