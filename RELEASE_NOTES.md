@@ -82,6 +82,7 @@ now, or what no longer goes wrong. Tests check the format.
 
 + **Lists work from the keyboard:** Tab to one, then the arrow keys and Return.
 + If one part of Perihelion stops working, it says so there and the rest carries on.
+! The outline has its own space under a long list of files, and no longer pushes the title bar out of the window.
 ! On Windows, menus, tooltips and shortcuts show Windows keys, and Ctrl keys in a terminal go to the shell.
 
 ## Updates
