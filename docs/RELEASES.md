@@ -62,8 +62,20 @@ Leave out `--publish` to try the finished app first (`--install` puts it in
 /Applications), then `npm run release -- --publish-built` sends that same one.
 
 It won't publish from a checkout with uncommitted changes, from a commit that
-isn't on GitHub's main, without notes, without Apple's notarization, or while the
+isn't on GitHub's main, without notes, with an old THIRD_PARTY_LICENSES.txt, without Apple's notarization, or while the
 repository is private (installed copies couldn't download from it).
+
+## Licenses
+
+Most of what Perihelion is made with asks for its license to go along with each copy.
+They're in `THIRD_PARTY_LICENSES.txt`, shown by Help → Third-Party Licenses. After
+changing a dependency, write it again and commit it:
+
+```bash
+node tools/licenses/licenses.ts
+```
+
+`npm run test:ui` notices most changes, and the release script compares the whole file.
 
 ## What an installed copy does
 

@@ -328,6 +328,7 @@ export function layout(platform: Platform): { label: string; items: Entry[]; spe
     "modules.new",
     "-",
     { command: "updates.releaseNotes", label: "Release Notes" },
+    { command: "help.licenses", label: "Third-Party Licenses" },
     "-",
     "app.reload",
     "preview.devtools",

@@ -229,6 +229,7 @@ async function main() {
   // Said now, not after ten minutes of building.
   const why = o.publish ? unpublishable() : null;
   if (why) stop(`Can't publish: ${why}`);
+  show("node", "tools/licenses/licenses.ts", "--check");
   const who = o.rehearse ? "-" : identity();
   const build = buildNumber(new Date());
   console.log(`Perihelion ${version} (build ${build})${o.rehearse ? ": a rehearsal, nothing's signed or sent" : ""}`);

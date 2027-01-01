@@ -11,7 +11,7 @@ One note a line; a long one carries on, indented, on the next. **bold**,
 now, or what no longer goes wrong. Tests check the format.
 -->
 
-# 26.1.0.0
+# 27.1.0.0
 
 ## Editor
 + **Preview tabs:** click a file to look at it in one reused tab, its name in italics. Double-click it, or start typing,
@@ -128,6 +128,7 @@ now, or what no longer goes wrong. Tests check the format.
 ! On Windows, menus, tooltips and shortcuts show Windows keys, and Ctrl keys in a terminal go to the shell.
 
 ## Updates
++ **Third-party licenses:** what Perihelion is made with and each one's license, in *Help → Third-Party Licenses*.
 + **Perihelion updates itself.** It looks for a new version a few times a day, and *Perihelion → Check for Updates…* looks now. Restart
   into it, or have it go in when you quit.
 + **Release notes** for every version, by the part of Perihelion they're about, in *Help → Release Notes*.

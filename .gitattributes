@@ -2,3 +2,5 @@
 * text=auto
 # What test runners printed, recorded as it was: the same bytes on every system.
 src/modules/tests/samples/* text eol=lf
+# Made by tools/licenses: GitHub folds it up in a diff.
+THIRD_PARTY_LICENSES.txt linguist-generated

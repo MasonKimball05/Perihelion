@@ -24,6 +24,7 @@ import { editHereModule } from "./edit-here";
 import { compareModule } from "./compare";
 import { moveInModule } from "./move-in";
 import { updatesModule } from "./updates";
+import { licensesModule } from "./licenses";
 import { markdownPreviewModule } from "./markdown-preview";
 
-export const MODULES: PerihelionModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, bookmarksModule, compareModule, editHereModule, moveInModule, updatesModule];
+export const MODULES: PerihelionModule[] = [coreModule, scmModule, runModule, testsModule, reposModule, extensionsModule, workbenchModule, settingsUiModule, refactorModule, symbolsModule, claudeModule, localAiModule, previewModule, debugModule, snippetsModule, historyModule, awayModule, markdownPreviewModule, bookmarksModule, compareModule, editHereModule, moveInModule, updatesModule, licensesModule];

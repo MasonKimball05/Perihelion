@@ -24,5 +24,5 @@ export default defineConfig(() => ({
     hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
   },
-  test: { include: ["src/**/*.test.ts", "tools/bench/graders.test.ts", "tools/release/release.test.ts"] },
+  test: { include: ["src/**/*.test.ts", "tools/bench/graders.test.ts", "tools/release/release.test.ts", "tools/licenses/licenses.test.ts"] },
 }));

@@ -11,6 +11,18 @@ A perihelion is the point in an orbit closest to the sun. The app goes with
 until January 2027: the first start copies `~/.loom` to `~/.perihelion`, and
 `loom://` links and a project's `.loom` folder still work.
 
+## Download
+
+[**Perihelion.dmg**](https://github.com/MasonKimball05/Perihelion/releases/latest/download/Perihelion.dmg)
+is the latest release, for Macs with Apple silicon. Open it and drag Perihelion to
+Applications. It's signed, notarized by Apple, and offers new versions itself. So far
+it has only been tried on macOS 27. Every release is on the
+[releases page](https://github.com/MasonKimball05/Perihelion/releases).
+
+On Windows, build it yourself: [docs/WINDOWS.md](docs/WINDOWS.md).
+
+## What it does
+
 What works today, by area. Every action is also in the command palette (⌘⇧P),
 and every shortcut can be changed in Settings (⌘,).
 
@@ -732,6 +744,9 @@ pyright with no UI, so you can watch the protocol.
 File icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme),
 MIT License, © Material Extensions.
 Abbreviations: [Emmet](https://github.com/emmetio/emmet), MIT License, © Sergey Chikuyonok.
+
+Everything else, with its license: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt),
+or Help → Third-Party Licenses.
 
 ## Reading order
 
