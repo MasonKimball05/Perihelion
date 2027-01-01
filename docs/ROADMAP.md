@@ -14,9 +14,8 @@ take from the next.
       docs/STATUS.md.
 - [ ] **S** README pictures: the editor, a test being debugged, Replace in
       Files, the home screen.
-- [ ] **S** The first published release, under the new name, from
-      `npm run release`. Its version starts with the year, so from January 1
-      it's a 27 and the heading in RELEASE_NOTES.md changes with it.
+- [x] **S** The first published release, under the new name: 27.1.0.0, on
+      January 1.
 - [ ] **S** Minor updates to CodeMirror, Tauri, Vite and Vitest. TypeScript 7
       and the version 6 fonts are separate, later steps.
 - [x] **M** Terminal output that can't outrun the drawing (`src-tauri/src/flow.rs`):

@@ -63,4 +63,4 @@ macOS sees a new app, so it asks again for anything it had been allowed to do.
    Homebase, Eclipse, Repo Radar and KrakenLite: words only, plus Eclipse's
    "Open repos in" setting. Where Homebase's `runner` names the checkout's folder,
    the two change together.
-7. The first release.
+7. *Done.* The first release, 27.1.0.0.
